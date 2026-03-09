@@ -1,0 +1,11 @@
+<IfModule mod_rewrite.c>
+  RewriteEngine On
+  RewriteBase /smartbom/
+
+  # 실제 존재하는 파일/디렉토리는 그대로 서빙
+  RewriteCond %{REQUEST_FILENAME} !-f
+  RewriteCond %{REQUEST_FILENAME} !-d
+
+  # 나머지 요청은 index.html로 (SPA 라우팅)
+  RewriteRule ^ index.html [L]
+</IfModule>
