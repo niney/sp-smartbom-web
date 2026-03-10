@@ -1,6 +1,9 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import type { PcbItem } from '../../types/bom'
+import SelectBox from '../ui/SelectBox.vue'
+import type { SelectOption } from '../ui/SelectBox.vue'
+import NumberInput from '../ui/NumberInput.vue'
 import {
   formatPrice,
   getPriceOptions,
@@ -29,14 +32,20 @@ const imageUrl = computed(() => {
 
 const priceOptions = computed(() => getPriceOptions(props.item))
 
+const selectBoxOptions = computed<SelectOption[]>(() =>
+  priceOptions.value.map((price, idx) => ({
+    value: `${idx}`,
+    label: `${price.pkg} ${getPriceSteps(price)}개 이상`,
+  }))
+)
+
 const selectedPkgIndex = computed(() => {
   if (!props.item.selectedPrice?.pkg || !props.item.parts?.prices) return ''
   const idx = priceOptions.value.findIndex(p => p.pkg === props.item.selectedPrice?.pkg)
   return idx >= 0 ? `${idx}` : ''
 })
 
-const handlePkgSelect = (event: Event) => {
-  const value = (event.target as HTMLSelectElement).value
+const handlePkgSelect = (value: string) => {
   if (!props.item.parts?.prices) return
   if (!value) {
     props.item.selectedPrice = undefined
@@ -51,10 +60,10 @@ const handlePkgSelect = (event: Event) => {
   emit('item-changed')
 }
 
-const handleQtyInput = (event: Event) => {
-  const value = parseInt((event.target as HTMLInputElement).value)
-  if (value > 0) {
-    updateItemQty(props.item, value)
+const handleQtyChange = (value: number | string) => {
+  const numQty = typeof value === 'string' ? parseInt(value) : value
+  if (numQty > 0) {
+    updateItemQty(props.item, numQty)
     emit('item-changed')
   }
 }
@@ -98,28 +107,20 @@ const handleQtyInput = (event: Event) => {
       <div v-if="item.parts.prices?.length" class="space-y-2">
         <!-- 패키지 선택 + 수량 + 가격 -->
         <div class="flex items-center justify-end gap-3 flex-nowrap">
-          <select
-            :value="selectedPkgIndex"
-            @change="handlePkgSelect"
-            class="text-xs border rounded px-2 py-1.5 bg-white dark:bg-gray-800 dark:border-gray-600 dark:text-gray-300 border-gray-300 text-gray-700 min-w-[120px]"
-          >
-            <option value="">패키지 선택</option>
-            <option
-              v-for="(price, pIdx) in priceOptions"
-              :key="pIdx"
-              :value="pIdx"
-            >
-              {{ price.pkg }} {{ getPriceSteps(price) }}개 이상
-            </option>
-          </select>
+          <SelectBox
+            :options="selectBoxOptions"
+            :model-value="selectedPkgIndex"
+            placeholder="패키지 선택"
+            :show-empty-option="true"
+            empty-option-label="패키지 선택"
+            @update:model-value="handlePkgSelect"
+          />
 
-          <input
-            type="number"
-            :value="item.selectedPrice?.qty || ''"
+          <NumberInput
+            :model-value="item.selectedPrice?.qty || ''"
             placeholder="수량"
-            min="1"
-            @input="handleQtyInput"
-            class="text-xs border rounded px-2 py-1.5 w-20 bg-white dark:bg-gray-800 dark:border-gray-600 dark:text-gray-300 border-gray-300 text-gray-700 text-right"
+            :min="1"
+            @update:model-value="handleQtyChange"
           />
 
           <div v-if="item.selectedPrice" class="text-sm text-right min-w-[80px]">
