@@ -107,7 +107,7 @@ onMounted(() => {
 
     <div v-if="loading" class="py-12 text-center text-gray-400">로딩 중...</div>
 
-    <div v-else-if="pcbItemList.length > 0" :ref="(el: any) => { resizePanel.containerRef.value = el }" class="flex rounded-lg border border-gray-200 dark:border-gray-700 overflow-hidden">
+    <div v-else-if="pcbItemList.length > 0" :ref="(el: any) => { resizePanel.containerRef.value = el }" class="flex rounded-lg border border-gray-200 dark:border-gray-700 overflow-hidden bg-white dark:bg-gray-900">
       <!-- 원본 데이터 패널 -->
       <BomOriginTable
         v-if="isOriginVisible"
@@ -125,8 +125,10 @@ onMounted(() => {
       <!-- 리사이즈 핸들 -->
       <div
         v-if="isOriginVisible"
-        class="w-1.5 shrink-0 cursor-col-resize bg-gray-200 hover:bg-blue-400 transition-colors dark:bg-gray-600 dark:hover:bg-blue-500 select-none touch-none"
-        :class="{ 'bg-blue-400 dark:bg-blue-500': isResizing }"
+        role="separator"
+        aria-label="테이블 영역 크기 조절"
+        class="bom-resize-handle"
+        :class="{ 'is-dragging': isResizing }"
         @pointerdown="onDividerPointerDown"
       ></div>
       <!-- 드래그 중 iframe/embed 위에서 이벤트 유실 방지 오버레이 -->

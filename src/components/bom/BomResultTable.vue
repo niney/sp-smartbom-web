@@ -27,52 +27,55 @@ defineExpose({ scrollEl })
 
 <template>
   <div class="flex flex-col min-w-0">
-    <div class="px-4 py-2 text-xs font-medium text-gray-500 bg-gray-50 border-b border-gray-200 dark:bg-gray-800 dark:text-gray-400 dark:border-gray-700">
+    <div class="h-8 flex items-center px-3 text-[13px] font-medium text-gray-400 border-b border-gray-200/60 dark:border-gray-700/60 shrink-0">
       매칭 결과
     </div>
     <div
       ref="scrollEl"
-      class="overflow-auto flex-1"
+      class="overflow-auto flex-1 bom-scroll"
       @scroll="emit('scroll')"
     >
-      <table class="w-full text-[13px] text-left">
-        <thead class="bg-gray-50 text-gray-600 border-b border-gray-200 dark:bg-gray-800 dark:text-gray-400 dark:border-gray-700 sticky top-0">
-          <tr>
-            <th class="px-4 py-2 font-medium w-12"></th>
-            <th class="px-4 py-2 font-medium w-14">LINE</th>
-            <th class="px-4 py-2 font-medium w-28">DESIGNATOR</th>
-            <th class="px-4 py-2 font-medium w-14 text-right">QTY</th>
-            <th class="px-4 py-2 font-medium">MPN / MANUFACTURER</th>
-            <th class="px-4 py-2 font-medium w-24">MATCH</th>
+      <table class="w-full text-sm text-left border-collapse">
+        <thead class="sticky top-0 z-10">
+          <tr class="bg-gray-50 dark:bg-gray-800 border-b border-gray-200 dark:border-gray-700">
+            <th class="px-4 py-2.5 w-10 text-center"></th>
+            <th class="px-4 py-2.5 text-xs font-medium text-gray-400 uppercase w-14">LINE</th>
+            <th class="px-4 py-2.5 text-xs font-medium text-gray-400 uppercase">DESIGNATOR</th>
+            <th class="px-4 py-2.5 text-xs font-medium text-gray-400 uppercase w-14">QTY</th>
+            <th class="px-4 py-2.5 text-xs font-medium text-gray-400 uppercase">MPN / MANUFACTURER</th>
+            <th class="px-4 py-2.5 text-xs font-medium text-gray-400 uppercase w-24">MATCH</th>
           </tr>
         </thead>
-        <tbody class="divide-y divide-gray-100 dark:divide-gray-700">
+        <tbody>
           <template v-for="(item, index) in pcbItemList" :key="index">
             <tr
               :ref="(el) => setRowRef(el, index)"
-              class="hover:bg-gray-50 transition-colors dark:hover:bg-gray-800 cursor-pointer"
+              class="border-b border-gray-100 dark:border-gray-700/60 cursor-pointer hover:bg-black/[0.02] dark:hover:bg-white/[0.02]"
               @click="emit('toggle-row', index)"
             >
-              <td class="px-4 py-2 text-gray-400">
+              <td class="px-4 py-2.5 text-center text-gray-400">
                 <svg
-                  class="h-3 w-3 transition-transform"
+                  class="inline-block h-[10px] w-[10px] transition-transform"
                   :class="{ 'rotate-90': expandedRows.has(index) }"
                   fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2"
                 >
                   <path stroke-linecap="round" stroke-linejoin="round" d="M8.25 4.5l7.5 7.5-7.5 7.5" />
                 </svg>
               </td>
-              <td class="px-4 py-2 text-gray-500 dark:text-gray-400">{{ index + 1 }}</td>
-              <td class="px-4 py-2 text-gray-900 font-medium dark:text-white">{{ getDesignator(item) }}</td>
-              <td class="px-4 py-2 text-gray-700 text-right dark:text-gray-300">{{ item.isPcb ? (item.qty || 1) : '-' }}</td>
-              <td class="px-4 py-2">
+              <td class="px-4 py-2.5 text-gray-500 dark:text-gray-400">{{ index + 1 }}</td>
+              <td class="px-4 py-2.5 text-gray-900 font-medium dark:text-white">{{ getDesignator(item) }}</td>
+              <td class="px-4 py-2.5 text-gray-700 dark:text-gray-300">{{ item.isPcb ? (item.selectedPrice?.qty || item.qty || 1) : '-' }}</td>
+              <td class="px-4 py-2.5">
                 <div v-if="item.parts">
-                  <p class="text-gray-900 dark:text-white">{{ item.parts.partName }}</p>
-                  <p class="text-xs text-gray-500 dark:text-gray-400">{{ item.parts.manufacturerName }}</p>
+                  <span class="text-gray-900 dark:text-white">{{ item.parts.partName }}</span>
+                  <small class="block mt-1 text-gray-400">{{ item.parts.manufacturerName }}</small>
                 </div>
-                <div v-else-if="item.isPcb" class="text-gray-400">—</div>
+                <div v-else-if="!item.isPcb"></div>
+                <div v-else class="text-gray-400">
+                  —<br /><small>Unknown</small>
+                </div>
               </td>
-              <td class="px-4 py-2">
+              <td class="px-4 py-2.5">
                 <template v-if="item.isPcb">
                   <span
                     v-if="item.parts"
@@ -89,8 +92,9 @@ defineExpose({ scrollEl })
             <tr
               v-if="expandedRows.has(index)"
               :ref="(el) => setExpandRef(el, index)"
+              class="bg-slate-50 dark:bg-[#141820]"
             >
-              <td colspan="6" class="!p-0 border-b border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-800/50">
+              <td colspan="6" class="!p-0 border-b border-gray-200 dark:border-gray-700">
                 <BomItemDetail
                   :item="item"
                   @item-changed="emit('item-changed')"

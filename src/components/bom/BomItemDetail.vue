@@ -83,7 +83,7 @@ const handleQtyChange = (value: number | string) => {
     </div>
 
     <!-- 설명 -->
-    <div class="flex-1 flex flex-col gap-1.5 items-start text-left min-w-0">
+    <div class="flex-1 flex flex-col gap-2 items-start text-left min-w-0">
       <div class="text-sm text-gray-800 dark:text-gray-200">
         {{ item.parts.description || 'No description' }}
       </div>

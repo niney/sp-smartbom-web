@@ -6,3 +6,65 @@
 @theme {
   --font-sans: 'Pretendard', system-ui, Avenir, Helvetica, Arial, sans-serif;
 }
+
+/* 커스텀 스크롤바 */
+.bom-scroll {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(0, 0, 0, 0.1) transparent;
+}
+
+.dark .bom-scroll {
+  scrollbar-color: rgba(255, 255, 255, 0.08) transparent;
+}
+
+.bom-scroll::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+.bom-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.bom-scroll::-webkit-scrollbar-thumb {
+  background: rgba(0, 0, 0, 0.1);
+  border-radius: 3px;
+}
+
+.dark .bom-scroll::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.bom-scroll::-webkit-scrollbar-thumb:hover {
+  background: rgba(0, 0, 0, 0.2);
+}
+
+.dark .bom-scroll::-webkit-scrollbar-thumb:hover {
+  background: rgba(255, 255, 255, 0.15);
+}
+
+/* 리사이즈 핸들 */
+.bom-resize-handle {
+  width: 14px;
+  flex: 0 0 14px;
+  cursor: col-resize;
+  position: relative;
+  touch-action: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.bom-resize-handle::before {
+  content: '';
+  width: 2px;
+  height: 100%;
+  background: rgba(148, 163, 184, 0.35);
+  transition: background-color 0.15s, width 0.15s;
+}
+
+.bom-resize-handle:hover::before,
+.bom-resize-handle.is-dragging::before {
+  background: #6366f1;
+  width: 3px;
+}
