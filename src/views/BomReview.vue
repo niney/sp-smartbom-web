@@ -9,6 +9,7 @@ const searchServerUrl = import.meta.env.VITE_SEARCH_SERVER_URL
 
 const itId = route.params.itId as string
 const loading = ref(false)
+const itName = ref('')
 const pcbItemList = ref<PcbItem[]>([])
 const expandedRows = ref<Set<number>>(new Set())
 
@@ -168,6 +169,7 @@ const fetchItem = async () => {
   try {
     const res = await fetch(`${searchServerUrl}/api/spItems/${itId}`)
     const json: CCResult<SpItem> = await res.json()
+    itName.value = json.data.itName
     pcbItemList.value = json.data.itExplan as PcbItem[]
     nextTick(syncRowHeights)
   } catch (e) {
@@ -198,8 +200,7 @@ onBeforeUnmount(() => {
           <path stroke-linecap="round" stroke-linejoin="round" d="M15.75 19.5L8.25 12l7.5-7.5" />
         </svg>
       </button>
-      <h1 class="text-2xl font-bold text-gray-900 dark:text-white">BOM 검토</h1>
-      <span class="text-sm text-gray-500 dark:text-gray-400">{{ itId }}</span>
+      <h1 class="text-base font-bold text-gray-900 dark:text-white">{{ itName }}</h1>
       <button
         v-if="hasOriginData"
         @click="showOriginPanel = !showOriginPanel; nextTick(syncRowHeights)"
@@ -226,7 +227,7 @@ onBeforeUnmount(() => {
           class="overflow-auto flex-1"
           @scroll="syncScroll('origin')"
         >
-          <table class="w-full text-sm text-left">
+          <table class="w-full text-[13px] text-left">
             <thead class="bg-gray-50 text-gray-600 border-b border-gray-200 dark:bg-gray-800 dark:text-gray-400 dark:border-gray-700 sticky top-0">
               <tr>
                 <th v-for="col in originColumns" :key="col" class="px-3 py-2 font-medium whitespace-nowrap">
@@ -289,7 +290,7 @@ onBeforeUnmount(() => {
           class="overflow-auto flex-1"
           @scroll="syncScroll('result')"
         >
-          <table class="w-full text-sm text-left">
+          <table class="w-full text-[13px] text-left">
             <thead class="bg-gray-50 text-gray-600 border-b border-gray-200 dark:bg-gray-800 dark:text-gray-400 dark:border-gray-700 sticky top-0">
               <tr>
                 <th class="px-4 py-2 font-medium w-12"></th>
