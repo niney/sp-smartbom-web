@@ -5,6 +5,7 @@ import type { PcbItem, SpItem, CCResult, OrderSummary } from '../types/bom'
 import { useResizePanel } from '../composables/useResizePanel'
 import { useScrollSync } from '../composables/useScrollSync'
 import { getSalePrice, calculateMarginSummary } from '../services/priceService'
+import { getCookie, setCookie } from '../services/cookieService'
 import BomOriginTable from '../components/bom/BomOriginTable.vue'
 import BomResultTable from '../components/bom/BomResultTable.vue'
 import BomDetailTable from '../components/bom/BomDetailTable.vue'
@@ -18,8 +19,11 @@ const itId = route.params.itId as string
 const loading = ref(false)
 const itName = ref('')
 const pcbItemList = ref<PcbItem[]>([])
-const showOriginPanel = ref(true)
-const viewMode = ref<'basic' | 'detail'>('basic')
+const showOriginPanel = ref(getCookie('bom_show_origin') !== 'false')
+const viewMode = ref<'basic' | 'detail'>((getCookie('bom_view_mode') as 'basic' | 'detail') || 'detail')
+
+watch(showOriginPanel, (v) => setCookie('bom_show_origin', String(v)))
+watch(viewMode, (v) => setCookie('bom_view_mode', v))
 
 // 주문 요약
 const orderSummary = ref<OrderSummary>({
