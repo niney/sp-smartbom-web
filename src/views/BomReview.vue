@@ -151,6 +151,41 @@ watch(resultTableComp, (comp) => {
   resultScrollRef.value = comp?.scrollEl ?? null
 }, { flush: 'post' })
 
+// 저장
+const saving = ref(false)
+
+const handleSave = async () => {
+  if (saving.value) return
+  saving.value = true
+  try {
+    orderSummary.value.totalAmount = totalAmount.value
+    orderSummary.value.finalAmount = finalAmount.value
+
+    const res = await authFetch(`${searchServerUrl}/api/spItems/${itId}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        itPrice: finalAmount.value,
+        itEta: orderSummary.value.expectedDelivery,
+        itBasic: JSON.stringify(orderSummary.value),
+        itExplan: JSON.stringify(pcbItemList.value),
+      }),
+    })
+
+    const json: CCResult<unknown> = await res.json()
+    if (json.result) {
+      alert('저장되었습니다.')
+    } else {
+      alert('저장에 실패하였습니다.')
+    }
+  } catch (e) {
+    console.error('Failed to save:', e)
+    alert('저장에 실패하였습니다.')
+  } finally {
+    saving.value = false
+  }
+}
+
 // 데이터 조회
 const fetchItem = async () => {
   loading.value = true
@@ -164,6 +199,17 @@ const fetchItem = async () => {
         item.checked = item.isPcb === true
       }
     })
+
+    // itBasic에서 저장된 주문 요약 복원
+    const basic = json.data.itBasic
+    if (basic && typeof basic === 'object' && Object.keys(basic).length > 0) {
+      if (basic.shippingFee !== undefined) orderSummary.value.shippingFee = Number(basic.shippingFee)
+      if (basic.managementFee !== undefined) orderSummary.value.managementFee = Number(basic.managementFee)
+      if (basic.expectedDelivery !== undefined) orderSummary.value.expectedDelivery = basic.expectedDelivery
+      if (basic.memo !== undefined) orderSummary.value.memo = basic.memo
+      if (basic.globalMarginRate !== undefined) orderSummary.value.globalMarginRate = basic.globalMarginRate
+    }
+
     nextTick(syncRowHeights)
   } catch (e) {
     console.error('Failed to fetch item:', e)
@@ -234,6 +280,7 @@ onMounted(() => {
       @update:expected-delivery="orderSummary.expectedDelivery = $event"
       @update:memo="orderSummary.memo = $event"
       @update:global-margin-rate="orderSummary.globalMarginRate = $event"
+      @save="handleSave"
     />
 
     <!-- 기본 뷰: 듀얼 패널 -->
