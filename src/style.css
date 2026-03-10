@@ -1,16 +1,8 @@
-:root {
-  font-family: system-ui, Avenir, Helvetica, Arial, sans-serif;
-  line-height: 1.5;
-  font-weight: 400;
-}
+@import url('https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css');
+@import "tailwindcss";
 
-* {
-  margin: 0;
-  padding: 0;
-  box-sizing: border-box;
-}
+@custom-variant dark (&:where(.dark, .dark *));
 
-body {
-  min-width: 320px;
-  min-height: 100vh;
+@theme {
+  --font-sans: 'Pretendard', system-ui, Avenir, Helvetica, Arial, sans-serif;
 }

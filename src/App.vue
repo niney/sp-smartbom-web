@@ -2,10 +2,5 @@
 </script>
 
 <template>
-  <div id="app">
-      Samplepcb SmartBom Web
-  </div>
+  <router-view />
 </template>
-
-<style scoped>
-</style>
