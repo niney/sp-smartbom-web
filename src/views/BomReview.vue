@@ -1,11 +1,13 @@
 <script setup lang="ts">
 import { ref, computed, onMounted, nextTick, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import type { PcbItem, SpItem, CCResult } from '../types/bom'
+import type { PcbItem, SpItem, CCResult, OrderSummary } from '../types/bom'
 import { useResizePanel } from '../composables/useResizePanel'
 import { useScrollSync } from '../composables/useScrollSync'
+import { getCalculatedPrice, calculateMarginSummary } from '../services/priceService'
 import BomOriginTable from '../components/bom/BomOriginTable.vue'
 import BomResultTable from '../components/bom/BomResultTable.vue'
+import BomOrderPanel from '../components/bom/BomOrderPanel.vue'
 
 const route = useRoute()
 const router = useRouter()
@@ -16,6 +18,48 @@ const loading = ref(false)
 const itName = ref('')
 const pcbItemList = ref<PcbItem[]>([])
 const showOriginPanel = ref(true)
+
+// 주문 요약
+const orderSummary = ref<OrderSummary>({
+  quantity: 0,
+  expectedDelivery: '2주',
+  totalAmount: 0,
+  shippingFee: 30000,
+  managementFee: 25000,
+  finalAmount: 0,
+})
+
+// Analysis 카운트
+const pcbItemCount = computed(() => pcbItemList.value.filter(i => i.isPcb).length)
+const matchedCount = computed(() => pcbItemList.value.filter(i => i.isPcb && i.parts).length)
+const unmatchedCount = computed(() => pcbItemCount.value - matchedCount.value)
+const matchedPercent = computed(() =>
+  pcbItemCount.value > 0 ? Math.round((matchedCount.value / pcbItemCount.value) * 100) : 0
+)
+
+// 전체 선택 인덱스 (현재는 isPcb인 모든 항목)
+const allPcbIndices = computed(() => {
+  const set = new Set<number>()
+  pcbItemList.value.forEach((item, idx) => {
+    if (item.isPcb && !item.deleted) set.add(idx)
+  })
+  return set
+})
+
+// 금액 계산
+const totalAmount = computed(() =>
+  pcbItemList.value
+    .filter((item, idx) => allPcbIndices.value.has(idx) && item.selectedPrice)
+    .reduce((sum, item) => sum + getCalculatedPrice(item), 0)
+)
+
+const finalAmount = computed(() =>
+  totalAmount.value + orderSummary.value.shippingFee + orderSummary.value.managementFee
+)
+
+const marginSummary = computed(() =>
+  calculateMarginSummary(pcbItemList.value, allPcbIndices.value, orderSummary.value.globalMarginRate)
+)
 
 // 컴포넌트 refs
 const originTableComp = ref<InstanceType<typeof BomOriginTable> | null>(null)
@@ -107,7 +151,24 @@ onMounted(() => {
 
     <div v-if="loading" class="py-12 text-center text-gray-400">로딩 중...</div>
 
-    <div v-else-if="pcbItemList.length > 0" :ref="(el: any) => { resizePanel.containerRef.value = el }" class="flex rounded-lg border border-gray-200 dark:border-gray-700 overflow-hidden bg-white dark:bg-gray-900">
+    <template v-else-if="pcbItemList.length > 0">
+    <BomOrderPanel
+      :pcb-item-count="pcbItemCount"
+      :matched-count="matchedCount"
+      :matched-percent="matchedPercent"
+      :unmatched-count="unmatchedCount"
+      :order-summary="orderSummary"
+      :total-amount="totalAmount"
+      :final-amount="finalAmount"
+      :margin-summary="marginSummary"
+      @update:shipping-fee="orderSummary.shippingFee = $event"
+      @update:management-fee="orderSummary.managementFee = $event"
+      @update:expected-delivery="orderSummary.expectedDelivery = $event"
+      @update:memo="orderSummary.memo = $event"
+      @update:global-margin-rate="orderSummary.globalMarginRate = $event"
+    />
+
+    <div :ref="(el: any) => { resizePanel.containerRef.value = el }" class="flex rounded-lg border border-gray-200 dark:border-gray-700 overflow-hidden bg-white dark:bg-gray-900">
       <!-- 원본 데이터 패널 -->
       <BomOriginTable
         v-if="isOriginVisible"
@@ -149,6 +210,7 @@ onMounted(() => {
         @scroll="syncScroll('result')"
       />
     </div>
+    </template>
 
     <div v-else class="py-12 text-center text-gray-400">데이터가 없습니다.</div>
   </div>

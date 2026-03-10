@@ -125,6 +125,23 @@ export interface PcbItem {
   originRowValues?: string[]
 }
 
+export interface OrderSummary {
+  quantity: number
+  expectedDelivery: string
+  totalAmount: number
+  shippingFee: number
+  managementFee: number
+  finalAmount: number
+  memo?: string
+  globalMarginRate?: number
+}
+
+export interface MarginSummary {
+  totalCost: number
+  totalMargin: number
+  marginPercent: number
+}
+
 export interface CCResult<T> {
   data: T
   errorCode: number

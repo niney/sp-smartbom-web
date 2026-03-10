@@ -1,4 +1,4 @@
-import type { PcbItem, Price, PriceStep } from '../types/bom'
+import type { PcbItem, Price, PriceStep, MarginSummary } from '../types/bom'
 
 /**
  * 가격 포맷팅
@@ -140,4 +140,48 @@ export const getMoq = (item: PcbItem): number => {
 export const getCalculatedPrice = (item: PcbItem): number => {
   if (!item.selectedPrice) return 0
   return item.selectedPrice.unitPrice * item.selectedPrice.qty
+}
+
+/**
+ * 원가 (단가)
+ */
+export const getCostPrice = (item: PcbItem): number => {
+  return item.selectedPrice?.unitPrice ?? 0
+}
+
+/**
+ * 판매가 (단가) - priceOverride > 개별 마진율 > 전체 마진율 > 원가
+ */
+export const getSalePrice = (item: PcbItem, globalMarginRate?: number): number => {
+  if (item.priceOverride?.unitPrice != null) {
+    return item.priceOverride.unitPrice
+  }
+  const cost = getCostPrice(item)
+  if (item.itemMarginRate != null && cost > 0) {
+    return cost * (1 + item.itemMarginRate / 100)
+  }
+  if (globalMarginRate && cost > 0) {
+    return cost * (1 + globalMarginRate / 100)
+  }
+  return cost
+}
+
+/**
+ * 선택 항목의 마진 요약
+ */
+export const calculateMarginSummary = (items: PcbItem[], selectedIndices: Set<number>, globalMarginRate?: number): MarginSummary => {
+  let totalCost = 0
+  let totalSale = 0
+
+  items.forEach((item, idx) => {
+    if (!selectedIndices.has(idx) || !item.selectedPrice) return
+    const qty = item.selectedPrice.qty
+    totalCost += getCostPrice(item) * qty
+    totalSale += getSalePrice(item, globalMarginRate) * qty
+  })
+
+  const totalMargin = totalSale - totalCost
+  const marginPercent = totalCost > 0 ? (totalMargin / totalCost) * 100 : 0
+
+  return { totalCost: Math.round(totalCost), totalMargin: Math.round(totalMargin), marginPercent }
 }
