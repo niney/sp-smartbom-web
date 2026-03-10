@@ -1,22 +1,38 @@
 <script setup lang="ts">
-import { ref } from 'vue'
+import { ref, computed } from 'vue'
 import type { PcbItem } from '../../types/bom'
 import BomItemDetail from './BomItemDetail.vue'
 
-defineProps<{
+const props = defineProps<{
   pcbItemList: PcbItem[]
   expandedRows: Set<number>
+  selectedRows: Set<number>
   setRowRef: (el: any, index: number) => void
   setExpandRef: (el: any, index: number) => void
 }>()
 
 const emit = defineEmits<{
   'toggle-row': [index: number]
+  'toggle-select': [index: number]
+  'toggle-select-all': []
   'item-changed': []
   scroll: []
 }>()
 
 const scrollEl = ref<HTMLElement | null>(null)
+
+const isAllSelected = computed(() => {
+  let pcbCount = 0
+  let selectedCount = 0
+  for (let i = 0; i < props.pcbItemList.length; i++) {
+    const item = props.pcbItemList[i]!
+    if (item.isPcb && !item.deleted) {
+      pcbCount++
+      if (props.selectedRows.has(i)) selectedCount++
+    }
+  }
+  return pcbCount > 0 && pcbCount === selectedCount
+})
 
 const getDesignator = (item: PcbItem): string => {
   return item.referencePrefix || item.number?.[0] || '-'
@@ -38,6 +54,14 @@ defineExpose({ scrollEl })
       <table class="w-full text-sm text-left border-collapse">
         <thead class="sticky top-0 z-10">
           <tr class="h-[44px] bg-gray-50 dark:bg-gray-800 border-b border-gray-200 dark:border-gray-700">
+            <th class="px-2 w-10 text-center">
+              <input
+                type="checkbox"
+                class="custom-checkbox"
+                :checked="isAllSelected"
+                @change="emit('toggle-select-all')"
+              />
+            </th>
             <th class="px-4 w-10 text-center"></th>
             <th class="px-4 text-xs font-medium text-gray-400 uppercase w-14">LINE</th>
             <th class="px-4 text-xs font-medium text-gray-400 uppercase">DESIGNATOR</th>
@@ -53,6 +77,15 @@ defineExpose({ scrollEl })
               class="h-[52px] border-b border-gray-100 dark:border-gray-700/60 cursor-pointer hover:bg-black/[0.02] dark:hover:bg-white/[0.02]"
               @click="emit('toggle-row', index)"
             >
+              <td class="px-2 text-center" @click.stop>
+                <input
+                  type="checkbox"
+                  class="custom-checkbox"
+                  :checked="selectedRows.has(index)"
+                  :disabled="item.isPcb !== true"
+                  @change="emit('toggle-select', index)"
+                />
+              </td>
               <td class="px-4 text-center text-gray-400">
                 <svg
                   class="inline-block h-[10px] w-[10px] transition-transform"
@@ -94,7 +127,7 @@ defineExpose({ scrollEl })
               :ref="(el) => setExpandRef(el, index)"
               class="bg-slate-50 dark:bg-[#141820]"
             >
-              <td colspan="6" class="!p-0 border-b border-gray-200 dark:border-gray-700">
+              <td colspan="7" class="!p-0 border-b border-gray-200 dark:border-gray-700">
                 <BomItemDetail
                   :item="item"
                   @item-changed="emit('item-changed')"

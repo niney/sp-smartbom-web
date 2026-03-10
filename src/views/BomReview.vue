@@ -44,40 +44,39 @@ const matchedPercent = computed(() =>
   pcbItemCount.value > 0 ? Math.round((matchedCount.value / pcbItemCount.value) * 100) : 0
 )
 
-// 전체 선택 인덱스 (현재는 isPcb인 모든 항목)
-const allPcbIndices = computed(() => {
+// 선택 상태 (item.checked에서 파생)
+const selectedRows = computed(() => {
   const set = new Set<number>()
   pcbItemList.value.forEach((item, idx) => {
-    if (item.isPcb && !item.deleted) set.add(idx)
+    if (item.checked && !item.deleted) set.add(idx)
   })
   return set
 })
-
-// 상세 뷰: 선택/삭제 상태
-const selectedRows = ref(new Set<number>())
 
 const deletedCount = computed(() =>
   pcbItemList.value.filter(item => item.deleted).length
 )
 
 const toggleSelect = (index: number) => {
-  const set = new Set(selectedRows.value)
-  if (set.has(index)) set.delete(index)
-  else set.add(index)
-  selectedRows.value = set
+  const item = pcbItemList.value[index]
+  if (item) {
+    item.checked = !item.checked
+  }
 }
 
 const toggleSelectAll = () => {
-  if (selectedRows.value.size === allPcbIndices.value.size) {
-    selectedRows.value = new Set()
-  } else {
-    selectedRows.value = new Set(allPcbIndices.value)
-  }
+  const pcbItems = pcbItemList.value.filter(item => item.isPcb === true && !item.deleted)
+  const allChecked = pcbItems.every(item => item.checked)
+  pcbItemList.value.forEach(item => {
+    if (item.isPcb === true && !item.deleted) {
+      item.checked = !allChecked
+    }
+  })
 }
 
 const deleteRow = (index: number) => {
   pcbItemList.value[index]!.deleted = true
-  selectedRows.value.delete(index)
+  pcbItemList.value[index]!.checked = false
 }
 
 const restoreAll = () => {
@@ -88,7 +87,8 @@ const restoreAll = () => {
 const totalAmount = computed(() =>
   Math.round(
     pcbItemList.value
-      .filter((item, idx) => allPcbIndices.value.has(idx) && item.selectedPrice)
+      .filter((_, idx) => selectedRows.value.has(idx))
+      .filter(item => item.selectedPrice)
       .reduce((sum, item) => {
         const sale = getSalePrice(item, orderSummary.value.globalMarginRate)
         const qty = item.selectedPrice!.qty
@@ -102,7 +102,7 @@ const finalAmount = computed(() =>
 )
 
 const marginSummary = computed(() =>
-  calculateMarginSummary(pcbItemList.value, allPcbIndices.value, orderSummary.value.globalMarginRate)
+  calculateMarginSummary(pcbItemList.value, selectedRows.value, orderSummary.value.globalMarginRate)
 )
 
 // 컴포넌트 refs
@@ -159,6 +159,11 @@ const fetchItem = async () => {
     const json: CCResult<SpItem> = await res.json()
     itName.value = json.data.itName
     pcbItemList.value = json.data.itExplan as PcbItem[]
+    pcbItemList.value.forEach(item => {
+      if (item.checked === undefined) {
+        item.checked = item.isPcb === true
+      }
+    })
     nextTick(syncRowHeights)
   } catch (e) {
     console.error('Failed to fetch item:', e)
@@ -268,9 +273,12 @@ onMounted(() => {
         :style="{ width: isOriginVisible ? `${100 - originWidthPercent}%` : '100%' }"
         :pcb-item-list="pcbItemList"
         :expanded-rows="expandedRows"
+        :selected-rows="selectedRows"
         :set-row-ref="setResultRowRef"
         :set-expand-ref="setResultExpandRef"
         @toggle-row="toggleRow"
+        @toggle-select="toggleSelect"
+        @toggle-select-all="toggleSelectAll"
         @scroll="syncScroll('result')"
       />
     </div>
