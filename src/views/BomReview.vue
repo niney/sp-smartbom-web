@@ -11,6 +11,8 @@ import BomOriginTable from '../components/bom/BomOriginTable.vue'
 import BomResultTable from '../components/bom/BomResultTable.vue'
 import BomDetailTable from '../components/bom/BomDetailTable.vue'
 import BomOrderPanel from '../components/bom/BomOrderPanel.vue'
+import ToastMessage from '../components/ui/ToastMessage.vue'
+import { useToast } from '../composables/useToast'
 
 const route = useRoute()
 const router = useRouter()
@@ -154,6 +156,8 @@ watch(resultTableComp, (comp) => {
 // 저장
 const saving = ref(false)
 
+const { showToast } = useToast()
+
 const handleSave = async () => {
   if (saving.value) return
   saving.value = true
@@ -174,13 +178,13 @@ const handleSave = async () => {
 
     const json: CCResult<unknown> = await res.json()
     if (json.result) {
-      alert('저장되었습니다.')
+      showToast('저장되었습니다.', 'success')
     } else {
-      alert('저장에 실패하였습니다.')
+      showToast('저장에 실패하였습니다.', 'error')
     }
   } catch (e) {
     console.error('Failed to save:', e)
-    alert('저장에 실패하였습니다.')
+    showToast('저장에 실패하였습니다.', 'error')
   } finally {
     saving.value = false
   }
@@ -376,5 +380,7 @@ onMounted(() => {
     </template>
 
     <div v-else class="py-12 text-center text-gray-400">데이터가 없습니다.</div>
+
+    <ToastMessage />
   </div>
 </template>
