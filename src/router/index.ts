@@ -17,6 +17,11 @@ const router = createRouter({
           name: 'QuoteManagement',
           component: () => import('../views/QuoteManagement.vue'),
         },
+        {
+          path: 'bom-review/:itId',
+          name: 'BomReview',
+          component: () => import('../views/BomReview.vue'),
+        },
       ],
     },
   ],

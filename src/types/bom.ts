@@ -1,0 +1,126 @@
+interface FieldSet {
+  field1: string | null
+  field2: string | null
+  field3: string | null
+  field4: string | null
+  field5: string | null
+  field6: string | null
+  field7: string | null
+  field8: string | null
+}
+
+export interface PriceStep {
+  breakQuantity: number
+  unitPrice: number
+}
+
+export interface Price {
+  distributor: string | null
+  moq: number
+  pkg: string
+  priceSteps: PriceStep[]
+  sku: string
+  stock: number
+  updatedDate: string | null
+}
+
+export interface Part {
+  condenser: FieldSet | null
+  contents: string | null
+  current: FieldSet | null
+  dateCode: string | null
+  datasheetUrl?: string | null
+  description: string | null
+  id: string
+  images: string | null
+  inductor: FieldSet | null
+  inventoryLevel: number | null
+  largeCategory: string
+  lastModifiedDate: string | number
+  managerEmail: string | null
+  managerName: string | null
+  managerPhoneNumber: string | null
+  manufacturerName: string
+  mediumCategory: string
+  memberId: string | null
+  memo: string | null
+  moq: number | null
+  new: boolean
+  offerName: string | null
+  ohm: FieldSet | null
+  packaging: FieldSet | null
+  partName: string
+  partsPackaging: string | null
+  photoUrl?: string | null
+  price: number | null
+  prices: Price[] | null
+  productName: string | null
+  serviceType: string | null
+  size: string | null
+  smallCategory: string | null
+  specs: string | null
+  status: number | null
+  subServiceType: string | null
+  temperature: string | null
+  tolerance: FieldSet | null
+  voltage: FieldSet | null
+  watt: FieldSet | null
+  writeDate: string | number
+  _id?: string
+  _index?: string
+  _score?: number
+}
+
+interface Value {
+  normalized_value: number | number[]
+  unit: string | null
+  value: string
+}
+
+export interface PcbItem {
+  incrementNumber: string[]
+  number: string[]
+  package: string[]
+  partNumber?: string[]
+  partNumberCandidate: string[]
+  referenceValue?: string
+  parts?: Part
+  referencePrefix: string | null
+  rowIdx: number
+  source?: string
+  isPcb?: boolean
+  debug?: {
+    searchValue?: {
+      capacitance?: string
+      resistance?: string
+    }
+  }
+  value: string[]
+  values: {
+    capacitance?: Value
+    current?: Value
+    errorRange?: Value
+    frequency?: Value
+    resistance?: Value
+    voltage?: Value
+    size?: Value
+    power?: Value
+  }
+  qty?: number | null
+  selectedPrice?: {
+    pkg: string
+    breakQuantity: number
+    unitPrice: number
+    qty: number
+    moq: number
+    stock: number
+  }
+  priceOverride?: {
+    unitPrice: number
+    appliedAt: string
+  }
+  itemMarginRate?: number
+  checked?: boolean
+  deleted?: boolean
+  originRowValues?: string[]
+}

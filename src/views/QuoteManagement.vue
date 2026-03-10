@@ -1,6 +1,9 @@
 <script setup lang="ts">
 import { ref, onMounted, computed } from 'vue'
+import { useRouter } from 'vue-router'
 import moment from 'moment'
+
+const router = useRouter()
 
 const samplepcbUrl = import.meta.env.VITE_SAMPLEPCB_URL
 const searchServerUrl = import.meta.env.VITE_SEARCH_SERVER_URL
@@ -128,7 +131,10 @@ onMounted(() => {
             <td class="px-4 py-3 text-gray-700 dark:text-gray-300">
               <div>{{ order.itName }}</div>
               <div class="mt-1 flex gap-1">
-                <button class="cursor-pointer rounded-lg border border-gray-200 px-3 py-1 text-xs font-medium text-gray-600 hover:bg-gray-50 dark:border-gray-600 dark:text-gray-400 dark:hover:bg-gray-700">
+                <button
+                  @click="router.push({ name: 'BomReview', params: { itId: order.itId } })"
+                  class="cursor-pointer rounded-lg border border-gray-200 px-3 py-1 text-xs font-medium text-gray-600 hover:bg-gray-50 dark:border-gray-600 dark:text-gray-400 dark:hover:bg-gray-700"
+                >
                   상세보기
                 </button>
                 <button
