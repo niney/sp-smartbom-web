@@ -35,6 +35,7 @@ const emit = defineEmits<{
   'update-package': [index: number]
   'delete-row': [index: number]
   'restore-all': []
+  'open-part-swap': [item: PcbItem, index: number]
   'item-changed': []
 }>()
 
@@ -451,6 +452,15 @@ defineExpose({ scrollEl })
             <!-- 액션 -->
             <td class="px-3" @click.stop>
               <div class="flex gap-1">
+                <button
+                  v-if="item.isPcb"
+                  class="text-xs px-2 py-1 rounded border transition-colors whitespace-nowrap cursor-pointer
+                    border-gray-300 text-gray-500 hover:border-indigo-500 hover:text-indigo-500
+                    dark:border-gray-600 dark:text-gray-400 dark:hover:border-indigo-400 dark:hover:text-indigo-400"
+                  @click="emit('open-part-swap', item, index)"
+                >
+                  변경
+                </button>
                 <button
                   class="text-xs px-2 py-1 rounded border transition-colors whitespace-nowrap cursor-pointer
                     border-gray-300 text-gray-500 hover:border-red-500 hover:text-red-500

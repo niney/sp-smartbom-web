@@ -15,6 +15,7 @@ const emit = defineEmits<{
   'toggle-row': [index: number]
   'toggle-select': [index: number]
   'toggle-select-all': []
+  'open-part-swap': [item: PcbItem, index: number]
   'item-changed': []
   scroll: []
 }>()
@@ -128,10 +129,23 @@ defineExpose({ scrollEl })
               class="bg-slate-50 dark:bg-[#141820]"
             >
               <td colspan="7" class="!p-0 border-b border-gray-200 dark:border-gray-700">
-                <BomItemDetail
-                  :item="item"
-                  @item-changed="emit('item-changed')"
-                />
+                <div class="flex items-start">
+                  <BomItemDetail
+                    :item="item"
+                    class="flex-1"
+                    @item-changed="emit('item-changed')"
+                  />
+                  <div v-if="item.isPcb" class="shrink-0 p-4 flex flex-col gap-2">
+                    <button
+                      class="text-xs px-3 py-1.5 rounded border transition-colors whitespace-nowrap cursor-pointer
+                        border-gray-300 text-gray-500 hover:border-indigo-500 hover:text-indigo-500
+                        dark:border-gray-600 dark:text-gray-400 dark:hover:border-indigo-400 dark:hover:text-indigo-400"
+                      @click.stop="emit('open-part-swap', item, index)"
+                    >
+                      변경
+                    </button>
+                  </div>
+                </div>
               </td>
             </tr>
           </template>

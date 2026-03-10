@@ -12,6 +12,7 @@ import BomResultTable from '../components/bom/BomResultTable.vue'
 import BomDetailTable from '../components/bom/BomDetailTable.vue'
 import BomOrderPanel from '../components/bom/BomOrderPanel.vue'
 import ToastMessage from '../components/ui/ToastMessage.vue'
+import PartSearchModal from '../components/bom/PartSearchModal.vue'
 import { useToast } from '../composables/useToast'
 
 const route = useRoute()
@@ -83,6 +84,42 @@ const deleteRow = (index: number) => {
 
 const restoreAll = () => {
   pcbItemList.value.forEach(item => { item.deleted = false })
+}
+
+// 부품 검색 모달
+const partSearchOpen = ref(false)
+const partSearchMode = ref<'add' | 'swap'>('add')
+const partSwapTarget = ref<{ item: PcbItem; index: number } | null>(null)
+
+const openPartAdd = () => {
+  partSearchMode.value = 'add'
+  partSwapTarget.value = null
+  partSearchOpen.value = true
+}
+
+const openPartSwap = (item: PcbItem, index: number) => {
+  partSearchMode.value = 'swap'
+  partSwapTarget.value = { item, index }
+  partSearchOpen.value = true
+}
+
+const handlePartSelected = (selectedItem: PcbItem) => {
+  if (partSearchMode.value === 'add') {
+    selectedItem.rowIdx = pcbItemList.value.length
+    pcbItemList.value.push(selectedItem)
+    showToast('부품이 추가되었습니다.')
+  } else if (partSwapTarget.value) {
+    const target = pcbItemList.value[partSwapTarget.value.index]
+    if (target) {
+      target.parts = selectedItem.parts
+      target.source = selectedItem.source
+      target.partNumber = selectedItem.partNumber
+      target.partNumberCandidate = selectedItem.partNumberCandidate
+      target.selectedPrice = selectedItem.selectedPrice
+    }
+    showToast('부품이 교체되었습니다.')
+  }
+  partSearchOpen.value = false
 }
 
 // 금액 계산 (판매가 기준, 소수점 반올림)
@@ -241,6 +278,17 @@ onMounted(() => {
       <h1 class="text-base font-bold text-gray-900 dark:text-white">{{ itName }}</h1>
       <div class="ml-auto flex items-center gap-2">
         <button
+          @click="openPartAdd"
+          class="cursor-pointer rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors
+            border-emerald-200 bg-emerald-50 text-emerald-600 hover:bg-emerald-100
+            dark:border-emerald-500/30 dark:bg-emerald-500/10 dark:text-emerald-400 dark:hover:bg-emerald-500/20"
+        >
+          <svg class="inline w-3 h-3 mr-1 -mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M12 4.5v15m7.5-7.5h-15" />
+          </svg>
+          부품 추가
+        </button>
+        <button
           v-if="hasOriginData"
           @click="showOriginPanel = !showOriginPanel; nextTick(syncRowHeights)"
           class="cursor-pointer rounded-lg border border-gray-200 px-3 py-1.5 text-xs font-medium text-gray-600 hover:bg-gray-50 dark:border-gray-600 dark:text-gray-400 dark:hover:bg-gray-700"
@@ -330,6 +378,7 @@ onMounted(() => {
         @toggle-row="toggleRow"
         @toggle-select="toggleSelect"
         @toggle-select-all="toggleSelectAll"
+        @open-part-swap="openPartSwap"
         @scroll="syncScroll('result')"
       />
     </div>
@@ -375,12 +424,21 @@ onMounted(() => {
         @toggle-select-all="toggleSelectAll"
         @delete-row="deleteRow"
         @restore-all="restoreAll"
+        @open-part-swap="openPartSwap"
       />
     </div>
     </template>
 
     <div v-else class="py-12 text-center text-gray-400">데이터가 없습니다.</div>
 
+    <PartSearchModal
+      :is-open="partSearchOpen"
+      :mode="partSearchMode"
+      :current-item="partSwapTarget?.item ?? null"
+      :search-server-url="searchServerUrl"
+      @close="partSearchOpen = false"
+      @select-item="handlePartSelected"
+    />
     <ToastMessage />
   </div>
 </template>
