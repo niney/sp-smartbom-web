@@ -2,6 +2,7 @@
 import { ref, onMounted, computed } from 'vue'
 import { useRouter } from 'vue-router'
 import moment from 'moment'
+import { authFetch } from '../services/fetchService'
 
 const router = useRouter()
 const searchServerUrl = import.meta.env.VITE_SEARCH_SERVER_URL
@@ -49,7 +50,7 @@ const fetchOrders = async () => {
       page: String(currentPage.value),
       size: String(pageSize.value),
     })
-    const res = await fetch(`${searchServerUrl}/api/spOrders/_search?${params}`)
+    const res = await authFetch(`${searchServerUrl}/api/spOrders/_search?${params}`)
     const json: SearchResponse = await res.json()
     orders.value = json.data
     totalCount.value = json.totalCount

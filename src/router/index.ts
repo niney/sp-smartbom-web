@@ -1,5 +1,6 @@
 import { createRouter, createWebHistory } from 'vue-router'
 import DefaultLayout from '../layouts/DefaultLayout.vue'
+import { ensureAuth } from '../services/authService'
 
 const router = createRouter({
   history: createWebHistory('/smartbom/'),
@@ -30,6 +31,10 @@ const router = createRouter({
       ],
     },
   ],
+})
+
+router.beforeEach(async () => {
+  await ensureAuth()
 })
 
 export default router

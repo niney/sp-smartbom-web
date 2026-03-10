@@ -6,6 +6,7 @@ import { useResizePanel } from '../composables/useResizePanel'
 import { useScrollSync } from '../composables/useScrollSync'
 import { getSalePrice, calculateMarginSummary } from '../services/priceService'
 import { getCookie, setCookie } from '../services/cookieService'
+import { authFetch } from '../services/fetchService'
 import BomOriginTable from '../components/bom/BomOriginTable.vue'
 import BomResultTable from '../components/bom/BomResultTable.vue'
 import BomDetailTable from '../components/bom/BomDetailTable.vue'
@@ -154,7 +155,7 @@ watch(resultTableComp, (comp) => {
 const fetchItem = async () => {
   loading.value = true
   try {
-    const res = await fetch(`${searchServerUrl}/api/spItems/${itId}`)
+    const res = await authFetch(`${searchServerUrl}/api/spItems/${itId}`)
     const json: CCResult<SpItem> = await res.json()
     itName.value = json.data.itName
     pcbItemList.value = json.data.itExplan as PcbItem[]
