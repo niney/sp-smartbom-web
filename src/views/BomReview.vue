@@ -1,7 +1,11 @@
 <script setup lang="ts">
-import { ref, computed, onMounted, onBeforeUnmount, nextTick } from 'vue'
+import { ref, computed, onMounted, nextTick, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import type { PcbItem, SpItem, CCResult } from '../types/bom'
+import { useResizePanel } from '../composables/useResizePanel'
+import { useScrollSync } from '../composables/useScrollSync'
+import BomOriginTable from '../components/bom/BomOriginTable.vue'
+import BomResultTable from '../components/bom/BomResultTable.vue'
 
 const route = useRoute()
 const router = useRouter()
@@ -11,30 +15,20 @@ const itId = route.params.itId as string
 const loading = ref(false)
 const itName = ref('')
 const pcbItemList = ref<PcbItem[]>([])
-const expandedRows = ref<Set<number>>(new Set())
-
-// 원본 패널
 const showOriginPanel = ref(true)
-const originWidthPercent = ref(42)
-const isResizing = ref(false)
-const containerRef = ref<HTMLElement | null>(null)
-const originScrollRef = ref<HTMLElement | null>(null)
-const resultScrollRef = ref<HTMLElement | null>(null)
-const originRowRefs = ref<HTMLElement[]>([])
-const resultRowRefs = ref<HTMLElement[]>([])
-const originExpandRefs = ref<HTMLElement[]>([])
-const resultExpandRefs = ref<HTMLElement[]>([])
 
-const MIN_WIDTH = 18
-const MAX_WIDTH = 80
-let dividerStartX = 0
-let dividerStartPercent = 0
-let syncingScroll = ''
+// 컴포넌트 refs
+const originTableComp = ref<InstanceType<typeof BomOriginTable> | null>(null)
+const resultTableComp = ref<InstanceType<typeof BomResultTable> | null>(null)
 
-const hasOriginData = computed(() => {
-  return pcbItemList.value.some(item => (item.originRowValues?.length || 0) > 0)
-})
+// 리사이즈
+const resizePanel = useResizePanel()
+const { originWidthPercent, isResizing, onDividerPointerDown } = resizePanel
 
+// 원본 데이터 상태
+const hasOriginData = computed(() =>
+  pcbItemList.value.some(item => (item.originRowValues?.length || 0) > 0)
+)
 const isOriginVisible = computed(() => showOriginPanel.value && hasOriginData.value)
 
 const originColumns = computed(() => {
@@ -46,124 +40,30 @@ const originColumns = computed(() => {
   return Array.from({ length: Math.max(max, 1) }, (_, i) => i)
 })
 
-const getDesignator = (item: PcbItem) => {
-  return item.referencePrefix || item.number?.[0] || '-'
-}
-
-const getOriginCellValue = (item: PcbItem, colIndex: number) => {
-  return item.originRowValues?.[colIndex] || ''
-}
-
-const toggleRow = (index: number) => {
-  if (expandedRows.value.has(index)) {
-    expandedRows.value.delete(index)
-  } else {
-    expandedRows.value.add(index)
-  }
-  nextTick(syncRowHeights)
-}
-
 // 스크롤 동기화
-const syncScroll = (source: 'origin' | 'result') => {
-  if (syncingScroll) return
-  const src = source === 'origin' ? originScrollRef.value : resultScrollRef.value
-  const tgt = source === 'origin' ? resultScrollRef.value : originScrollRef.value
-  if (!src || !tgt) return
-  syncingScroll = source
-  tgt.scrollTop = src.scrollTop
-  requestAnimationFrame(() => { syncingScroll = '' })
-}
+const {
+  expandedRows,
+  originScrollRef,
+  resultScrollRef,
+  toggleRow,
+  syncScroll,
+  syncRowHeights,
+  setOriginRowRef,
+  setResultRowRef,
+  setOriginExpandRef,
+  setResultExpandRef,
+} = useScrollSync({ pcbItemList, isOriginVisible })
 
-// 드래그 리사이즈
-const onDividerPointerMove = (e: PointerEvent) => {
-  if (!isResizing.value || !containerRef.value) return
-  e.preventDefault()
-  const rect = containerRef.value.getBoundingClientRect()
-  const deltaX = e.clientX - dividerStartX
-  const next = dividerStartPercent + (deltaX / rect.width) * 100
-  originWidthPercent.value = Math.max(MIN_WIDTH, Math.min(MAX_WIDTH, Math.round(next)))
-}
+// 자식 컴포넌트 scroll ref 연결
+watch(originTableComp, (comp) => {
+  originScrollRef.value = comp?.scrollEl ?? null
+}, { flush: 'post' })
 
-const onDividerPointerUp = () => {
-  if (!isResizing.value) return
-  isResizing.value = false
-  document.body.style.userSelect = ''
-  document.body.style.cursor = ''
-  window.removeEventListener('pointermove', onDividerPointerMove)
-  window.removeEventListener('pointerup', onDividerPointerUp)
-}
+watch(resultTableComp, (comp) => {
+  resultScrollRef.value = comp?.scrollEl ?? null
+}, { flush: 'post' })
 
-const onDividerPointerDown = (e: PointerEvent) => {
-  e.preventDefault()
-  if (!containerRef.value) return
-  dividerStartX = e.clientX
-  dividerStartPercent = originWidthPercent.value
-  isResizing.value = true
-  document.body.style.userSelect = 'none'
-  document.body.style.cursor = 'col-resize'
-  window.addEventListener('pointermove', onDividerPointerMove)
-  window.addEventListener('pointerup', onDividerPointerUp)
-}
-
-// 행 높이 동기화
-const syncRowHeights = () => {
-  if (!isOriginVisible.value) return
-  const originRows = originRowRefs.value
-  const resultRows = resultRowRefs.value
-
-  // 메인 행 초기화
-  for (let i = 0; i < originRows.length; i++) {
-    const o = originRows[i]
-    const r = resultRows[i]
-    if (o) o.style.height = ''
-    if (r) r.style.height = ''
-  }
-  // 확장 행 초기화
-  for (let i = 0; i < originExpandRefs.value.length; i++) {
-    const oExp = originExpandRefs.value[i]
-    const rExp = resultExpandRefs.value[i]
-    if (oExp) oExp.style.height = ''
-    if (rExp) rExp.style.height = ''
-  }
-
-  nextTick(() => {
-    // 메인 행 동기화
-    for (let i = 0; i < originRows.length; i++) {
-      const oRow = originRows[i]
-      const rRow = resultRows[i]
-      if (!oRow || !rRow) continue
-      const maxH = Math.max(oRow.offsetHeight, rRow.offsetHeight)
-      oRow.style.height = `${maxH}px`
-      rRow.style.height = `${maxH}px`
-    }
-    // 확장 행 동기화
-    for (let i = 0; i < originExpandRefs.value.length; i++) {
-      const oExp = originExpandRefs.value[i]
-      const rExp = resultExpandRefs.value[i]
-      if (!oExp || !rExp) continue
-      const maxH = Math.max(oExp.offsetHeight, rExp.offsetHeight)
-      oExp.style.height = `${maxH}px`
-      rExp.style.height = `${maxH}px`
-    }
-  })
-}
-
-const setOriginRowRef = (el: any, index: number) => {
-  if (el) originRowRefs.value[index] = el
-}
-
-const setResultRowRef = (el: any, index: number) => {
-  if (el) resultRowRefs.value[index] = el
-}
-
-const setOriginExpandRef = (el: any, index: number) => {
-  if (el) originExpandRefs.value[index] = el
-}
-
-const setResultExpandRef = (el: any, index: number) => {
-  if (el) resultExpandRefs.value[index] = el
-}
-
+// 데이터 조회
 const fetchItem = async () => {
   loading.value = true
   try {
@@ -181,11 +81,6 @@ const fetchItem = async () => {
 
 onMounted(() => {
   fetchItem()
-})
-
-onBeforeUnmount(() => {
-  window.removeEventListener('pointermove', onDividerPointerMove)
-  window.removeEventListener('pointerup', onDividerPointerUp)
 })
 </script>
 
@@ -212,57 +107,20 @@ onBeforeUnmount(() => {
 
     <div v-if="loading" class="py-12 text-center text-gray-400">로딩 중...</div>
 
-    <div v-else-if="pcbItemList.length > 0" ref="containerRef" class="flex rounded-lg border border-gray-200 dark:border-gray-700 overflow-hidden">
+    <div v-else-if="pcbItemList.length > 0" :ref="(el: any) => { resizePanel.containerRef.value = el }" class="flex rounded-lg border border-gray-200 dark:border-gray-700 overflow-hidden">
       <!-- 원본 데이터 패널 -->
-      <div
+      <BomOriginTable
         v-if="isOriginVisible"
-        class="flex flex-col shrink-0"
+        ref="originTableComp"
         :style="{ width: `${originWidthPercent}%` }"
-      >
-        <div class="px-4 py-2 text-xs font-medium text-gray-500 bg-gray-50 border-b border-gray-200 dark:bg-gray-800 dark:text-gray-400 dark:border-gray-700">
-          원본 데이터
-        </div>
-        <div
-          ref="originScrollRef"
-          class="overflow-auto flex-1"
-          @scroll="syncScroll('origin')"
-        >
-          <table class="w-full text-[13px] text-left">
-            <thead class="bg-gray-50 text-gray-600 border-b border-gray-200 dark:bg-gray-800 dark:text-gray-400 dark:border-gray-700 sticky top-0">
-              <tr>
-                <th v-for="col in originColumns" :key="col" class="px-3 py-2 font-medium whitespace-nowrap">
-                  COL {{ col + 1 }}
-                </th>
-              </tr>
-            </thead>
-            <tbody class="divide-y divide-gray-100 dark:divide-gray-700">
-              <template v-for="(item, index) in pcbItemList" :key="index">
-                <tr
-                  :ref="(el) => setOriginRowRef(el, index)"
-                  class="hover:bg-gray-50 dark:hover:bg-gray-800 cursor-pointer"
-                  @click="toggleRow(index)"
-                >
-                  <td
-                    v-for="col in originColumns"
-                    :key="col"
-                    class="px-3 py-2 text-gray-700 dark:text-gray-300 whitespace-nowrap max-w-[150px] truncate"
-                    :title="getOriginCellValue(item, col)"
-                  >
-                    {{ getOriginCellValue(item, col) || '-' }}
-                  </td>
-                </tr>
-                <tr
-                  v-if="expandedRows.has(index)"
-                  :ref="(el) => setOriginExpandRef(el, index)"
-                  class="bg-gray-50 dark:bg-gray-800/50"
-                >
-                  <td :colspan="originColumns.length" class="border-b border-gray-200 dark:border-gray-700"></td>
-                </tr>
-              </template>
-            </tbody>
-          </table>
-        </div>
-      </div>
+        :pcb-item-list="pcbItemList"
+        :origin-columns="originColumns"
+        :expanded-rows="expandedRows"
+        :set-row-ref="setOriginRowRef"
+        :set-expand-ref="setOriginExpandRef"
+        @toggle-row="toggleRow"
+        @scroll="syncScroll('origin')"
+      />
 
       <!-- 리사이즈 핸들 -->
       <div
@@ -278,99 +136,16 @@ onBeforeUnmount(() => {
       ></div>
 
       <!-- 매칭 결과 패널 -->
-      <div
-        class="flex flex-col min-w-0"
+      <BomResultTable
+        ref="resultTableComp"
         :style="{ width: isOriginVisible ? `${100 - originWidthPercent}%` : '100%' }"
-      >
-        <div class="px-4 py-2 text-xs font-medium text-gray-500 bg-gray-50 border-b border-gray-200 dark:bg-gray-800 dark:text-gray-400 dark:border-gray-700">
-          매칭 결과
-        </div>
-        <div
-          ref="resultScrollRef"
-          class="overflow-auto flex-1"
-          @scroll="syncScroll('result')"
-        >
-          <table class="w-full text-[13px] text-left">
-            <thead class="bg-gray-50 text-gray-600 border-b border-gray-200 dark:bg-gray-800 dark:text-gray-400 dark:border-gray-700 sticky top-0">
-              <tr>
-                <th class="px-4 py-2 font-medium w-12"></th>
-                <th class="px-4 py-2 font-medium w-14">LINE</th>
-                <th class="px-4 py-2 font-medium w-28">DESIGNATOR</th>
-                <th class="px-4 py-2 font-medium w-14 text-right">QTY</th>
-                <th class="px-4 py-2 font-medium">MPN / MANUFACTURER</th>
-                <th class="px-4 py-2 font-medium w-24">MATCH</th>
-              </tr>
-            </thead>
-            <tbody class="divide-y divide-gray-100 dark:divide-gray-700">
-              <template v-for="(item, index) in pcbItemList" :key="index">
-                <tr
-                  :ref="(el) => setResultRowRef(el, index)"
-                  class="hover:bg-gray-50 transition-colors dark:hover:bg-gray-800 cursor-pointer"
-                  @click="toggleRow(index)"
-                >
-                  <td class="px-4 py-2 text-gray-400">
-                    <svg
-                      class="h-3 w-3 transition-transform"
-                      :class="{ 'rotate-90': expandedRows.has(index) }"
-                      fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2"
-                    >
-                      <path stroke-linecap="round" stroke-linejoin="round" d="M8.25 4.5l7.5 7.5-7.5 7.5" />
-                    </svg>
-                  </td>
-                  <td class="px-4 py-2 text-gray-500 dark:text-gray-400">{{ index + 1 }}</td>
-                  <td class="px-4 py-2 text-gray-900 font-medium dark:text-white">{{ getDesignator(item) }}</td>
-                  <td class="px-4 py-2 text-gray-700 text-right dark:text-gray-300">{{ item.isPcb ? (item.qty || 1) : '-' }}</td>
-                  <td class="px-4 py-2">
-                    <div v-if="item.parts">
-                      <p class="text-gray-900 dark:text-white">{{ item.parts.partName }}</p>
-                      <p class="text-xs text-gray-500 dark:text-gray-400">{{ item.parts.manufacturerName }}</p>
-                    </div>
-                    <div v-else-if="item.isPcb" class="text-gray-400">—</div>
-                  </td>
-                  <td class="px-4 py-2">
-                    <template v-if="item.isPcb">
-                      <span
-                        v-if="item.parts"
-                        class="inline-block rounded-full px-2.5 py-0.5 text-xs font-medium bg-green-50 text-green-700 dark:bg-green-900/30 dark:text-green-400"
-                      >Found</span>
-                      <span
-                        v-else
-                        class="inline-block rounded-full px-2.5 py-0.5 text-xs font-medium bg-red-50 text-red-700 dark:bg-red-900/30 dark:text-red-400"
-                      >Not Found</span>
-                    </template>
-                  </td>
-                </tr>
-                <!-- 확장 상세 -->
-                <tr
-                  v-if="expandedRows.has(index)"
-                  :ref="(el) => setResultExpandRef(el, index)"
-                >
-                  <td colspan="6" class="px-4 py-3 border-b border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-800/50">
-                    <div v-if="item.parts" class="flex gap-4 items-start">
-                      <div class="shrink-0 w-16 h-16 rounded-lg overflow-hidden flex items-center justify-center bg-gray-200 dark:bg-gray-700">
-                        <img
-                          v-if="item.parts.photoUrl"
-                          :src="item.parts.photoUrl"
-                          :alt="item.parts.partName"
-                          class="max-w-full max-h-full object-contain"
-                        />
-                        <span v-else class="text-[10px] text-gray-500">No Image</span>
-                      </div>
-                      <div class="text-sm text-gray-700 dark:text-gray-300">
-                        <p>{{ item.parts.description || 'No description' }}</p>
-                        <p v-if="item.parts.packaging?.field1 || item.parts.packaging?.field2" class="text-xs text-gray-500 mt-1">
-                          {{ item.parts.packaging?.field1 || '' }} {{ item.parts.packaging?.field2 || '' }}
-                        </p>
-                      </div>
-                    </div>
-                    <div v-else class="text-sm text-gray-400">매칭된 부품 정보가 없습니다.</div>
-                  </td>
-                </tr>
-              </template>
-            </tbody>
-          </table>
-        </div>
-      </div>
+        :pcb-item-list="pcbItemList"
+        :expanded-rows="expandedRows"
+        :set-row-ref="setResultRowRef"
+        :set-expand-ref="setResultExpandRef"
+        @toggle-row="toggleRow"
+        @scroll="syncScroll('result')"
+      />
     </div>
 
     <div v-else class="py-12 text-center text-gray-400">데이터가 없습니다.</div>
