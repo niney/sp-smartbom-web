@@ -36,11 +36,11 @@ defineExpose({ scrollEl })
     >
       <table class="w-full text-sm text-left border-collapse">
         <thead class="sticky top-0 z-10">
-          <tr class="bg-gray-50 dark:bg-gray-800 border-b border-gray-200 dark:border-gray-700">
+          <tr class="h-[44px] bg-gray-50 dark:bg-gray-800 border-b border-gray-200 dark:border-gray-700">
             <th
               v-for="col in originColumns"
               :key="col"
-              class="px-4 py-2.5 text-xs font-medium text-gray-400 uppercase whitespace-nowrap"
+              class="px-4 text-xs font-medium text-gray-400 uppercase whitespace-nowrap"
             >
               COL {{ col + 1 }}
             </th>
@@ -50,13 +50,13 @@ defineExpose({ scrollEl })
           <template v-for="(item, index) in pcbItemList" :key="index">
             <tr
               :ref="(el) => setRowRef(el, index)"
-              class="border-b border-gray-100 dark:border-gray-700/60 cursor-pointer hover:bg-black/[0.02] dark:hover:bg-white/[0.02]"
+              class="h-[52px] border-b border-gray-100 dark:border-gray-700/60 cursor-pointer hover:bg-black/[0.02] dark:hover:bg-white/[0.02]"
               @click="emit('toggle-row', index)"
             >
               <td
                 v-for="col in originColumns"
                 :key="col"
-                class="px-4 py-2.5 text-gray-700 dark:text-gray-300 whitespace-nowrap min-w-[160px]"
+                class="px-4 text-gray-700 dark:text-gray-300 whitespace-nowrap min-w-[160px]"
               >
                 <span
                   class="inline-block max-w-[320px] overflow-hidden text-ellipsis whitespace-nowrap"

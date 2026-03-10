@@ -167,6 +167,32 @@ export const getSalePrice = (item: PcbItem, globalMarginRate?: number): number =
 }
 
 /**
+ * 마진율 (%)
+ */
+export const getMarginRate = (item: PcbItem, globalMarginRate?: number): number => {
+  const cost = getCostPrice(item)
+  const sale = getSalePrice(item, globalMarginRate)
+  if (cost === 0) return 0
+  return ((sale - cost) / cost) * 100
+}
+
+/**
+ * 가격 오버라이드 적용 (개별 마진율 클리어)
+ */
+export const applyPriceOverride = (item: PcbItem, unitPrice: number): void => {
+  item.priceOverride = { unitPrice, appliedAt: new Date().toISOString() }
+  item.itemMarginRate = undefined
+}
+
+/**
+ * 개별 마진율 적용 (priceOverride 클리어)
+ */
+export const applyItemMarginRate = (item: PcbItem, rate: number): void => {
+  item.itemMarginRate = rate
+  item.priceOverride = undefined
+}
+
+/**
  * 선택 항목의 마진 요약
  */
 export const calculateMarginSummary = (items: PcbItem[], selectedIndices: Set<number>, globalMarginRate?: number): MarginSummary => {

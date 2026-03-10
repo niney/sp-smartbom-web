@@ -43,6 +43,59 @@
   background: rgba(255, 255, 255, 0.15);
 }
 
+/* 커스텀 체크박스 */
+.custom-checkbox {
+  appearance: none;
+  -webkit-appearance: none;
+  width: 16px;
+  height: 16px;
+  border: 1px solid #d1d5db;
+  border-radius: 3px;
+  background: transparent;
+  cursor: pointer;
+  position: relative;
+  vertical-align: middle;
+  flex-shrink: 0;
+}
+
+.custom-checkbox:hover {
+  border-color: #6366f1;
+}
+
+.custom-checkbox:checked {
+  background: #6366f1;
+  border-color: #6366f1;
+}
+
+.custom-checkbox:checked::after {
+  content: '';
+  position: absolute;
+  top: 2px;
+  left: 5px;
+  width: 4px;
+  height: 8px;
+  border: solid #fff;
+  border-width: 0 1.5px 1.5px 0;
+  transform: rotate(45deg);
+}
+
+.custom-checkbox:disabled {
+  opacity: 0.3;
+  cursor: not-allowed;
+}
+
+.custom-checkbox:focus {
+  outline: none;
+}
+
+.dark .custom-checkbox {
+  border-color: #4b5563;
+}
+
+.dark .custom-checkbox:disabled {
+  border-color: #374151;
+}
+
 /* 리사이즈 핸들 */
 .bom-resize-handle {
   width: 14px;

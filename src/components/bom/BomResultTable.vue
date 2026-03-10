@@ -37,23 +37,23 @@ defineExpose({ scrollEl })
     >
       <table class="w-full text-sm text-left border-collapse">
         <thead class="sticky top-0 z-10">
-          <tr class="bg-gray-50 dark:bg-gray-800 border-b border-gray-200 dark:border-gray-700">
-            <th class="px-4 py-2.5 w-10 text-center"></th>
-            <th class="px-4 py-2.5 text-xs font-medium text-gray-400 uppercase w-14">LINE</th>
-            <th class="px-4 py-2.5 text-xs font-medium text-gray-400 uppercase">DESIGNATOR</th>
-            <th class="px-4 py-2.5 text-xs font-medium text-gray-400 uppercase w-14">QTY</th>
-            <th class="px-4 py-2.5 text-xs font-medium text-gray-400 uppercase">MPN / MANUFACTURER</th>
-            <th class="px-4 py-2.5 text-xs font-medium text-gray-400 uppercase w-24">MATCH</th>
+          <tr class="h-[44px] bg-gray-50 dark:bg-gray-800 border-b border-gray-200 dark:border-gray-700">
+            <th class="px-4 w-10 text-center"></th>
+            <th class="px-4 text-xs font-medium text-gray-400 uppercase w-14">LINE</th>
+            <th class="px-4 text-xs font-medium text-gray-400 uppercase">DESIGNATOR</th>
+            <th class="px-4 text-xs font-medium text-gray-400 uppercase w-14">QTY</th>
+            <th class="px-4 text-xs font-medium text-gray-400 uppercase">MPN / MANUFACTURER</th>
+            <th class="px-4 text-xs font-medium text-gray-400 uppercase w-24">MATCH</th>
           </tr>
         </thead>
         <tbody>
           <template v-for="(item, index) in pcbItemList" :key="index">
             <tr
               :ref="(el) => setRowRef(el, index)"
-              class="border-b border-gray-100 dark:border-gray-700/60 cursor-pointer hover:bg-black/[0.02] dark:hover:bg-white/[0.02]"
+              class="h-[52px] border-b border-gray-100 dark:border-gray-700/60 cursor-pointer hover:bg-black/[0.02] dark:hover:bg-white/[0.02]"
               @click="emit('toggle-row', index)"
             >
-              <td class="px-4 py-2.5 text-center text-gray-400">
+              <td class="px-4 text-center text-gray-400">
                 <svg
                   class="inline-block h-[10px] w-[10px] transition-transform"
                   :class="{ 'rotate-90': expandedRows.has(index) }"
@@ -62,10 +62,10 @@ defineExpose({ scrollEl })
                   <path stroke-linecap="round" stroke-linejoin="round" d="M8.25 4.5l7.5 7.5-7.5 7.5" />
                 </svg>
               </td>
-              <td class="px-4 py-2.5 text-gray-500 dark:text-gray-400">{{ index + 1 }}</td>
-              <td class="px-4 py-2.5 text-gray-900 font-medium dark:text-white">{{ getDesignator(item) }}</td>
-              <td class="px-4 py-2.5 text-gray-700 dark:text-gray-300">{{ item.isPcb ? (item.selectedPrice?.qty || item.qty || 1) : '-' }}</td>
-              <td class="px-4 py-2.5">
+              <td class="px-4 text-gray-500 dark:text-gray-400">{{ index + 1 }}</td>
+              <td class="px-4 text-gray-900 font-medium dark:text-white">{{ getDesignator(item) }}</td>
+              <td class="px-4 text-gray-700 dark:text-gray-300">{{ item.isPcb ? (item.selectedPrice?.qty || item.qty || 1) : '-' }}</td>
+              <td class="px-4">
                 <div v-if="item.parts">
                   <span class="text-gray-900 dark:text-white">{{ item.parts.partName }}</span>
                   <small class="block mt-1 text-gray-400">{{ item.parts.manufacturerName }}</small>
@@ -75,7 +75,7 @@ defineExpose({ scrollEl })
                   —<br /><small>Unknown</small>
                 </div>
               </td>
-              <td class="px-4 py-2.5">
+              <td class="px-4">
                 <template v-if="item.isPcb">
                   <span
                     v-if="item.parts"

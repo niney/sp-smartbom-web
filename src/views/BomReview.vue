@@ -4,9 +4,10 @@ import { useRoute, useRouter } from 'vue-router'
 import type { PcbItem, SpItem, CCResult, OrderSummary } from '../types/bom'
 import { useResizePanel } from '../composables/useResizePanel'
 import { useScrollSync } from '../composables/useScrollSync'
-import { getCalculatedPrice, calculateMarginSummary } from '../services/priceService'
+import { getSalePrice, calculateMarginSummary } from '../services/priceService'
 import BomOriginTable from '../components/bom/BomOriginTable.vue'
 import BomResultTable from '../components/bom/BomResultTable.vue'
+import BomDetailTable from '../components/bom/BomDetailTable.vue'
 import BomOrderPanel from '../components/bom/BomOrderPanel.vue'
 
 const route = useRoute()
@@ -18,6 +19,7 @@ const loading = ref(false)
 const itName = ref('')
 const pcbItemList = ref<PcbItem[]>([])
 const showOriginPanel = ref(true)
+const viewMode = ref<'basic' | 'detail'>('basic')
 
 // 주문 요약
 const orderSummary = ref<OrderSummary>({
@@ -46,11 +48,48 @@ const allPcbIndices = computed(() => {
   return set
 })
 
-// 금액 계산
+// 상세 뷰: 선택/삭제 상태
+const selectedRows = ref(new Set<number>())
+
+const deletedCount = computed(() =>
+  pcbItemList.value.filter(item => item.deleted).length
+)
+
+const toggleSelect = (index: number) => {
+  const set = new Set(selectedRows.value)
+  if (set.has(index)) set.delete(index)
+  else set.add(index)
+  selectedRows.value = set
+}
+
+const toggleSelectAll = () => {
+  if (selectedRows.value.size === allPcbIndices.value.size) {
+    selectedRows.value = new Set()
+  } else {
+    selectedRows.value = new Set(allPcbIndices.value)
+  }
+}
+
+const deleteRow = (index: number) => {
+  pcbItemList.value[index]!.deleted = true
+  selectedRows.value.delete(index)
+}
+
+const restoreAll = () => {
+  pcbItemList.value.forEach(item => { item.deleted = false })
+}
+
+// 금액 계산 (판매가 기준, 소수점 반올림)
 const totalAmount = computed(() =>
-  pcbItemList.value
-    .filter((item, idx) => allPcbIndices.value.has(idx) && item.selectedPrice)
-    .reduce((sum, item) => sum + getCalculatedPrice(item), 0)
+  Math.round(
+    pcbItemList.value
+      .filter((item, idx) => allPcbIndices.value.has(idx) && item.selectedPrice)
+      .reduce((sum, item) => {
+        const sale = getSalePrice(item, orderSummary.value.globalMarginRate)
+        const qty = item.selectedPrice!.qty
+        return sum + sale * qty
+      }, 0)
+  )
 )
 
 const finalAmount = computed(() =>
@@ -140,13 +179,32 @@ onMounted(() => {
         </svg>
       </button>
       <h1 class="text-base font-bold text-gray-900 dark:text-white">{{ itName }}</h1>
-      <button
-        v-if="hasOriginData"
-        @click="showOriginPanel = !showOriginPanel; nextTick(syncRowHeights)"
-        class="cursor-pointer ml-auto rounded-lg border border-gray-200 px-3 py-1.5 text-xs font-medium text-gray-600 hover:bg-gray-50 dark:border-gray-600 dark:text-gray-400 dark:hover:bg-gray-700"
-      >
-        {{ showOriginPanel ? '원본 숨기기' : '원본 보기' }}
-      </button>
+      <div class="ml-auto flex items-center gap-2">
+        <button
+          v-if="hasOriginData"
+          @click="showOriginPanel = !showOriginPanel; nextTick(syncRowHeights)"
+          class="cursor-pointer rounded-lg border border-gray-200 px-3 py-1.5 text-xs font-medium text-gray-600 hover:bg-gray-50 dark:border-gray-600 dark:text-gray-400 dark:hover:bg-gray-700"
+        >
+          {{ showOriginPanel ? '원본 숨기기' : '원본 보기' }}
+        </button>
+        <!-- 뷰 전환 토글 -->
+        <div class="inline-flex rounded-lg border border-gray-200 dark:border-gray-600 overflow-hidden">
+          <button
+            class="cursor-pointer px-3 py-1.5 text-xs font-medium transition-colors"
+            :class="viewMode === 'basic'
+              ? 'bg-indigo-500 text-white'
+              : 'bg-transparent text-gray-600 hover:bg-gray-50 dark:text-gray-400 dark:hover:bg-gray-700'"
+            @click="viewMode = 'basic'"
+          >기본</button>
+          <button
+            class="cursor-pointer px-3 py-1.5 text-xs font-medium transition-colors border-l border-gray-200 dark:border-gray-600"
+            :class="viewMode === 'detail'
+              ? 'bg-indigo-500 text-white'
+              : 'bg-transparent text-gray-600 hover:bg-gray-50 dark:text-gray-400 dark:hover:bg-gray-700'"
+            @click="viewMode = 'detail'"
+          >상세</button>
+        </div>
+      </div>
     </div>
 
     <div v-if="loading" class="py-12 text-center text-gray-400">로딩 중...</div>
@@ -168,7 +226,8 @@ onMounted(() => {
       @update:global-margin-rate="orderSummary.globalMarginRate = $event"
     />
 
-    <div :ref="(el: any) => { resizePanel.containerRef.value = el }" class="flex rounded-lg border border-gray-200 dark:border-gray-700 overflow-hidden bg-white dark:bg-gray-900">
+    <!-- 기본 뷰: 듀얼 패널 -->
+    <div v-if="viewMode === 'basic'" :ref="(el: any) => { resizePanel.containerRef.value = el }" class="flex rounded-lg border border-gray-200 dark:border-gray-700 overflow-hidden bg-white dark:bg-gray-900">
       <!-- 원본 데이터 패널 -->
       <BomOriginTable
         v-if="isOriginVisible"
@@ -208,6 +267,50 @@ onMounted(() => {
         :set-expand-ref="setResultExpandRef"
         @toggle-row="toggleRow"
         @scroll="syncScroll('result')"
+      />
+    </div>
+
+    <!-- 상세 뷰: 원본 패널(옵션) + 상세 테이블 -->
+    <div v-else :ref="(el: any) => { resizePanel.containerRef.value = el }" class="flex rounded-lg border border-gray-200 dark:border-gray-700 overflow-hidden bg-white dark:bg-gray-900">
+      <!-- 원본 데이터 패널 -->
+      <BomOriginTable
+        v-if="isOriginVisible"
+        ref="originTableComp"
+        :style="{ width: `${originWidthPercent}%` }"
+        :pcb-item-list="pcbItemList"
+        :origin-columns="originColumns"
+        :expanded-rows="new Set<number>()"
+        :set-row-ref="() => {}"
+        :set-expand-ref="() => {}"
+        @toggle-row="() => {}"
+        @scroll="() => {}"
+      />
+
+      <!-- 리사이즈 핸들 -->
+      <div
+        v-if="isOriginVisible"
+        role="separator"
+        aria-label="테이블 영역 크기 조절"
+        class="bom-resize-handle"
+        :class="{ 'is-dragging': isResizing }"
+        @pointerdown="onDividerPointerDown"
+      ></div>
+      <div
+        v-if="isResizing"
+        class="fixed inset-0 z-50 cursor-col-resize"
+      ></div>
+
+      <!-- 상세 테이블 -->
+      <BomDetailTable
+        :style="{ width: isOriginVisible ? `${100 - originWidthPercent}%` : '100%' }"
+        :pcb-item-list="pcbItemList"
+        :selected-rows="selectedRows"
+        :global-margin-rate="orderSummary.globalMarginRate"
+        :deleted-count="deletedCount"
+        @toggle-select="toggleSelect"
+        @toggle-select-all="toggleSelectAll"
+        @delete-row="deleteRow"
+        @restore-all="restoreAll"
       />
     </div>
     </template>
