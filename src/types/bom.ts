@@ -124,3 +124,30 @@ export interface PcbItem {
   deleted?: boolean
   originRowValues?: string[]
 }
+
+export interface CCResult<T> {
+  data: T
+  errorCode: number
+  message: string
+  result: boolean
+}
+
+export interface SpItem {
+  caId: string
+  itBasic: Record<string, any>
+  itBrand: string
+  itCompanyName: string
+  itEstimateStatus: string
+  itEta: string
+  itExplan: PcbItem[]
+  itId: string
+  itImg1: string
+  itMaker: string
+  itMemberMail: string
+  itMemberName: string
+  itMemberTel: string
+  itModel: string
+  itName: string
+  itPrice: number
+  partnerOrders: any | null
+}

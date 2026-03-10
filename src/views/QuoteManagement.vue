@@ -43,7 +43,7 @@ const loading = ref(false)
 
 const totalPages = computed(() => Math.ceil(totalCount.value / pageSize.value))
 
-async function fetchOrders() {
+const fetchOrders = async () => {
   loading.value = true
   try {
     const params = new URLSearchParams({
@@ -62,22 +62,22 @@ async function fetchOrders() {
   }
 }
 
-function goToPage(page: number) {
+const goToPage = (page: number) => {
   if (page < 1 || page > totalPages.value) return
   currentPage.value = page
   fetchOrders()
 }
 
-function formatDate(dateStr: string) {
+const formatDate = (dateStr: string) => {
   if (!dateStr) return ''
   return moment(dateStr).format('YYYY-MM-DD')
 }
 
-function formatPrice(price: number) {
+const formatPrice = (price: number) => {
   return price.toLocaleString('ko-KR')
 }
 
-function openEstimate(itId: string) {
+const openEstimate = (itId: string) => {
   const width = 1200
   const height = 800
   const left = window.screenX + (window.outerWidth - width) / 2

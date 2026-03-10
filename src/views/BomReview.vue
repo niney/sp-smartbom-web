@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { ref, computed, onMounted, onBeforeUnmount, nextTick } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import type { PcbItem } from '../types/bom'
+import type { PcbItem, SpItem, CCResult } from '../types/bom'
 
 const route = useRoute()
 const router = useRouter()
@@ -45,15 +45,15 @@ const originColumns = computed(() => {
   return Array.from({ length: Math.max(max, 1) }, (_, i) => i)
 })
 
-function getDesignator(item: PcbItem) {
+const getDesignator = (item: PcbItem) => {
   return item.referencePrefix || item.number?.[0] || '-'
 }
 
-function getOriginCellValue(item: PcbItem, colIndex: number) {
+const getOriginCellValue = (item: PcbItem, colIndex: number) => {
   return item.originRowValues?.[colIndex] || ''
 }
 
-function toggleRow(index: number) {
+const toggleRow = (index: number) => {
   if (expandedRows.value.has(index)) {
     expandedRows.value.delete(index)
   } else {
@@ -63,7 +63,7 @@ function toggleRow(index: number) {
 }
 
 // 스크롤 동기화
-function syncScroll(source: 'origin' | 'result') {
+const syncScroll = (source: 'origin' | 'result') => {
   if (syncingScroll) return
   const src = source === 'origin' ? originScrollRef.value : resultScrollRef.value
   const tgt = source === 'origin' ? resultScrollRef.value : originScrollRef.value
@@ -74,7 +74,25 @@ function syncScroll(source: 'origin' | 'result') {
 }
 
 // 드래그 리사이즈
-function onDividerPointerDown(e: PointerEvent) {
+const onDividerPointerMove = (e: PointerEvent) => {
+  if (!isResizing.value || !containerRef.value) return
+  e.preventDefault()
+  const rect = containerRef.value.getBoundingClientRect()
+  const deltaX = e.clientX - dividerStartX
+  const next = dividerStartPercent + (deltaX / rect.width) * 100
+  originWidthPercent.value = Math.max(MIN_WIDTH, Math.min(MAX_WIDTH, Math.round(next)))
+}
+
+const onDividerPointerUp = () => {
+  if (!isResizing.value) return
+  isResizing.value = false
+  document.body.style.userSelect = ''
+  document.body.style.cursor = ''
+  window.removeEventListener('pointermove', onDividerPointerMove)
+  window.removeEventListener('pointerup', onDividerPointerUp)
+}
+
+const onDividerPointerDown = (e: PointerEvent) => {
   e.preventDefault()
   if (!containerRef.value) return
   dividerStartX = e.clientX
@@ -86,26 +104,8 @@ function onDividerPointerDown(e: PointerEvent) {
   window.addEventListener('pointerup', onDividerPointerUp)
 }
 
-function onDividerPointerMove(e: PointerEvent) {
-  if (!isResizing.value || !containerRef.value) return
-  e.preventDefault()
-  const rect = containerRef.value.getBoundingClientRect()
-  const deltaX = e.clientX - dividerStartX
-  const next = dividerStartPercent + (deltaX / rect.width) * 100
-  originWidthPercent.value = Math.max(MIN_WIDTH, Math.min(MAX_WIDTH, Math.round(next)))
-}
-
-function onDividerPointerUp() {
-  if (!isResizing.value) return
-  isResizing.value = false
-  document.body.style.userSelect = ''
-  document.body.style.cursor = ''
-  window.removeEventListener('pointermove', onDividerPointerMove)
-  window.removeEventListener('pointerup', onDividerPointerUp)
-}
-
 // 행 높이 동기화
-function syncRowHeights() {
+const syncRowHeights = () => {
   if (!isOriginVisible.value) return
   const originRows = originRowRefs.value
   const resultRows = resultRowRefs.value
@@ -147,33 +147,28 @@ function syncRowHeights() {
   })
 }
 
-function setOriginRowRef(el: any, index: number) {
+const setOriginRowRef = (el: any, index: number) => {
   if (el) originRowRefs.value[index] = el
 }
 
-function setResultRowRef(el: any, index: number) {
+const setResultRowRef = (el: any, index: number) => {
   if (el) resultRowRefs.value[index] = el
 }
 
-function setOriginExpandRef(el: any, index: number) {
+const setOriginExpandRef = (el: any, index: number) => {
   if (el) originExpandRefs.value[index] = el
 }
 
-function setResultExpandRef(el: any, index: number) {
+const setResultExpandRef = (el: any, index: number) => {
   if (el) resultExpandRefs.value[index] = el
 }
 
-async function fetchItem() {
+const fetchItem = async () => {
   loading.value = true
   try {
     const res = await fetch(`${searchServerUrl}/api/spItems/${itId}`)
-    const json = await res.json()
-    const itExplan = json.data?.itExplan
-    if (typeof itExplan === 'string') {
-      pcbItemList.value = JSON.parse(itExplan)
-    } else if (Array.isArray(itExplan)) {
-      pcbItemList.value = itExplan
-    }
+    const json: CCResult<SpItem> = await res.json()
+    pcbItemList.value = json.data.itExplan as PcbItem[]
     nextTick(syncRowHeights)
   } catch (e) {
     console.error('Failed to fetch item:', e)
