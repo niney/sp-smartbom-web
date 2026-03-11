@@ -133,8 +133,9 @@ const handlePartnerQuoteSubmit = async (partners: { mb_no: string }[]) => {
     return
   }
   try {
-    const checkedItems = pcbItemList.value.filter(item => item.checked)
-    const isAllChecked = checkedItems.length === pcbItemList.value.length
+    const pcbItems = pcbItemList.value.filter(item => item.isPcb && !item.deleted)
+    const checkedItems = pcbItems.filter(item => item.checked)
+    const isAllChecked = checkedItems.length === pcbItems.length
     const metaItemJson = !isAllChecked ? JSON.stringify(checkedItems) : undefined
 
     const batchBody: SpPartnerOrder[] = partners.map(p => ({
@@ -493,6 +494,8 @@ onMounted(() => {
     <PartnerQuoteModal
       :is-open="partnerQuoteOpen"
       :samplepcb-url="samplepcbUrl"
+      :total-item-count="pcbItemCount"
+      :selected-item-count="selectedRows.size"
       @close="partnerQuoteOpen = false"
       @submit="handlePartnerQuoteSubmit"
     />

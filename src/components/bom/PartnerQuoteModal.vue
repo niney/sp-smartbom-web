@@ -13,7 +13,11 @@ interface Partner {
 const props = defineProps<{
   isOpen: boolean
   samplepcbUrl: string
+  totalItemCount: number
+  selectedItemCount: number
 }>()
+
+const isAllItemSelected = computed(() => props.totalItemCount === props.selectedItemCount)
 
 const emit = defineEmits<{
   close: []
@@ -149,7 +153,27 @@ const handleSubmit = () => {
           <span class="ml-2 text-sm text-gray-500 dark:text-gray-400">협력사 목록 로딩중...</span>
         </div>
 
-        <div v-else class="flex gap-3 h-[400px]">
+        <div v-else class="flex flex-col gap-3">
+          <!-- BOM 항목 선택 상태 -->
+          <div
+            class="flex items-center gap-2 px-3 py-2 rounded-lg text-[13px]"
+            :class="isAllItemSelected
+              ? 'bg-indigo-50 border border-indigo-200 text-indigo-600 dark:bg-indigo-500/[0.08] dark:border-indigo-500/15 dark:text-indigo-300'
+              : 'bg-amber-50 border border-amber-200 text-amber-600 dark:bg-amber-500/[0.08] dark:border-amber-500/15 dark:text-amber-300'"
+          >
+            <!-- 전체 선택: 체크 아이콘 -->
+            <svg v-if="isAllItemSelected" class="w-3.5 h-3.5 opacity-60" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M9 12.75L11.25 15 15 9.75M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+            </svg>
+            <!-- 부분 선택: 경고 아이콘 -->
+            <svg v-else class="w-3.5 h-3.5 opacity-60" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M12 9v3.75m9-.75a9 9 0 11-18 0 9 9 0 0118 0zm-9 3.75h.008v.008H12v-.008z" />
+            </svg>
+            <span v-if="isAllItemSelected">전체 {{ totalItemCount }}건 견적요청</span>
+            <span v-else><strong>{{ selectedItemCount }}</strong> / {{ totalItemCount }}건 선택됨</span>
+          </div>
+
+          <div class="flex gap-3 h-[400px]">
           <!-- 왼쪽: 협력사 리스트 -->
           <div class="flex-1 flex flex-col min-w-0">
             <div class="text-xs font-semibold mb-2 tracking-wider uppercase text-gray-500 dark:text-gray-400">
@@ -281,6 +305,7 @@ const handleSubmit = () => {
                 협력사를 선택해주세요
               </div>
             </div>
+          </div>
           </div>
         </div>
       </div>
