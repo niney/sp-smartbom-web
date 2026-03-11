@@ -1,8 +1,11 @@
 <script setup lang="ts">
 import { ref, onMounted, computed } from 'vue'
+import { useRouter } from 'vue-router'
 import moment from 'moment'
 import { authFetch } from '../services/fetchService'
 import type { PartnerOrder, SearchResponse } from './RfqHistory.types'
+
+const router = useRouter()
 
 const searchServerUrl = import.meta.env.VITE_SEARCH_SERVER_URL
 
@@ -77,6 +80,10 @@ const statusStyle = (status: string) => {
   return 'bg-gray-100 text-gray-600 dark:bg-gray-700 dark:text-gray-400'
 }
 
+const goToDetail = (order: PartnerOrder) => {
+  router.push({ name: 'RfqDetail', params: { itId: order.itId, partnerMbNo: String(order.partnerMbNo) } })
+}
+
 onMounted(() => {
   fetchOrders()
 })
@@ -147,7 +154,8 @@ onMounted(() => {
             v-else
             v-for="(order, idx) in orders"
             :key="order.id ?? idx"
-            class="hover:bg-gray-50 transition-colors dark:hover:bg-gray-800"
+            class="hover:bg-gray-50 cursor-pointer transition-colors dark:hover:bg-gray-800"
+            @click="goToDetail(order)"
           >
             <td class="px-4 py-3 text-gray-500 dark:text-gray-400">
               {{ (currentPage - 1) * pageSize + idx + 1 }}

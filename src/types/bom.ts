@@ -78,6 +78,7 @@ interface Value {
 }
 
 export interface PcbItem {
+  uuid: string;
   incrementNumber: string[]
   number: string[]
   package: string[]

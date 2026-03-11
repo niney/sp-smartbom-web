@@ -1,17 +1,35 @@
+export interface FileInfo {
+  uploadFileName: string
+  originFileName: string
+  pathToken: string
+  size: number
+}
+
+export interface ItemBasic {
+  fileInfo: FileInfo
+  quantity: number
+  expectedDelivery: string
+  shippingFee: number
+  managementFee: number
+  totalAmount: number
+  finalAmount: number
+  memo: string
+}
+
 export interface PartnerOrder {
   id: number
   itId: string
   partnerMbNo: number
-  metaItem: string | null
+  metaItem: Record<string, Record<string, unknown>> | null
   status: string
   isSelectPartner: number
   price: number | null
-  forwarder: string
-  shipping: string
-  tracking: string
-  estimateFile1Subj: string
-  estimateFile1: string
-  memo: string
+  forwarder: string | null
+  shipping: string | null
+  tracking: string | null
+  estimateFile1Subj: string | null
+  estimateFile1: string | null
+  memo: string | null
   writeDate: string | null
   modifyDate: string | null
   // 아이템 정보
@@ -20,6 +38,8 @@ export interface PartnerOrder {
   itemModel: string
   itemBrand: string
   itemImg1: string
+  itemBasic: ItemBasic | null
+  itemExplan: unknown[] | null
   // 파트너 정보
   partnerMbId: string
   partnerName: string
@@ -33,5 +53,12 @@ export interface SearchResponse {
   data: PartnerOrder[]
   totalCount: number
   size: number
+  result: boolean
+}
+
+export interface DetailResponse {
+  data: PartnerOrder
+  errorCode: number
+  message: string
   result: boolean
 }

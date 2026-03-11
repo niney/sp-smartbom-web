@@ -134,14 +134,16 @@ const handlePartnerQuoteSubmit = async (partners: { mb_no: string }[]) => {
   }
   try {
     const pcbItems = pcbItemList.value.filter(item => item.isPcb && !item.deleted)
-    const checkedItems = pcbItems.filter(item => item.checked)
-    const isAllChecked = checkedItems.length === pcbItems.length
-    const metaItemJson = !isAllChecked ? JSON.stringify(checkedItems) : undefined
+    const metaItemMap: Record<string, object> = {}
+    for (const item of pcbItems) {
+      metaItemMap[item.uuid] = {}
+    }
+    const metaItemJson = JSON.stringify(metaItemMap)
 
     const batchBody: SpPartnerOrder[] = partners.map(p => ({
       itId,
       partnerMbNo: Number(p.mb_no),
-      ...(metaItemJson ? { metaItem: metaItemJson } : {}),
+      metaItem: metaItemJson,
     }))
 
     const response = await authFetch(`${searchServerUrl}/api/spPartnerOrders/_batch`, {
