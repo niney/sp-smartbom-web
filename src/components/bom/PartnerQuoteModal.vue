@@ -1,0 +1,310 @@
+<script setup lang="ts">
+import { ref, computed, watch } from 'vue'
+
+interface Partner {
+  mb_no: string
+  mb_2: string
+  mb_name: string
+  mb_email: string
+  mb_partner_auth: string
+  mb_14: string
+}
+
+const props = defineProps<{
+  isOpen: boolean
+  samplepcbUrl: string
+}>()
+
+const emit = defineEmits<{
+  close: []
+  submit: [partners: Partner[]]
+}>()
+
+const allPartners = ref<Partner[]>([])
+const selectedPartners = ref<Partner[]>([])
+const loading = ref(false)
+const leftSelected = ref<Set<string>>(new Set())
+const rightSelected = ref<Set<string>>(new Set())
+
+const selectedIds = computed(() => new Set(selectedPartners.value.map(p => p.mb_no)))
+const availablePartners = computed(() => allPartners.value.filter(p => !selectedIds.value.has(p.mb_no)))
+
+const fetchPartners = async () => {
+  if (!props.samplepcbUrl) return
+  loading.value = true
+  try {
+    const response = await fetch(`${props.samplepcbUrl}/api/partner?w=rpl`, {
+      method: 'GET',
+      credentials: 'include',
+    })
+    const json = await response.json()
+    if (json.result && Array.isArray(json.data)) {
+      allPartners.value = json.data
+    }
+  } catch (e) {
+    console.error('협력사 목록 로딩 실패:', e)
+  } finally {
+    loading.value = false
+  }
+}
+
+watch(() => props.isOpen, (open) => {
+  if (open) {
+    selectedPartners.value = []
+    leftSelected.value = new Set()
+    rightSelected.value = new Set()
+    fetchPartners()
+  }
+})
+
+const toggleLeftSelect = (mbNo: string) => {
+  const s = new Set(leftSelected.value)
+  if (s.has(mbNo)) s.delete(mbNo); else s.add(mbNo)
+  leftSelected.value = s
+}
+
+const toggleRightSelect = (mbNo: string) => {
+  const s = new Set(rightSelected.value)
+  if (s.has(mbNo)) s.delete(mbNo); else s.add(mbNo)
+  rightSelected.value = s
+}
+
+const addPartner = (partner: Partner) => {
+  if (!selectedIds.value.has(partner.mb_no)) {
+    selectedPartners.value = [...selectedPartners.value, partner]
+  }
+  leftSelected.value = new Set()
+}
+
+const removePartner = (partner: Partner) => {
+  selectedPartners.value = selectedPartners.value.filter(p => p.mb_no !== partner.mb_no)
+  rightSelected.value = new Set()
+}
+
+const addSelected = () => {
+  const toAdd = availablePartners.value.filter(p => leftSelected.value.has(p.mb_no))
+  selectedPartners.value = [...selectedPartners.value, ...toAdd]
+  leftSelected.value = new Set()
+}
+
+const removeSelected = () => {
+  selectedPartners.value = selectedPartners.value.filter(p => !rightSelected.value.has(p.mb_no))
+  rightSelected.value = new Set()
+}
+
+const addAll = () => {
+  selectedPartners.value = [...allPartners.value]
+  leftSelected.value = new Set()
+}
+
+const removeAll = () => {
+  selectedPartners.value = []
+  rightSelected.value = new Set()
+}
+
+const handleSubmit = () => {
+  emit('submit', [...selectedPartners.value])
+}
+</script>
+
+<template>
+  <div
+    v-if="isOpen"
+    class="fixed inset-0 z-50 flex items-center justify-center"
+    style="background: rgba(0,0,0,0.6);"
+    @click.self="emit('close')"
+  >
+    <div
+      class="flex flex-col rounded-xl shadow-2xl bg-white text-gray-900 dark:bg-[#1a1d23] dark:text-white"
+      style="width: 750px; max-width: 90vw; max-height: 80vh;"
+    >
+      <!-- 헤더 -->
+      <div class="flex items-center justify-between px-5 py-4 border-b shrink-0 border-gray-200 dark:border-gray-700">
+        <div>
+          <h3 class="text-base font-semibold m-0">협력사 견적요청</h3>
+          <p class="text-xs mt-0.5 m-0 text-gray-500 dark:text-gray-400">
+            견적을 요청할 협력사를 선택하세요
+          </p>
+        </div>
+        <button
+          class="w-7 h-7 flex items-center justify-center rounded transition-colors cursor-pointer
+            text-gray-400 hover:text-gray-700 hover:bg-gray-100
+            dark:text-gray-400 dark:hover:text-white dark:hover:bg-white/10"
+          @click="emit('close')"
+        >
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+          </svg>
+        </button>
+      </div>
+
+      <!-- 본문 -->
+      <div class="flex-1 overflow-hidden px-5 py-4">
+        <!-- 로딩 -->
+        <div v-if="loading" class="flex items-center justify-center py-12">
+          <svg class="w-5 h-5 animate-spin text-gray-500 dark:text-gray-400" fill="none" viewBox="0 0 24 24">
+            <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4" />
+            <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z" />
+          </svg>
+          <span class="ml-2 text-sm text-gray-500 dark:text-gray-400">협력사 목록 로딩중...</span>
+        </div>
+
+        <div v-else class="flex gap-3 h-[400px]">
+          <!-- 왼쪽: 협력사 리스트 -->
+          <div class="flex-1 flex flex-col min-w-0">
+            <div class="text-xs font-semibold mb-2 tracking-wider uppercase text-gray-500 dark:text-gray-400">
+              협력사 목록 ({{ availablePartners.length }})
+            </div>
+            <div
+              class="flex-1 border rounded-lg overflow-y-auto
+                border-gray-200 bg-gray-50
+                dark:border-gray-700 dark:bg-[#12151a]"
+            >
+              <div
+                v-for="partner in availablePartners"
+                :key="partner.mb_no"
+                class="flex items-center gap-2 px-3 py-2 cursor-pointer border-b last:border-b-0 transition-colors select-none"
+                :class="[
+                  'border-gray-100 dark:border-gray-700/50',
+                  leftSelected.has(partner.mb_no)
+                    ? 'bg-indigo-50 text-indigo-700 dark:bg-indigo-600/20 dark:text-indigo-300'
+                    : 'hover:bg-gray-100 dark:hover:bg-white/5'
+                ]"
+                @click="toggleLeftSelect(partner.mb_no)"
+                @dblclick="addPartner(partner)"
+              >
+                <div class="flex-1 min-w-0">
+                  <div class="text-sm font-medium truncate">{{ partner.mb_2 }}</div>
+                  <div class="text-[11px] truncate text-gray-400 dark:text-gray-500">
+                    {{ partner.mb_name }} · {{ partner.mb_email }}
+                    <span v-if="partner.mb_14" class="ml-1 px-1 py-0.5 rounded text-[10px]
+                      bg-blue-100 text-blue-600 dark:bg-blue-500/20 dark:text-blue-300">
+                      {{ partner.mb_14 }}
+                    </span>
+                  </div>
+                </div>
+              </div>
+              <div v-if="availablePartners.length === 0" class="flex items-center justify-center h-full text-sm text-gray-400 dark:text-gray-500">
+                모든 협력사가 선택되었습니다
+              </div>
+            </div>
+          </div>
+
+          <!-- 중앙: 이동 버튼 -->
+          <div class="flex flex-col items-center justify-center gap-2 px-1">
+            <button
+              class="w-9 h-9 flex items-center justify-center rounded-lg border text-sm transition-colors disabled:opacity-30 cursor-pointer
+                border-gray-300 text-gray-600 hover:bg-gray-100 hover:border-gray-400
+                dark:border-gray-600 dark:text-gray-300 dark:hover:bg-white/10 dark:hover:border-gray-500"
+              :disabled="leftSelected.size === 0"
+              title="선택 항목 추가"
+              @click="addSelected"
+            >
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M8.25 4.5l7.5 7.5-7.5 7.5" />
+              </svg>
+            </button>
+            <button
+              class="w-9 h-9 flex items-center justify-center rounded-lg border text-sm transition-colors disabled:opacity-30 cursor-pointer
+                border-gray-300 text-gray-600 hover:bg-gray-100 hover:border-gray-400
+                dark:border-gray-600 dark:text-gray-300 dark:hover:bg-white/10 dark:hover:border-gray-500"
+              :disabled="rightSelected.size === 0"
+              title="선택 항목 제거"
+              @click="removeSelected"
+            >
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M15.75 19.5L8.25 12l7.5-7.5" />
+              </svg>
+            </button>
+            <div class="w-px h-4 bg-gray-200 dark:bg-gray-700"></div>
+            <button
+              class="w-9 h-9 flex items-center justify-center rounded-lg border text-sm transition-colors disabled:opacity-30 cursor-pointer
+                border-gray-300 text-gray-600 hover:bg-gray-100 hover:border-gray-400
+                dark:border-gray-600 dark:text-gray-300 dark:hover:bg-white/10 dark:hover:border-gray-500"
+              :disabled="availablePartners.length === 0"
+              title="전체 추가"
+              @click="addAll"
+            >
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M11.25 4.5l7.5 7.5-7.5 7.5m-6-15l7.5 7.5-7.5 7.5" />
+              </svg>
+            </button>
+            <button
+              class="w-9 h-9 flex items-center justify-center rounded-lg border text-sm transition-colors disabled:opacity-30 cursor-pointer
+                border-gray-300 text-gray-600 hover:bg-gray-100 hover:border-gray-400
+                dark:border-gray-600 dark:text-gray-300 dark:hover:bg-white/10 dark:hover:border-gray-500"
+              :disabled="selectedPartners.length === 0"
+              title="전체 제거"
+              @click="removeAll"
+            >
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M18.75 19.5l-7.5-7.5 7.5-7.5m-6 15l-7.5-7.5 7.5-7.5" />
+              </svg>
+            </button>
+          </div>
+
+          <!-- 오른쪽: 선택된 협력사 -->
+          <div class="flex-1 flex flex-col min-w-0">
+            <div class="text-xs font-semibold mb-2 tracking-wider uppercase text-gray-500 dark:text-gray-400">
+              선택된 협력사 ({{ selectedPartners.length }})
+            </div>
+            <div
+              class="flex-1 border rounded-lg overflow-y-auto
+                border-gray-200 bg-gray-50
+                dark:border-gray-700 dark:bg-[#12151a]"
+            >
+              <div
+                v-for="partner in selectedPartners"
+                :key="partner.mb_no"
+                class="flex items-center gap-2 px-3 py-2 cursor-pointer border-b last:border-b-0 transition-colors select-none"
+                :class="[
+                  'border-gray-100 dark:border-gray-700/50',
+                  rightSelected.has(partner.mb_no)
+                    ? 'bg-indigo-50 text-indigo-700 dark:bg-indigo-600/20 dark:text-indigo-300'
+                    : 'hover:bg-gray-100 dark:hover:bg-white/5'
+                ]"
+                @click="toggleRightSelect(partner.mb_no)"
+                @dblclick="removePartner(partner)"
+              >
+                <div class="flex-1 min-w-0">
+                  <div class="text-sm font-medium truncate">{{ partner.mb_2 }}</div>
+                  <div class="text-[11px] truncate text-gray-400 dark:text-gray-500">
+                    {{ partner.mb_name }} · {{ partner.mb_email }}
+                    <span v-if="partner.mb_14" class="ml-1 px-1 py-0.5 rounded text-[10px]
+                      bg-blue-100 text-blue-600 dark:bg-blue-500/20 dark:text-blue-300">
+                      {{ partner.mb_14 }}
+                    </span>
+                  </div>
+                </div>
+              </div>
+              <div v-if="selectedPartners.length === 0" class="flex items-center justify-center h-full text-sm text-gray-400 dark:text-gray-500">
+                협력사를 선택해주세요
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 푸터 -->
+      <div class="flex items-center justify-end gap-2 px-5 py-3 border-t shrink-0 border-gray-200 dark:border-gray-700">
+        <button
+          class="px-4 py-2 rounded-lg text-sm font-medium transition-colors cursor-pointer
+            text-gray-500 hover:text-gray-700 hover:bg-gray-100
+            dark:text-gray-400 dark:hover:text-white dark:hover:bg-white/10"
+          @click="emit('close')"
+        >
+          취소
+        </button>
+        <button
+          class="px-4 py-2 rounded-lg text-sm font-medium transition-colors disabled:opacity-50 cursor-pointer
+            bg-indigo-600 hover:bg-indigo-700 text-white
+            dark:bg-indigo-600 dark:hover:bg-indigo-500"
+          :disabled="selectedPartners.length === 0"
+          @click="handleSubmit"
+        >
+          견적요청 ({{ selectedPartners.length }})
+        </button>
+      </div>
+    </div>
+  </div>
+</template>

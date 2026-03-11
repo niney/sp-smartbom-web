@@ -34,7 +34,10 @@ watch(() => props.isOpen, (isOpen) => {
     isSearching.value = false
     pricePopoverIndex.value = null
     query.value = props.mode === 'swap' ? (props.currentItem?.partNumber?.[0] || '') : ''
-    nextTick(() => searchInput.value?.focus())
+    nextTick(() => {
+      searchInput.value?.focus()
+      if (query.value.trim()) search()
+    })
   } else {
     query.value = ''
     results.value = []

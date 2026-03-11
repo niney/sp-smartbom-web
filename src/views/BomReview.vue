@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { ref, computed, onMounted, nextTick, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import type { PcbItem, SpItem, CCResult, OrderSummary } from '../types/bom'
+import type { PcbItem, SpItem, CCResult, OrderSummary, SpPartnerOrder } from '../types/bom'
 import { useResizePanel } from '../composables/useResizePanel'
 import { useScrollSync } from '../composables/useScrollSync'
 import { getSalePrice, calculateMarginSummary } from '../services/priceService'
@@ -13,11 +13,13 @@ import BomDetailTable from '../components/bom/BomDetailTable.vue'
 import BomOrderPanel from '../components/bom/BomOrderPanel.vue'
 import ToastMessage from '../components/ui/ToastMessage.vue'
 import PartSearchModal from '../components/bom/PartSearchModal.vue'
+import PartnerQuoteModal from '../components/bom/PartnerQuoteModal.vue'
 import { useToast } from '../composables/useToast'
 
 const route = useRoute()
 const router = useRouter()
 const searchServerUrl = import.meta.env.VITE_SEARCH_SERVER_URL
+const samplepcbUrl = import.meta.env.VITE_SAMPLEPCB_URL
 
 const itId = route.params.itId as string
 const loading = ref(false)
@@ -120,6 +122,44 @@ const handlePartSelected = (selectedItem: PcbItem) => {
     showToast('부품이 교체되었습니다.')
   }
   partSearchOpen.value = false
+}
+
+// 협력사 견적요청 모달
+const partnerQuoteOpen = ref(false)
+
+const handlePartnerQuoteSubmit = async (partners: { mb_no: string }[]) => {
+  if (!itId) {
+    showToast('견적요청에 필요한 정보가 없습니다.', 'error')
+    return
+  }
+  try {
+    const checkedItems = pcbItemList.value.filter(item => item.checked)
+    const isAllChecked = checkedItems.length === pcbItemList.value.length
+    const metaItemJson = !isAllChecked ? JSON.stringify(checkedItems) : undefined
+
+    const batchBody: SpPartnerOrder[] = partners.map(p => ({
+      itId,
+      partnerMbNo: Number(p.mb_no),
+      ...(metaItemJson ? { metaItem: metaItemJson } : {}),
+    }))
+
+    const response = await authFetch(`${searchServerUrl}/api/spPartnerOrders/_batch`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(batchBody),
+    })
+    const result: CCResult<SpPartnerOrder[]> = await response.json()
+    if (result.result) {
+      showToast(`${partners.length}개 협력사에 견적요청을 전송했습니다.`, 'success')
+    } else {
+      showToast('견적요청 전송에 실패하였습니다.', 'error')
+    }
+  } catch (e) {
+    console.error('[PartnerQuote] 견적요청 실패:', e)
+    showToast('견적요청 전송에 실패하였습니다.', 'error')
+  } finally {
+    partnerQuoteOpen.value = false
+  }
 }
 
 // 금액 계산 (판매가 기준, 소수점 반올림)
@@ -277,6 +317,17 @@ onMounted(() => {
       </button>
       <h1 class="text-base font-bold text-gray-900 dark:text-white">{{ itName }}</h1>
       <div class="ml-auto flex items-center gap-2">
+        <button
+          @click="partnerQuoteOpen = true"
+          class="cursor-pointer rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors
+            border-teal-200 bg-teal-50 text-teal-600 hover:bg-teal-100
+            dark:border-teal-500/30 dark:bg-teal-500/10 dark:text-teal-400 dark:hover:bg-teal-500/20"
+        >
+          <svg class="inline w-3.5 h-3.5 mr-1 -mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="1.5">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M15 19.128a9.38 9.38 0 0 0 2.625.372 9.337 9.337 0 0 0 4.121-.952 4.125 4.125 0 0 0-7.533-2.493M15 19.128v-.003c0-1.113-.285-2.16-.786-3.07M15 19.128v.106A12.318 12.318 0 0 1 8.624 21c-2.331 0-4.512-.645-6.374-1.766l-.001-.109a6.375 6.375 0 0 1 11.964-3.07M12 6.375a3.375 3.375 0 1 1-6.75 0 3.375 3.375 0 0 1 6.75 0Zm8.25 2.25a2.625 2.625 0 1 1-5.25 0 2.625 2.625 0 0 1 5.25 0Z" />
+          </svg>
+          협력사 견적요청
+        </button>
         <button
           @click="openPartAdd"
           class="cursor-pointer rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors
@@ -438,6 +489,12 @@ onMounted(() => {
       :search-server-url="searchServerUrl"
       @close="partSearchOpen = false"
       @select-item="handlePartSelected"
+    />
+    <PartnerQuoteModal
+      :is-open="partnerQuoteOpen"
+      :samplepcb-url="samplepcbUrl"
+      @close="partnerQuoteOpen = false"
+      @submit="handlePartnerQuoteSubmit"
     />
     <ToastMessage />
   </div>

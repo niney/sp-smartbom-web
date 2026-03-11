@@ -206,6 +206,7 @@ defineExpose({ scrollEl })
             <th class="px-3 text-xs font-medium text-gray-400 uppercase w-16">QTY</th>
             <th class="px-3 text-xs font-medium text-gray-400 uppercase">MPN</th>
             <th class="px-3 text-xs font-medium text-gray-400 uppercase">MANUFACTURER</th>
+            <th class="px-3 text-xs font-medium text-gray-400 uppercase w-20">SUPPLIER</th>
             <th class="px-3 text-xs font-medium text-gray-400 uppercase w-36">PKG</th>
             <th class="px-3 text-xs font-medium text-gray-400 uppercase w-14">MOQ</th>
             <th class="px-3 text-xs font-medium text-gray-400 uppercase text-right w-20">원가</th>
@@ -260,6 +261,12 @@ defineExpose({ scrollEl })
             <!-- MANUFACTURER -->
             <td class="px-3">
               <span v-if="item.parts" class="text-gray-500 dark:text-gray-400">{{ item.parts.manufacturerName }}</span>
+              <span v-else class="text-gray-400">-</span>
+            </td>
+
+            <!-- SUPPLIER -->
+            <td class="px-3">
+              <span v-if="item.parts?.serviceType" class="text-gray-500 dark:text-gray-400">{{ item.parts.serviceType }}</span>
               <span v-else class="text-gray-400">-</span>
             </td>
 

@@ -149,6 +149,21 @@ export interface CCResult<T> {
   result: boolean
 }
 
+export interface SpPartnerOrder {
+  itId: string
+  partnerMbNo: number
+  metaItem?: string
+  status?: string
+  isSelectPartner?: number
+  price?: number
+  forwarder?: string
+  shipping?: string
+  tracking?: string
+  estimateFile1Subj?: string
+  estimateFile1?: string
+  memo?: string
+}
+
 export interface SpItem {
   caId: string
   itBasic: Record<string, any>
