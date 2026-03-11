@@ -28,6 +28,11 @@ const router = createRouter({
           name: 'BomReview',
           component: () => import('../views/BomReview.vue'),
         },
+        {
+          path: 'rfq-history',
+          name: 'RfqHistory',
+          component: () => import('../views/RfqHistory.vue'),
+        },
       ],
     },
   ],
