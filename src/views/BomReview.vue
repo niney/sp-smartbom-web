@@ -135,7 +135,7 @@ const handlePartnerQuoteSubmit = async (partners: { mb_no: string }[]) => {
     return
   }
   try {
-    const estimateItems = pcbItemList.value.filter(item => item.analysisMeta.isPcb && !item.analysisMeta.deleted && item.id)
+    const estimateItems = pcbItemList.value.filter(item => item.analysisMeta.isPcb && !item.analysisMeta.deleted && item.analysisMeta.checked && item.id)
 
     if (estimateItems.length === 0) {
       showToast('견적 항목이 없습니다. 저장 후 다시 시도해주세요.', 'error')
