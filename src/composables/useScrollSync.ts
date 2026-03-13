@@ -1,9 +1,9 @@
 import { ref, nextTick } from 'vue'
 import type { Ref, ComputedRef } from 'vue'
-import type { PcbItem } from '../types/bom'
+import type { SpEstimateItemDTO } from '../types/bom'
 
 export interface UseScrollSyncOptions {
-  pcbItemList: Ref<PcbItem[]>
+  pcbItemList: Ref<SpEstimateItemDTO[]>
   isOriginVisible: ComputedRef<boolean>
 }
 

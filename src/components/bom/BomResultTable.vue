@@ -1,10 +1,10 @@
 <script setup lang="ts">
 import { ref, computed } from 'vue'
-import type { PcbItem } from '../../types/bom'
+import type { SpEstimateItemDTO } from '../../types/bom'
 import BomItemDetail from './BomItemDetail.vue'
 
 const props = defineProps<{
-  pcbItemList: PcbItem[]
+  pcbItemList: SpEstimateItemDTO[]
   expandedRows: Set<number>
   selectedRows: Set<number>
   setRowRef: (el: any, index: number) => void
@@ -15,7 +15,7 @@ const emit = defineEmits<{
   'toggle-row': [index: number]
   'toggle-select': [index: number]
   'toggle-select-all': []
-  'open-part-swap': [item: PcbItem, index: number]
+  'open-part-swap': [item: SpEstimateItemDTO, index: number]
   'item-changed': []
   scroll: []
 }>()
@@ -27,7 +27,7 @@ const isAllSelected = computed(() => {
   let selectedCount = 0
   for (let i = 0; i < props.pcbItemList.length; i++) {
     const item = props.pcbItemList[i]!
-    if (item.isPcb && !item.deleted) {
+    if (item.analysisMeta.isPcb && !item.analysisMeta.deleted) {
       pcbCount++
       if (props.selectedRows.has(i)) selectedCount++
     }
@@ -35,8 +35,8 @@ const isAllSelected = computed(() => {
   return pcbCount > 0 && pcbCount === selectedCount
 })
 
-const getDesignator = (item: PcbItem): string => {
-  return item.referencePrefix || item.number?.[0] || '-'
+const getDesignator = (item: SpEstimateItemDTO): string => {
+  return item.analysisMeta.referencePrefix || item.analysisMeta.number?.[0] || '-'
 }
 
 defineExpose({ scrollEl })
@@ -83,7 +83,7 @@ defineExpose({ scrollEl })
                   type="checkbox"
                   class="custom-checkbox"
                   :checked="selectedRows.has(index)"
-                  :disabled="item.isPcb !== true"
+                  :disabled="item.analysisMeta.isPcb !== true"
                   @change="emit('toggle-select', index)"
                 />
               </td>
@@ -98,21 +98,21 @@ defineExpose({ scrollEl })
               </td>
               <td class="px-4 text-gray-500 dark:text-gray-400">{{ index + 1 }}</td>
               <td class="px-4 text-gray-900 font-medium dark:text-white">{{ getDesignator(item) }}</td>
-              <td class="px-4 text-gray-700 dark:text-gray-300">{{ item.isPcb ? (item.selectedPrice?.qty || item.qty || 1) : '-' }}</td>
+              <td class="px-4 text-gray-700 dark:text-gray-300">{{ item.analysisMeta.isPcb ? (item.selectedPrice?.qty || item.analysisMeta.qty || 1) : '-' }}</td>
               <td class="px-4">
-                <div v-if="item.parts">
-                  <span class="text-gray-900 dark:text-white">{{ item.parts.partName }}</span>
-                  <small class="block mt-1 text-gray-400">{{ item.parts.manufacturerName }}</small>
+                <div v-if="item.analysisMeta.parts">
+                  <span class="text-gray-900 dark:text-white">{{ item.analysisMeta.parts.partName }}</span>
+                  <small class="block mt-1 text-gray-400">{{ item.analysisMeta.parts.manufacturerName }}</small>
                 </div>
-                <div v-else-if="!item.isPcb"></div>
+                <div v-else-if="!item.analysisMeta.isPcb"></div>
                 <div v-else class="text-gray-400">
                   —<br /><small>Unknown</small>
                 </div>
               </td>
               <td class="px-4">
-                <template v-if="item.isPcb">
+                <template v-if="item.analysisMeta.isPcb">
                   <span
-                    v-if="item.parts"
+                    v-if="item.analysisMeta.parts"
                     class="inline-block rounded-full px-2.5 py-0.5 text-xs font-medium bg-green-50 text-green-700 dark:bg-green-900/30 dark:text-green-400"
                   >Found</span>
                   <span
@@ -135,7 +135,7 @@ defineExpose({ scrollEl })
                     class="flex-1"
                     @item-changed="emit('item-changed')"
                   />
-                  <div v-if="item.isPcb" class="shrink-0 p-4 flex flex-col gap-2">
+                  <div v-if="item.analysisMeta.isPcb" class="shrink-0 p-4 flex flex-col gap-2">
                     <button
                       class="text-xs px-3 py-1.5 rounded border transition-colors whitespace-nowrap cursor-pointer
                         border-gray-300 text-gray-500 hover:border-indigo-500 hover:text-indigo-500

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { ref, computed, onMounted, nextTick, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import type { PcbItem, SpItem, CCResult, OrderSummary, SpPartnerOrder, SpEstimateDetailDTO } from '../types/bom'
+import type { SpEstimateItemDTO, CCResult, OrderSummary, SpPartnerEstimateItemCreateDTO, SpEstimateDetailDTO } from '../types/bom'
 import { useResizePanel } from '../composables/useResizePanel'
 import { useScrollSync } from '../composables/useScrollSync'
 import { getSalePrice, calculateMarginSummary } from '../services/priceService'
@@ -25,7 +25,7 @@ const itId = route.params.itId as string
 const loading = ref(false)
 const estimateId = ref<number | null>(null)
 const itName = ref('')
-const pcbItemList = ref<PcbItem[]>([])
+const pcbItemList = ref<SpEstimateItemDTO[]>([])
 const showOriginPanel = ref(getCookie('bom_show_origin') !== 'false')
 const viewMode = ref<'basic' | 'detail'>((getCookie('bom_view_mode') as 'basic' | 'detail') || 'detail')
 
@@ -43,56 +43,56 @@ const orderSummary = ref<OrderSummary>({
 })
 
 // Analysis 카운트
-const pcbItemCount = computed(() => pcbItemList.value.filter(i => i.isPcb).length)
-const matchedCount = computed(() => pcbItemList.value.filter(i => i.isPcb && i.parts).length)
+const pcbItemCount = computed(() => pcbItemList.value.filter(i => i.analysisMeta.isPcb).length)
+const matchedCount = computed(() => pcbItemList.value.filter(i => i.analysisMeta.isPcb && i.analysisMeta.parts).length)
 const unmatchedCount = computed(() => pcbItemCount.value - matchedCount.value)
 const matchedPercent = computed(() =>
   pcbItemCount.value > 0 ? Math.round((matchedCount.value / pcbItemCount.value) * 100) : 0
 )
 
-// 선택 상태 (item.checked에서 파생)
+// 선택 상태 (analysisMeta.checked에서 파생)
 const selectedRows = computed(() => {
   const set = new Set<number>()
   pcbItemList.value.forEach((item, idx) => {
-    if (item.checked && !item.deleted) set.add(idx)
+    if (item.analysisMeta.checked && !item.analysisMeta.deleted) set.add(idx)
   })
   return set
 })
 
 const deletedCount = computed(() =>
-  pcbItemList.value.filter(item => item.deleted).length
+  pcbItemList.value.filter(item => item.analysisMeta.deleted).length
 )
 
 const toggleSelect = (index: number) => {
   const item = pcbItemList.value[index]
   if (item) {
-    item.checked = !item.checked
+    item.analysisMeta.checked = !item.analysisMeta.checked
   }
 }
 
 const toggleSelectAll = () => {
-  const pcbItems = pcbItemList.value.filter(item => item.isPcb === true && !item.deleted)
-  const allChecked = pcbItems.every(item => item.checked)
+  const pcbItems = pcbItemList.value.filter(item => item.analysisMeta.isPcb === true && !item.analysisMeta.deleted)
+  const allChecked = pcbItems.every(item => item.analysisMeta.checked)
   pcbItemList.value.forEach(item => {
-    if (item.isPcb === true && !item.deleted) {
-      item.checked = !allChecked
+    if (item.analysisMeta.isPcb === true && !item.analysisMeta.deleted) {
+      item.analysisMeta.checked = !allChecked
     }
   })
 }
 
 const deleteRow = (index: number) => {
-  pcbItemList.value[index]!.deleted = true
-  pcbItemList.value[index]!.checked = false
+  pcbItemList.value[index]!.analysisMeta.deleted = true
+  pcbItemList.value[index]!.analysisMeta.checked = false
 }
 
 const restoreAll = () => {
-  pcbItemList.value.forEach(item => { item.deleted = false })
+  pcbItemList.value.forEach(item => { item.analysisMeta.deleted = false })
 }
 
 // 부품 검색 모달
 const partSearchOpen = ref(false)
 const partSearchMode = ref<'add' | 'swap'>('add')
-const partSwapTarget = ref<{ item: PcbItem; index: number } | null>(null)
+const partSwapTarget = ref<{ item: SpEstimateItemDTO; index: number } | null>(null)
 
 const openPartAdd = () => {
   partSearchMode.value = 'add'
@@ -100,25 +100,26 @@ const openPartAdd = () => {
   partSearchOpen.value = true
 }
 
-const openPartSwap = (item: PcbItem, index: number) => {
+const openPartSwap = (item: SpEstimateItemDTO, index: number) => {
   partSearchMode.value = 'swap'
   partSwapTarget.value = { item, index }
   partSearchOpen.value = true
 }
 
-const handlePartSelected = (selectedItem: PcbItem) => {
+const handlePartSelected = (selectedItem: SpEstimateItemDTO) => {
   if (partSearchMode.value === 'add') {
-    selectedItem.rowIdx = pcbItemList.value.length
+    selectedItem.analysisMeta.rowIdx = pcbItemList.value.length
     pcbItemList.value.push(selectedItem)
     showToast('부품이 추가되었습니다.')
   } else if (partSwapTarget.value) {
     const target = pcbItemList.value[partSwapTarget.value.index]
     if (target) {
-      target.parts = selectedItem.parts
-      target.source = selectedItem.source
-      target.partNumber = selectedItem.partNumber
-      target.partNumberCandidate = selectedItem.partNumberCandidate
+      target.analysisMeta.parts = selectedItem.analysisMeta.parts
+      target.analysisMeta.source = selectedItem.analysisMeta.source
+      target.analysisMeta.partNumber = selectedItem.analysisMeta.partNumber
+      target.analysisMeta.partNumberCandidate = selectedItem.analysisMeta.partNumberCandidate
       target.selectedPrice = selectedItem.selectedPrice
+      target.pcbPartDocId = selectedItem.pcbPartDocId
     }
     showToast('부품이 교체되었습니다.')
   }
@@ -129,30 +130,34 @@ const handlePartSelected = (selectedItem: PcbItem) => {
 const partnerQuoteOpen = ref(false)
 
 const handlePartnerQuoteSubmit = async (partners: { mb_no: string }[]) => {
-  if (!itId) {
-    showToast('견적요청에 필요한 정보가 없습니다.', 'error')
+  if (!estimateId.value) {
+    showToast('견적을 먼저 저장해주세요.', 'error')
     return
   }
   try {
-    const pcbItems = pcbItemList.value.filter(item => item.isPcb && !item.deleted)
-    const metaItemMap: Record<string, object> = {}
-    for (const item of pcbItems) {
-      metaItemMap[item.uuid] = {}
-    }
-    const metaItemJson = JSON.stringify(metaItemMap)
+    const estimateItems = pcbItemList.value.filter(item => item.analysisMeta.isPcb && !item.analysisMeta.deleted && item.id)
 
-    const batchBody: SpPartnerOrder[] = partners.map(p => ({
-      itId,
-      partnerMbNo: Number(p.mb_no),
-      metaItem: metaItemJson,
-    }))
+    if (estimateItems.length === 0) {
+      showToast('견적 항목이 없습니다. 저장 후 다시 시도해주세요.', 'error')
+      return
+    }
+
+    const batchBody: SpPartnerEstimateItemCreateDTO[] = []
+    for (const partner of partners) {
+      for (const item of estimateItems) {
+        batchBody.push({
+          estimateItemId: item.id,
+          mbNo: Number(partner.mb_no),
+        })
+      }
+    }
 
     const response = await authFetch(`${searchServerUrl}/api/spPartnerOrders/_batch`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(batchBody),
     })
-    const result: CCResult<SpPartnerOrder[]> = await response.json()
+    const result: CCResult<any> = await response.json()
     if (result.result) {
       showToast(`${partners.length}개 협력사에 견적요청을 전송했습니다.`, 'success')
     } else {
@@ -198,14 +203,14 @@ const { originWidthPercent, isResizing, onDividerPointerDown } = resizePanel
 
 // 원본 데이터 상태
 const hasOriginData = computed(() =>
-  pcbItemList.value.some(item => (item.originRowValues?.length || 0) > 0)
+  pcbItemList.value.some(item => (item.analysisMeta.originRowValues?.length || 0) > 0)
 )
 const isOriginVisible = computed(() => showOriginPanel.value && hasOriginData.value)
 
 const originColumns = computed(() => {
   let max = 0
   for (const item of pcbItemList.value) {
-    const len = item.originRowValues?.length || 0
+    const len = item.analysisMeta.originRowValues?.length || 0
     if (len > max) max = len
   }
   return Array.from({ length: Math.max(max, 1) }, (_, i) => i)
@@ -243,15 +248,12 @@ const handleSave = async () => {
   if (saving.value) return
   saving.value = true
   try {
-    const items = pcbItemList.value.map(item => {
-      const { selectedPrice, ...meta } = item
-      return {
-        pcbPartDocId: item.parts?.id || item.parts?._id || '',
-        qty: selectedPrice?.qty || item.qty || 0,
-        analysisMeta: JSON.stringify(meta),
-        selectedPrice: JSON.stringify(selectedPrice),
-      }
-    })
+    const items = pcbItemList.value.map(item => ({
+      pcbPartDocId: item.analysisMeta.parts?.id || item.analysisMeta.parts?._id || '',
+      qty: item.selectedPrice?.qty || item.analysisMeta.qty || 0,
+      analysisMeta: JSON.stringify(item.analysisMeta),
+      selectedPrice: JSON.stringify(item.selectedPrice),
+    }))
 
     const res = await authFetch(`${searchServerUrl}/api/spEstimates`, {
       method: 'POST',
@@ -274,6 +276,12 @@ const handleSave = async () => {
     const json: CCResult<SpEstimateDetailDTO> = await res.json()
     if (json.result) {
       estimateId.value = json.data.id
+      // 저장 응답에서 item id 업데이트
+      json.data.items.forEach((respItem, idx) => {
+        if (pcbItemList.value[idx]) {
+          pcbItemList.value[idx]!.id = respItem.id
+        }
+      })
       showToast('저장되었습니다.', 'success')
     } else {
       showToast('저장에 실패하였습니다.', 'error')
@@ -297,7 +305,7 @@ const fetchItem = async () => {
     estimateId.value = estimate.id
     itName.value = estimate.itName
 
-    // items → pcbItemList 변환
+    // items를 그대로 사용하되, analysisMeta가 string이면 파싱
     pcbItemList.value = estimate.items.map(item => {
       const meta = typeof item.analysisMeta === 'string'
         ? JSON.parse(item.analysisMeta)
@@ -305,27 +313,44 @@ const fetchItem = async () => {
       const price = typeof item.selectedPrice === 'string'
         ? JSON.parse(item.selectedPrice)
         : item.selectedPrice
+
       // pcbPart → parts 매핑 (서버에서 조회한 최신 데이터 우선)
-      const parts = item.pcbPart
-        ? { ...item.pcbPart, id: item.pcbPart.docId || item.pcbPartDocId }
-        : meta.parts
-      // parts.prices가 없고 selectedPrice가 있으면 fallback prices 생성
-      if (parts && !parts.prices?.length && price) {
-        parts.prices = [{
-          pkg: price.pkg,
-          moq: price.moq,
-          stock: price.stock,
-          sku: '',
-          distributor: null,
-          updatedDate: null,
-          priceSteps: [{ breakQuantity: price.breakQuantity, unitPrice: price.unitPrice }],
-        }]
+      if (item.pcbPart) {
+        const parts = { ...item.pcbPart, id: item.pcbPart.docId || item.pcbPartDocId } as any
+        // 기존 analysisMeta.parts의 prices 보존
+        if (!parts.prices?.length && meta.parts?.prices?.length) {
+          parts.prices = meta.parts.prices
+        }
+        // prices가 없고 selectedPrice가 있으면 fallback prices 생성
+        if (!parts.prices?.length && price) {
+          parts.prices = [{
+            pkg: price.pkg,
+            moq: price.moq,
+            stock: price.stock,
+            sku: '',
+            distributor: null,
+            updatedDate: null,
+            priceSteps: [{ breakQuantity: price.breakQuantity, unitPrice: price.unitPrice }],
+          }]
+        }
+        meta.parts = parts
       }
-      return { ...meta, parts, selectedPrice: price || undefined } as PcbItem
+
+      return {
+        id: item.id,
+        pcbPartDocId: item.pcbPartDocId,
+        pcbPart: item.pcbPart,
+        qty: item.qty,
+        analysisMeta: meta,
+        selectedPrice: price || null,
+        writeDate: item.writeDate,
+        modifyDate: item.modifyDate,
+      } as SpEstimateItemDTO
     })
+
     pcbItemList.value.forEach(item => {
-      if (item.checked === undefined) {
-        item.checked = item.isPcb === true
+      if (item.analysisMeta.checked === undefined) {
+        item.analysisMeta.checked = item.analysisMeta.isPcb === true
       }
     })
 

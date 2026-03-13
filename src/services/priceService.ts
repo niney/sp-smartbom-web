@@ -1,4 +1,4 @@
-import type { PcbItem, Price, PriceStep, MarginSummary } from '../types/bom'
+import type { SpEstimateItemDTO, Price, PriceStep, MarginSummary } from '../types/bom'
 
 /**
  * 가격 포맷팅
@@ -11,8 +11,8 @@ export const formatPrice = (price: number | null | undefined): string => {
 /**
  * 패키지 옵션 목록 (Cut Tape 우선)
  */
-export const getPriceOptions = (item: PcbItem): Price[] => {
-  const prices = item.parts?.prices || []
+export const getPriceOptions = (item: SpEstimateItemDTO): Price[] => {
+  const prices = item.analysisMeta.parts?.prices || []
   return [...prices].sort((a, b) => {
     const aIsCT = a.pkg?.toLowerCase().includes('cut tape') || a.pkg?.toUpperCase() === 'CT'
     const bIsCT = b.pkg?.toLowerCase().includes('cut tape') || b.pkg?.toUpperCase() === 'CT'
@@ -36,8 +36,8 @@ export const getPriceSteps = (price: Price | { breakQuantity?: number }): number
 /**
  * 수량에 맞는 가격 단계 찾기
  */
-export const findMatchingPriceStep = (item: PcbItem, qty: number): { price: Price; step: PriceStep } | null => {
-  const prices = item.parts?.prices
+export const findMatchingPriceStep = (item: SpEstimateItemDTO, qty: number): { price: Price; step: PriceStep } | null => {
+  const prices = item.analysisMeta.parts?.prices
   if (!prices?.length) return null
 
   for (const price of prices) {
@@ -57,11 +57,11 @@ export const findMatchingPriceStep = (item: PcbItem, qty: number): { price: Pric
 /**
  * 선택된 패키지 내에서 수량에 맞는 가격 단계 찾기
  */
-const findStepInSelectedPkg = (item: PcbItem, qty: number): { price: Price; step: PriceStep } | null => {
+const findStepInSelectedPkg = (item: SpEstimateItemDTO, qty: number): { price: Price; step: PriceStep } | null => {
   const selectedPkg = item.selectedPrice?.pkg
-  if (!selectedPkg || !item.parts?.prices?.length) return null
+  if (!selectedPkg || !item.analysisMeta.parts?.prices?.length) return null
 
-  const price = item.parts.prices.find(p => p.pkg === selectedPkg)
+  const price = item.analysisMeta.parts.prices.find(p => p.pkg === selectedPkg)
   if (!price?.priceSteps?.length) return null
 
   const steps = [...price.priceSteps].sort((a, b) => b.breakQuantity - a.breakQuantity)
@@ -76,8 +76,8 @@ const findStepInSelectedPkg = (item: PcbItem, qty: number): { price: Price; step
 /**
  * 아이템 수량 업데이트 및 가격 계산
  */
-export const updateItemQty = (item: PcbItem, qty: number): void => {
-  const prices = item.parts?.prices
+export const updateItemQty = (item: SpEstimateItemDTO, qty: number): void => {
+  const prices = item.analysisMeta.parts?.prices
   if (prices?.length) {
     const match = item.selectedPrice?.pkg
       ? findStepInSelectedPkg(item, qty)
@@ -98,7 +98,7 @@ export const updateItemQty = (item: PcbItem, qty: number): void => {
 /**
  * 패키지 선택 적용
  */
-export const applyPackageSelection = (item: PcbItem, price: Price): void => {
+export const applyPackageSelection = (item: SpEstimateItemDTO, price: Price): void => {
   const step = price.priceSteps?.[0]
   const qty = step?.breakQuantity || price.moq || 1
   item.selectedPrice = {
@@ -114,7 +114,7 @@ export const applyPackageSelection = (item: PcbItem, price: Price): void => {
 /**
  * 활성 가격 범위 확인
  */
-export const isActiveRange = (item: PcbItem, price: Price, step: { breakQuantity: number }): boolean => {
+export const isActiveRange = (item: SpEstimateItemDTO, price: Price, step: { breakQuantity: number }): boolean => {
   return item.selectedPrice?.pkg === price.pkg &&
     item.selectedPrice?.breakQuantity === step.breakQuantity
 }
@@ -122,7 +122,7 @@ export const isActiveRange = (item: PcbItem, price: Price, step: { breakQuantity
 /**
  * MOQ 미달 확인
  */
-export const isUnderMoq = (item: PcbItem): boolean => {
+export const isUnderMoq = (item: SpEstimateItemDTO): boolean => {
   if (!item.selectedPrice) return false
   return item.selectedPrice.qty < item.selectedPrice.moq
 }
@@ -130,14 +130,14 @@ export const isUnderMoq = (item: PcbItem): boolean => {
 /**
  * MOQ 반환
  */
-export const getMoq = (item: PcbItem): number => {
+export const getMoq = (item: SpEstimateItemDTO): number => {
   return item.selectedPrice?.moq || 1
 }
 
 /**
  * 계산된 총 가격
  */
-export const getCalculatedPrice = (item: PcbItem): number => {
+export const getCalculatedPrice = (item: SpEstimateItemDTO): number => {
   if (!item.selectedPrice) return 0
   return item.selectedPrice.unitPrice * item.selectedPrice.qty
 }
@@ -145,20 +145,20 @@ export const getCalculatedPrice = (item: PcbItem): number => {
 /**
  * 원가 (단가)
  */
-export const getCostPrice = (item: PcbItem): number => {
+export const getCostPrice = (item: SpEstimateItemDTO): number => {
   return item.selectedPrice?.unitPrice ?? 0
 }
 
 /**
  * 판매가 (단가) - priceOverride > 개별 마진율 > 전체 마진율 > 원가
  */
-export const getSalePrice = (item: PcbItem, globalMarginRate?: number): number => {
-  if (item.priceOverride?.unitPrice != null) {
-    return item.priceOverride.unitPrice
+export const getSalePrice = (item: SpEstimateItemDTO, globalMarginRate?: number): number => {
+  if (item.analysisMeta.priceOverride?.unitPrice != null) {
+    return item.analysisMeta.priceOverride.unitPrice
   }
   const cost = getCostPrice(item)
-  if (item.itemMarginRate != null && cost > 0) {
-    return cost * (1 + item.itemMarginRate / 100)
+  if (item.analysisMeta.itemMarginRate != null && cost > 0) {
+    return cost * (1 + item.analysisMeta.itemMarginRate / 100)
   }
   if (globalMarginRate && cost > 0) {
     return cost * (1 + globalMarginRate / 100)
@@ -169,7 +169,7 @@ export const getSalePrice = (item: PcbItem, globalMarginRate?: number): number =
 /**
  * 마진율 (%)
  */
-export const getMarginRate = (item: PcbItem, globalMarginRate?: number): number => {
+export const getMarginRate = (item: SpEstimateItemDTO, globalMarginRate?: number): number => {
   const cost = getCostPrice(item)
   const sale = getSalePrice(item, globalMarginRate)
   if (cost === 0) return 0
@@ -179,23 +179,23 @@ export const getMarginRate = (item: PcbItem, globalMarginRate?: number): number 
 /**
  * 가격 오버라이드 적용 (개별 마진율 클리어)
  */
-export const applyPriceOverride = (item: PcbItem, unitPrice: number): void => {
-  item.priceOverride = { unitPrice, appliedAt: new Date().toISOString() }
-  item.itemMarginRate = undefined
+export const applyPriceOverride = (item: SpEstimateItemDTO, unitPrice: number): void => {
+  item.analysisMeta.priceOverride = { unitPrice, appliedAt: new Date().toISOString() }
+  item.analysisMeta.itemMarginRate = undefined
 }
 
 /**
  * 개별 마진율 적용 (priceOverride 클리어)
  */
-export const applyItemMarginRate = (item: PcbItem, rate: number): void => {
-  item.itemMarginRate = rate
-  item.priceOverride = undefined
+export const applyItemMarginRate = (item: SpEstimateItemDTO, rate: number): void => {
+  item.analysisMeta.itemMarginRate = rate
+  item.analysisMeta.priceOverride = undefined
 }
 
 /**
  * 선택 항목의 마진 요약
  */
-export const calculateMarginSummary = (items: PcbItem[], selectedIndices: Set<number>, globalMarginRate?: number): MarginSummary => {
+export const calculateMarginSummary = (items: SpEstimateItemDTO[], selectedIndices: Set<number>, globalMarginRate?: number): MarginSummary => {
   let totalCost = 0
   let totalSale = 0
 

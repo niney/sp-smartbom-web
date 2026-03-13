@@ -1,9 +1,9 @@
 <script setup lang="ts">
 import { ref } from 'vue'
-import type { PcbItem } from '../../types/bom'
+import type { SpEstimateItemDTO } from '../../types/bom'
 
 defineProps<{
-  pcbItemList: PcbItem[]
+  pcbItemList: SpEstimateItemDTO[]
   originColumns: number[]
   expandedRows: Set<number>
   setRowRef: (el: any, index: number) => void
@@ -17,8 +17,8 @@ const emit = defineEmits<{
 
 const scrollEl = ref<HTMLElement | null>(null)
 
-const getOriginCellValue = (item: PcbItem, colIndex: number): string => {
-  return item.originRowValues?.[colIndex] || ''
+const getOriginCellValue = (item: SpEstimateItemDTO, colIndex: number): string => {
+  return item.analysisMeta.originRowValues?.[colIndex] || ''
 }
 
 defineExpose({ scrollEl })

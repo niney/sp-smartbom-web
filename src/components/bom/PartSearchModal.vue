@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ref, watch, nextTick } from 'vue'
-import type { PcbItem } from '../../types/bom'
+import type { SpEstimateItemDTO } from '../../types/bom'
 import type { SelectOption } from '../ui/SelectBox.vue'
 import SelectBox from '../ui/SelectBox.vue'
 import { formatPrice, getPriceOptions, getPriceSteps, updateItemQty } from '../../services/priceService'
@@ -11,17 +11,17 @@ const samplepcbUrl = import.meta.env.VITE_SAMPLEPCB_URL
 const props = defineProps<{
   isOpen: boolean
   mode: 'add' | 'swap'
-  currentItem?: PcbItem | null
+  currentItem?: SpEstimateItemDTO | null
   searchServerUrl: string
 }>()
 
 const emit = defineEmits<{
   close: []
-  'select-item': [item: PcbItem]
+  'select-item': [item: SpEstimateItemDTO]
 }>()
 
 const query = ref('')
-const results = ref<PcbItem[]>([])
+const results = ref<SpEstimateItemDTO[]>([])
 const isSearching = ref(false)
 const searched = ref(false)
 const searchInput = ref<HTMLInputElement | null>(null)
@@ -33,7 +33,7 @@ watch(() => props.isOpen, (isOpen) => {
     searched.value = false
     isSearching.value = false
     pricePopoverIndex.value = null
-    query.value = props.mode === 'swap' ? (props.currentItem?.partNumber?.[0] || '') : ''
+    query.value = props.mode === 'swap' ? (props.currentItem?.analysisMeta.partNumber?.[0] || '') : ''
     nextTick(() => {
       searchInput.value?.focus()
       if (query.value.trim()) search()
@@ -46,8 +46,8 @@ watch(() => props.isOpen, (isOpen) => {
   }
 })
 
-const getDesignator = (item: PcbItem): string => {
-  return item.referencePrefix || item.number?.[0] || '-'
+const getDesignator = (item: SpEstimateItemDTO): string => {
+  return item.analysisMeta.referencePrefix || item.analysisMeta.number?.[0] || '-'
 }
 
 const search = async () => {
@@ -81,35 +81,38 @@ const search = async () => {
     })()
 
     if (response.result && searchCandidates.length > 0) {
-      results.value = searchCandidates.map((candidate): PcbItem => ({
-        uuid: crypto.randomUUID(),
-        incrementNumber: [''],
-        number: [''],
-        package: [''],
-        partNumber: [candidate.part.partName],
-        partNumberCandidate: [candidate.part.partName],
-        referencePrefix: null,
-        referenceValue: props.mode === 'swap' ? (props.currentItem?.referenceValue || '') : '',
-        rowIdx: props.mode === 'swap' ? (props.currentItem?.rowIdx || 0) : 0,
-        value: [''],
-        values: props.mode === 'swap' ? (props.currentItem?.values || {}) : {},
-        parts: candidate.part,
-        source: candidate.source,
-        isPcb: true,
-        checked: true,
-        selectedPrice: (() => {
-          const firstPrice = candidate.part.prices?.[0]
-          const firstStep = firstPrice?.priceSteps?.[0]
-          return {
+      results.value = searchCandidates.map((candidate): SpEstimateItemDTO => {
+        const firstPrice = candidate.part.prices?.[0]
+        const firstStep = firstPrice?.priceSteps?.[0]
+        return {
+          pcbPartDocId: candidate.part.docId || candidate.part.id || candidate.part._id || '',
+          qty: 1,
+          analysisMeta: {
+            uuid: crypto.randomUUID(),
+            incrementNumber: [''],
+            number: [''],
+            package: [''],
+            partNumber: [candidate.part.partName],
+            partNumberCandidate: [candidate.part.partName],
+            referencePrefix: null,
+            referenceValue: props.mode === 'swap' ? (props.currentItem?.analysisMeta.referenceValue || '') : '',
+            rowIdx: props.mode === 'swap' ? (props.currentItem?.analysisMeta.rowIdx || 0) : 0,
+            value: props.mode === 'swap' ? (props.currentItem?.analysisMeta.value || {}) : {},
+            parts: candidate.part,
+            source: candidate.source,
+            isPcb: true,
+            checked: true,
+          },
+          selectedPrice: {
             qty: 1,
             pkg: firstPrice?.pkg || '',
             breakQuantity: firstStep?.breakQuantity || 1,
             unitPrice: firstStep?.unitPrice ?? 0,
             moq: firstPrice?.moq || 1,
             stock: firstPrice?.stock || 0,
-          }
-        })(),
-      }))
+          },
+        }
+      })
     } else {
       results.value = []
     }
@@ -121,23 +124,23 @@ const search = async () => {
   }
 }
 
-const selectItem = (item: PcbItem) => {
+const selectItem = (item: SpEstimateItemDTO) => {
   emit('select-item', item)
   emit('close')
 }
 
-const getDisplayPrice = (item: PcbItem): string => {
+const getDisplayPrice = (item: SpEstimateItemDTO): string => {
   if (item.selectedPrice?.unitPrice) {
     return `${formatPrice(item.selectedPrice.unitPrice)}원`
   }
-  const part = item.parts as any
+  const part = item.analysisMeta.parts as any
   if (!part) return '-'
   const price = part.prices?.[0]?.priceSteps?.[0]?.unitPrice ?? null
   if (price == null) return '-'
   return `${formatPrice(price)}원`
 }
 
-const getSelectBoxOptions = (item: PcbItem): SelectOption[] => {
+const getSelectBoxOptions = (item: SpEstimateItemDTO): SelectOption[] => {
   const prices = getPriceOptions(item)
   return prices.map((price, index) => ({
     value: `${index}`,
@@ -146,17 +149,17 @@ const getSelectBoxOptions = (item: PcbItem): SelectOption[] => {
   }))
 }
 
-const getSelectedPkgIndex = (item: PcbItem): string => {
-  if (!item.selectedPrice?.pkg || !item.parts?.prices) return ''
+const getSelectedPkgIndex = (item: SpEstimateItemDTO): string => {
+  if (!item.selectedPrice?.pkg || !item.analysisMeta.parts?.prices) return ''
   const prices = getPriceOptions(item)
   const index = prices.findIndex(p => p.pkg === item.selectedPrice?.pkg)
   return index >= 0 ? `${index}` : ''
 }
 
-const handlePkgSelect = (item: PcbItem, value: string) => {
-  if (!item.parts?.prices) return
+const handlePkgSelect = (item: SpEstimateItemDTO, value: string) => {
+  if (!item.analysisMeta.parts?.prices) return
   if (!value) {
-    item.selectedPrice = undefined
+    item.selectedPrice = null
     return
   }
   const prices = getPriceOptions(item)
@@ -202,7 +205,7 @@ const closePricePopover = () => {
         <div>
           <h3 class="text-base font-semibold m-0">{{ mode === 'add' ? '부품 추가' : '부품 교체' }}</h3>
           <p v-if="mode === 'swap' && currentItem" class="text-xs mt-0.5 m-0 text-gray-500 dark:text-gray-400">
-            {{ getDesignator(currentItem) }} · 현재: {{ currentItem.parts?.partName || 'Not Found' }}
+            {{ getDesignator(currentItem) }} · 현재: {{ currentItem.analysisMeta.parts?.partName || 'Not Found' }}
           </p>
           <p v-else class="text-xs mt-0.5 m-0 text-gray-500 dark:text-gray-400">
             검색하여 부품을 추가하세요.
@@ -276,29 +279,29 @@ const closePricePopover = () => {
             <!-- 출처 + 이미지 -->
             <div class="shrink-0 flex flex-col items-center gap-1" style="min-width: 80px;">
               <span
-                v-if="item.source"
+                v-if="item.analysisMeta.source"
                 class="text-[11px] px-1.5 py-0.5 rounded font-medium"
-                :class="item.source === 'digikey'
+                :class="item.analysisMeta.source === 'digikey'
                   ? 'bg-red-500/15 text-red-500 font-bold'
-                  : item.source === 'samplepcb'
+                  : item.analysisMeta.source === 'samplepcb'
                     ? 'bg-emerald-500/15 text-emerald-500 font-bold'
                     : 'bg-gray-100 text-gray-500 dark:bg-gray-700/60 dark:text-gray-400'"
               >
-                <img v-if="item.source === 'digikey'" src="https://www.google.com/s2/favicons?sz=16&domain=digikey.com" class="inline w-3 h-3 mr-0.5" alt="" />
-                <img v-else-if="item.source === 'samplepcb'" src="https://www.google.com/s2/favicons?sz=16&domain=samplepcb.co.kr" class="inline w-3 h-3 mr-0.5" alt="" />
-                {{ item.source === 'digikey' ? 'Digikey' : item.source === 'samplepcb' ? 'SamplePCB' : item.source }}
+                <img v-if="item.analysisMeta.source === 'digikey'" src="https://www.google.com/s2/favicons?sz=16&domain=digikey.com" class="inline w-3 h-3 mr-0.5" alt="" />
+                <img v-else-if="item.analysisMeta.source === 'samplepcb'" src="https://www.google.com/s2/favicons?sz=16&domain=samplepcb.co.kr" class="inline w-3 h-3 mr-0.5" alt="" />
+                {{ item.analysisMeta.source === 'digikey' ? 'Digikey' : item.analysisMeta.source === 'samplepcb' ? 'SamplePCB' : item.analysisMeta.source }}
               </span>
               <div class="w-16 h-16 rounded-lg overflow-hidden flex items-center justify-center bg-gray-100 dark:bg-gray-800">
                 <img
-                  v-if="item.parts?.serviceType === 'samplepcb' && (item.parts?.size === 'AXIAL' || item.parts?.size === 'DIP')"
-                  :src="`${samplepcbUrl}/img/pcb/${(item.parts.size || 'dip').toLowerCase()}.jpg`"
-                  :alt="item.parts?.partName"
+                  v-if="item.analysisMeta.parts?.serviceType === 'samplepcb' && (item.analysisMeta.parts?.size === 'AXIAL' || item.analysisMeta.parts?.size === 'DIP')"
+                  :src="`${samplepcbUrl}/img/pcb/${(item.analysisMeta.parts.size || 'dip').toLowerCase()}.jpg`"
+                  :alt="item.analysisMeta.parts?.partName"
                   class="max-w-full max-h-full object-contain"
                 />
                 <img
-                  v-else-if="item.parts?.photoUrl"
-                  :src="item.parts.photoUrl"
-                  :alt="item.parts?.partName"
+                  v-else-if="item.analysisMeta.parts?.photoUrl"
+                  :src="item.analysisMeta.parts.photoUrl"
+                  :alt="item.analysisMeta.parts?.partName"
                   class="max-w-full max-h-full object-contain"
                 />
                 <svg v-else class="w-5 h-5 text-gray-300 dark:text-gray-600" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="1.5">
@@ -310,13 +313,13 @@ const closePricePopover = () => {
             <!-- 부품 상세 -->
             <div class="flex-1 min-w-0">
               <div class="font-semibold text-sm text-gray-900 dark:text-gray-100">
-                {{ item.parts?.partName }}
+                {{ item.analysisMeta.parts?.partName }}
               </div>
               <div class="flex items-center gap-2 text-xs mt-0.5">
-                <span class="text-gray-500 dark:text-gray-400">{{ item.parts?.manufacturerName }}</span>
+                <span class="text-gray-500 dark:text-gray-400">{{ item.analysisMeta.parts?.manufacturerName }}</span>
                 <a
-                  v-if="item.parts?.datasheetUrl"
-                  :href="item.parts.datasheetUrl"
+                  v-if="item.analysisMeta.parts?.datasheetUrl"
+                  :href="item.analysisMeta.parts.datasheetUrl"
                   target="_blank"
                   rel="noopener noreferrer"
                   class="inline-flex items-center gap-0.5 no-underline transition-colors text-blue-500 hover:text-blue-600 dark:text-blue-400 dark:hover:text-blue-300"
@@ -328,11 +331,11 @@ const closePricePopover = () => {
                   데이터시트
                 </a>
               </div>
-              <div v-if="item.parts?.description" class="text-xs mt-1 truncate text-gray-400 dark:text-gray-500">
-                {{ item.parts.description }}
+              <div v-if="item.analysisMeta.parts?.description" class="text-xs mt-1 truncate text-gray-400 dark:text-gray-500">
+                {{ item.analysisMeta.parts.description }}
               </div>
-              <div v-if="item.parts?.partsPackaging || item.parts?.size" class="flex items-center gap-2 mt-1 text-[11px] text-gray-400 dark:text-gray-500">
-                <span>{{ item.parts?.partsPackaging || item.parts?.size }}</span>
+              <div v-if="item.analysisMeta.parts?.partsPackaging || item.analysisMeta.parts?.size" class="flex items-center gap-2 mt-1 text-[11px] text-gray-400 dark:text-gray-500">
+                <span>{{ item.analysisMeta.parts?.partsPackaging || item.analysisMeta.parts?.size }}</span>
               </div>
             </div>
 
@@ -354,7 +357,7 @@ const closePricePopover = () => {
                 {{ getDisplayPrice(item) }}
               </div>
               <SelectBox
-                v-if="item.parts?.prices?.length"
+                v-if="item.analysisMeta.parts?.prices?.length"
                 :options="getSelectBoxOptions(item)"
                 :model-value="getSelectedPkgIndex(item)"
                 placeholder="패키지 선택"
@@ -364,7 +367,7 @@ const closePricePopover = () => {
                 @click.stop
               />
               <button
-                v-if="item.parts?.prices?.length"
+                v-if="item.analysisMeta.parts?.prices?.length"
                 class="text-[11px] bg-transparent border-none cursor-pointer underline pt-1
                   text-indigo-500 hover:text-indigo-600 dark:text-indigo-400 dark:hover:text-indigo-300"
                 @click.stop="togglePricePopover(i)"
@@ -392,7 +395,7 @@ const closePricePopover = () => {
                     </svg>
                   </button>
                 </div>
-                <template v-for="(price, pIdx) in item.parts?.prices" :key="pIdx">
+                <template v-for="(price, pIdx) in item.analysisMeta.parts?.prices" :key="pIdx">
                   <div class="text-[11px] font-medium mt-1 mb-0.5 text-gray-500 dark:text-gray-400">
                     {{ price.pkg }}
                   </div>

@@ -72,10 +72,139 @@ export interface Part {
 }
 
 interface Value {
-  normalized_value: number | number[]
+  normalizedValue: number | number[]
   unit: string | null
   value: string
 }
+
+export interface SelectedPrice {
+  pkg: string
+  breakQuantity: number
+  unitPrice: number
+  qty: number
+  moq: number
+  stock: number
+}
+
+export interface AnalysisMeta {
+  debug?: {
+    mlConfidence?: number
+    mlPredictedPartNumber?: string
+    searchMethod?: string
+    searchScore?: number
+    searchSource?: string
+    searchTerm?: string
+    searchTerms?: string[]
+    searchValue?: string
+  }
+  incrementNumber: string[]
+  isPcb?: boolean
+  number: string[]
+  originRowValues?: string[]
+  package: string[]
+  partNumber?: string[]
+  partNumberCandidate: string[]
+  referencePrefix: string | null
+  referenceValue?: string
+  rowIdx: number
+  uuid?: string
+  source?: string
+  value?: Record<string, Value>
+  checked?: boolean
+  deleted?: boolean
+  parts?: Part
+  itemMarginRate?: number
+  priceOverride?: {
+    unitPrice: number
+    appliedAt: string
+  }
+  qty?: number | null
+}
+
+export interface PcbPart {
+  description: string
+  docId: string
+  largeCategory: string
+  manufacturerName: string
+  mediumCategory: string
+  moq: number | null
+  offerName: string | null
+  partName: string
+  partsPackaging: string | null
+  price: number
+  smallCategory: string | null
+}
+
+export interface SpEstimateItemDTO {
+  id?: number
+  pcbPartDocId: string
+  pcbPart?: PcbPart
+  qty: number
+  analysisMeta: AnalysisMeta
+  selectedPrice: SelectedPrice | null
+  writeDate?: string
+  modifyDate?: string
+}
+
+export interface SpEstimateDetailDTO {
+  id: number
+  itId: string
+  itName: string
+  status: string
+  expectedDelivery: string
+  shippingFee: number
+  managementFee: number
+  totalAmount: number
+  finalAmount: number
+  memo?: string
+  globalMarginRate?: number
+  writeDate: string
+  modifyDate: string
+  items: SpEstimateItemDTO[]
+  files?: SpEstimateFile[]
+}
+
+export interface SpEstimateFile {
+  id?: number
+  originFileName: string
+  pathToken: string
+  size: number
+  uploadFileName: string
+}
+
+export interface OrderSummary {
+  quantity: number
+  expectedDelivery: string
+  totalAmount: number
+  shippingFee: number
+  managementFee: number
+  finalAmount: number
+  memo?: string
+  globalMarginRate?: number
+}
+
+export interface MarginSummary {
+  totalCost: number
+  totalMargin: number
+  marginPercent: number
+}
+
+export interface CCResult<T> {
+  data: T
+  errorCode: number
+  message: string
+  result: boolean
+}
+
+export interface SpPartnerEstimateItemCreateDTO {
+  estimateItemId?: number
+  mbNo: number
+  selectedPrice?: string
+  status?: string
+  memo?: string
+}
+
+// --- Legacy types (RFQ용) ---
 
 export interface PcbItem {
   incrementNumber: string[]
@@ -107,14 +236,7 @@ export interface PcbItem {
     power?: Value
   }
   qty?: number | null
-  selectedPrice?: {
-    pkg: string
-    breakQuantity: number
-    unitPrice: number
-    qty: number
-    moq: number
-    stock: number
-  }
+  selectedPrice?: SelectedPrice
   priceOverride?: {
     unitPrice: number
     appliedAt: string
@@ -123,82 +245,7 @@ export interface PcbItem {
   checked?: boolean
   deleted?: boolean
   originRowValues?: string[]
-}
-
-export interface OrderSummary {
-  quantity: number
-  expectedDelivery: string
-  totalAmount: number
-  shippingFee: number
-  managementFee: number
-  finalAmount: number
-  memo?: string
-  globalMarginRate?: number
-}
-
-export interface MarginSummary {
-  totalCost: number
-  totalMargin: number
-  marginPercent: number
-}
-
-export interface CCResult<T> {
-  data: T
-  errorCode: number
-  message: string
-  result: boolean
-}
-
-export interface SpPartnerOrder {
-  itId: string
-  partnerMbNo: number
-  metaItem?: string
-  status?: string
-  isSelectPartner?: number
-  price?: number
-  forwarder?: string
-  shipping?: string
-  tracking?: string
-  estimateFile1Subj?: string
-  estimateFile1?: string
-  memo?: string
-}
-
-export interface SpEstimateFile {
-  id?: number
-  originFileName: string
-  pathToken: string
-  size: number
-  uploadFileName: string
-}
-
-export interface SpEstimateItemDTO {
-  id?: number
-  pcbPartDocId: string
-  pcbPart?: Record<string, any>
-  qty: number
-  analysisMeta: Record<string, any>
-  selectedPrice: Record<string, any> | null
-  writeDate?: string
-  modifyDate?: string
-}
-
-export interface SpEstimateDetailDTO {
-  id: number
-  itId: string
-  itName: string
-  status: string
-  expectedDelivery: string
-  shippingFee: number
-  managementFee: number
-  totalAmount: number
-  finalAmount: number
-  memo?: string
-  globalMarginRate?: number
-  writeDate: string
-  modifyDate: string
-  items: SpEstimateItemDTO[]
-  files?: SpEstimateFile[]
+  uuid?: string
 }
 
 export interface SpItem {

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ref, computed } from 'vue'
-import type { PcbItem } from '../../types/bom'
+import type { SpEstimateItemDTO } from '../../types/bom'
 import type { SelectOption } from '../ui/SelectBox.vue'
 import SelectBox from '../ui/SelectBox.vue'
 import NumberInput from '../ui/NumberInput.vue'
@@ -18,7 +18,7 @@ import {
 } from '../../services/priceService'
 
 const props = defineProps<{
-  pcbItemList: PcbItem[]
+  pcbItemList: SpEstimateItemDTO[]
   selectedRows: Set<number>
   globalMarginRate?: number
   deletedCount: number
@@ -35,7 +35,7 @@ const emit = defineEmits<{
   'update-package': [index: number]
   'delete-row': [index: number]
   'restore-all': []
-  'open-part-swap': [item: PcbItem, index: number]
+  'open-part-swap': [item: SpEstimateItemDTO, index: number]
   'item-changed': []
 }>()
 
@@ -51,7 +51,7 @@ const isAllSelected = computed(() => {
   let selectedCount = 0
   for (let i = 0; i < props.pcbItemList.length; i++) {
     const item = props.pcbItemList[i]!
-    if (item.isPcb && !item.deleted) {
+    if (item.analysisMeta.isPcb && !item.analysisMeta.deleted) {
       pcbCount++
       if (props.selectedRows.has(i)) selectedCount++
     }
@@ -60,10 +60,10 @@ const isAllSelected = computed(() => {
 })
 
 // 행별 computed helpers
-const getDesignator = (item: PcbItem): string =>
-  item.referencePrefix || item.number?.[0] || '-'
+const getDesignator = (item: SpEstimateItemDTO): string =>
+  item.analysisMeta.referencePrefix || item.analysisMeta.number?.[0] || '-'
 
-const getSelectBoxOptions = (item: PcbItem): SelectOption[] => {
+const getSelectBoxOptions = (item: SpEstimateItemDTO): SelectOption[] => {
   return getPriceOptions(item).map((price, i) => ({
     value: `${i}`,
     label: `${price.pkg} ${getPriceSteps(price)}+`,
@@ -71,14 +71,14 @@ const getSelectBoxOptions = (item: PcbItem): SelectOption[] => {
   }))
 }
 
-const getSelectedPkgIndex = (item: PcbItem): string => {
-  if (!item.selectedPrice?.pkg || !item.parts?.prices) return ''
+const getSelectedPkgIndex = (item: SpEstimateItemDTO): string => {
+  if (!item.selectedPrice?.pkg || !item.analysisMeta.parts?.prices) return ''
   const options = getPriceOptions(item)
   const idx = options.findIndex(p => p.pkg === item.selectedPrice?.pkg)
   return idx >= 0 ? `${idx}` : ''
 }
 
-const getMarginColorClass = (item: PcbItem): string => {
+const getMarginColorClass = (item: SpEstimateItemDTO): string => {
   const rate = getMarginRate(item, props.globalMarginRate)
   if (rate < 0) return 'text-red-500'
   if (rate < 10) return 'text-red-400'
@@ -86,14 +86,14 @@ const getMarginColorClass = (item: PcbItem): string => {
   return 'text-emerald-400'
 }
 
-const getFormattedRowTotal = (item: PcbItem): string => {
+const getFormattedRowTotal = (item: SpEstimateItemDTO): string => {
   if (!item.selectedPrice) return '-'
   const sale = getSalePrice(item, props.globalMarginRate)
   return formatPrice(Math.round(sale * item.selectedPrice.qty))
 }
 
 // 핸들러
-const handleQtyUpdate = (item: PcbItem, index: number, qty: number | string) => {
+const handleQtyUpdate = (item: SpEstimateItemDTO, index: number, qty: number | string) => {
   const numQty = typeof qty === 'string' ? parseInt(qty) : qty
   if (numQty > 0) {
     updateItemQty(item, numQty)
@@ -102,8 +102,8 @@ const handleQtyUpdate = (item: PcbItem, index: number, qty: number | string) => 
   }
 }
 
-const handlePkgSelect = (item: PcbItem, index: number, value: string) => {
-  if (!value || !item.parts?.prices) return
+const handlePkgSelect = (item: SpEstimateItemDTO, index: number, value: string) => {
+  if (!value || !item.analysisMeta.parts?.prices) return
   const prices = getPriceOptions(item)
   const pIdx = parseInt(value)
   if (pIdx >= 0 && pIdx < prices.length) {
@@ -113,7 +113,7 @@ const handlePkgSelect = (item: PcbItem, index: number, value: string) => {
   }
 }
 
-const confirmPriceEdit = (item: PcbItem, index: number, event: Event) => {
+const confirmPriceEdit = (item: SpEstimateItemDTO, index: number, event: Event) => {
   const value = Number((event.target as HTMLInputElement).value)
   const cost = getCostPrice(item)
   if (value > 0 && value !== cost) {
@@ -124,7 +124,7 @@ const confirmPriceEdit = (item: PcbItem, index: number, event: Event) => {
   editingPriceIndex.value = null
 }
 
-const confirmMarginEdit = (item: PcbItem, index: number, event: Event) => {
+const confirmMarginEdit = (item: SpEstimateItemDTO, index: number, event: Event) => {
   const val = (event.target as HTMLInputElement).value
   if (val === '') {
     editingMarginIndex.value = null
@@ -139,14 +139,14 @@ const confirmMarginEdit = (item: PcbItem, index: number, event: Event) => {
   editingMarginIndex.value = null
 }
 
-const handleResetPriceOverride = (item: PcbItem, index: number) => {
-  item.priceOverride = undefined
+const handleResetPriceOverride = (item: SpEstimateItemDTO, index: number) => {
+  item.analysisMeta.priceOverride = undefined
   emit('reset-price-override', index)
   emit('item-changed')
 }
 
-const handleResetMarginRate = (item: PcbItem, index: number) => {
-  item.itemMarginRate = undefined
+const handleResetMarginRate = (item: SpEstimateItemDTO, index: number) => {
+  item.analysisMeta.itemMarginRate = undefined
   emit('reset-margin-rate', index)
   emit('item-changed')
 }
@@ -220,7 +220,7 @@ defineExpose({ scrollEl })
         <tbody>
           <tr
             v-for="(item, index) in pcbItemList"
-            v-show="!item.deleted"
+            v-show="!item.analysisMeta.deleted"
             :key="index"
             class="group h-[52px] border-b border-gray-100 dark:border-gray-700/60 hover:bg-black/[0.02] dark:hover:bg-white/[0.02]"
           >
@@ -230,7 +230,7 @@ defineExpose({ scrollEl })
                 type="checkbox"
                 class="custom-checkbox"
                 :checked="selectedRows.has(index)"
-                :disabled="item.isPcb !== true"
+                :disabled="item.analysisMeta.isPcb !== true"
                 @change="emit('toggle-select', index)"
               />
             </td>
@@ -244,8 +244,8 @@ defineExpose({ scrollEl })
             <!-- QTY -->
             <td class="px-3" @click.stop>
               <NumberInput
-                v-if="item.isPcb && item.parts"
-                :model-value="item.selectedPrice?.qty || item.qty || 1"
+                v-if="item.analysisMeta.isPcb && item.analysisMeta.parts"
+                :model-value="item.selectedPrice?.qty || item.analysisMeta.qty || 1"
                 :min="1"
                 @update:model-value="handleQtyUpdate(item, index, $event)"
               />
@@ -254,48 +254,48 @@ defineExpose({ scrollEl })
 
             <!-- MPN -->
             <td class="px-3">
-              <span v-if="item.parts" class="text-gray-900 dark:text-white">{{ item.parts.partName }}</span>
+              <span v-if="item.analysisMeta.parts" class="text-gray-900 dark:text-white">{{ item.analysisMeta.parts.partName }}</span>
               <span v-else class="text-gray-400">-</span>
             </td>
 
             <!-- MANUFACTURER -->
             <td class="px-3">
-              <span v-if="item.parts" class="text-gray-500 dark:text-gray-400">{{ item.parts.manufacturerName }}</span>
+              <span v-if="item.analysisMeta.parts" class="text-gray-500 dark:text-gray-400">{{ item.analysisMeta.parts.manufacturerName }}</span>
               <span v-else class="text-gray-400">-</span>
             </td>
 
             <!-- SUPPLIER -->
             <td class="px-3">
-              <span v-if="item.parts?.serviceType" class="text-gray-500 dark:text-gray-400">{{ item.parts.serviceType }}</span>
+              <span v-if="item.analysisMeta.parts?.serviceType" class="text-gray-500 dark:text-gray-400">{{ item.analysisMeta.parts.serviceType }}</span>
               <span v-else class="text-gray-400">-</span>
             </td>
 
             <!-- PKG -->
             <td class="px-3" @click.stop>
               <SelectBox
-                v-if="item.parts?.prices?.length"
+                v-if="item.analysisMeta.parts?.prices?.length"
                 :options="getSelectBoxOptions(item)"
                 :model-value="getSelectedPkgIndex(item)"
                 :show-empty-option="true"
                 empty-option-label="선택"
                 @update:model-value="handlePkgSelect(item, index, $event)"
               />
-              <span v-else-if="item.parts?.partsPackaging" class="text-gray-500 dark:text-gray-400">
-                {{ item.parts.partsPackaging }}
+              <span v-else-if="item.analysisMeta.parts?.partsPackaging" class="text-gray-500 dark:text-gray-400">
+                {{ item.analysisMeta.parts.partsPackaging }}
               </span>
               <span v-else class="text-gray-400">-</span>
             </td>
 
             <!-- MOQ -->
             <td class="px-3 text-gray-700 dark:text-gray-300">
-              <template v-if="item.isPcb && item.selectedPrice">{{ item.selectedPrice.moq }}</template>
-              <template v-else-if="item.parts?.moq">{{ item.parts.moq }}</template>
+              <template v-if="item.analysisMeta.isPcb && item.selectedPrice">{{ item.selectedPrice.moq }}</template>
+              <template v-else-if="item.analysisMeta.parts?.moq">{{ item.analysisMeta.parts.moq }}</template>
               <template v-else>-</template>
             </td>
 
             <!-- 원가 -->
             <td class="px-3 text-right tabular-nums text-gray-700 dark:text-gray-300">
-              <template v-if="item.isPcb && getCostPrice(item) > 0">
+              <template v-if="item.analysisMeta.isPcb && getCostPrice(item) > 0">
                 {{ formatPrice(getCostPrice(item)) }}
               </template>
               <template v-else>-</template>
@@ -303,7 +303,7 @@ defineExpose({ scrollEl })
 
             <!-- 마진율 -->
             <td class="px-3 text-right tabular-nums" @click.stop>
-              <template v-if="item.isPcb && getCostPrice(item) > 0">
+              <template v-if="item.analysisMeta.isPcb && getCostPrice(item) > 0">
                 <!-- 편집 모드 -->
                 <div v-if="editingMarginIndex === index" class="flex items-center justify-end gap-1">
                   <input
@@ -311,7 +311,7 @@ defineExpose({ scrollEl })
                     class="w-16 px-1.5 py-0.5 text-sm text-right rounded border outline-none
                       bg-amber-50 border-amber-300 text-gray-800 focus:border-amber-500
                       dark:bg-amber-500/10 dark:border-amber-500/40 dark:text-gray-200 dark:focus:border-amber-400"
-                    :value="item.itemMarginRate ?? (globalMarginRate || 0)"
+                    :value="item.analysisMeta.itemMarginRate ?? (globalMarginRate || 0)"
                     step="0.1"
                     @keyup.enter="confirmMarginEdit(item, index, $event)"
                     @keyup.escape="editingMarginIndex = null"
@@ -320,7 +320,7 @@ defineExpose({ scrollEl })
                   <span class="text-[10px] text-gray-400 dark:text-gray-500">%</span>
                 </div>
                 <!-- 개별 마진율 적용 -->
-                <div v-else-if="item.itemMarginRate != null" class="flex items-center justify-end gap-1.5">
+                <div v-else-if="item.analysisMeta.itemMarginRate != null" class="flex items-center justify-end gap-1.5">
                   <button
                     class="p-0 border-0 bg-transparent cursor-pointer opacity-40 hover:opacity-100 transition-opacity text-gray-500 dark:text-gray-400"
                     title="마진율 되돌리기"
@@ -336,7 +336,7 @@ defineExpose({ scrollEl })
                   >{{ getMarginRate(item, globalMarginRate).toFixed(1) }}%</span>
                 </div>
                 <!-- priceOverride 또는 전체 마진율 -->
-                <div v-else-if="item.priceOverride || globalMarginRate" class="flex items-center justify-end gap-1.5">
+                <div v-else-if="item.analysisMeta.priceOverride || globalMarginRate" class="flex items-center justify-end gap-1.5">
                   <button
                     class="p-0 border-0 bg-transparent cursor-pointer opacity-0 group-hover:opacity-40 hover:!opacity-100 transition-opacity text-gray-500 dark:text-gray-400"
                     title="마진율 수정"
@@ -367,7 +367,7 @@ defineExpose({ scrollEl })
 
             <!-- 판매가 -->
             <td class="px-3 text-right" @click.stop>
-              <template v-if="item.isPcb && getCostPrice(item) > 0">
+              <template v-if="item.analysisMeta.isPcb && getCostPrice(item) > 0">
                 <!-- 편집 모드 -->
                 <div v-if="editingPriceIndex === index" class="flex items-center justify-end gap-1">
                   <input
@@ -375,7 +375,7 @@ defineExpose({ scrollEl })
                     class="w-20 px-1.5 py-0.5 text-sm text-right rounded border outline-none
                       bg-amber-50 border-amber-300 text-gray-800 focus:border-amber-500
                       dark:bg-amber-500/10 dark:border-amber-500/40 dark:text-gray-200 dark:focus:border-amber-400"
-                    :value="item.priceOverride?.unitPrice ?? getCostPrice(item)"
+                    :value="item.analysisMeta.priceOverride?.unitPrice ?? getCostPrice(item)"
                     min="0"
                     @keyup.enter="confirmPriceEdit(item, index, $event)"
                     @keyup.escape="editingPriceIndex = null"
@@ -383,7 +383,7 @@ defineExpose({ scrollEl })
                   />
                 </div>
                 <!-- 오버라이드 적용 -->
-                <div v-else-if="item.priceOverride" class="flex items-center justify-end gap-1.5">
+                <div v-else-if="item.analysisMeta.priceOverride" class="flex items-center justify-end gap-1.5">
                   <button
                     class="p-0 border-0 bg-transparent cursor-pointer opacity-40 hover:opacity-100 transition-opacity text-gray-500 dark:text-gray-400"
                     title="원가로 되돌리기"
@@ -396,7 +396,7 @@ defineExpose({ scrollEl })
                   <span
                     class="tabular-nums font-medium cursor-pointer text-amber-600 dark:text-amber-400"
                     @click="editingPriceIndex = index"
-                  >{{ formatPrice(item.priceOverride.unitPrice) }}</span>
+                  >{{ formatPrice(item.analysisMeta.priceOverride.unitPrice) }}</span>
                 </div>
                 <!-- 전체 마진율 적용 -->
                 <div v-else-if="globalMarginRate" class="flex items-center justify-end gap-1.5">
@@ -434,7 +434,7 @@ defineExpose({ scrollEl })
 
             <!-- 소계 -->
             <td class="px-3 text-right tabular-nums">
-              <template v-if="item.isPcb && item.selectedPrice">
+              <template v-if="item.analysisMeta.isPcb && item.selectedPrice">
                 <span class="font-medium text-gray-800 dark:text-gray-200">
                   {{ getFormattedRowTotal(item) }}
                 </span>
@@ -444,9 +444,9 @@ defineExpose({ scrollEl })
 
             <!-- MATCH -->
             <td class="px-3">
-              <template v-if="item.isPcb">
+              <template v-if="item.analysisMeta.isPcb">
                 <span
-                  v-if="item.parts"
+                  v-if="item.analysisMeta.parts"
                   class="inline-block rounded-full px-2.5 py-0.5 text-xs font-medium bg-green-50 text-green-700 dark:bg-green-900/30 dark:text-green-400"
                 >Found</span>
                 <span
@@ -460,7 +460,7 @@ defineExpose({ scrollEl })
             <td class="px-3" @click.stop>
               <div class="flex gap-1">
                 <button
-                  v-if="item.isPcb"
+                  v-if="item.analysisMeta.isPcb"
                   class="text-xs px-2 py-1 rounded border transition-colors whitespace-nowrap cursor-pointer
                     border-gray-300 text-gray-500 hover:border-indigo-500 hover:text-indigo-500
                     dark:border-gray-600 dark:text-gray-400 dark:hover:border-indigo-400 dark:hover:text-indigo-400"
