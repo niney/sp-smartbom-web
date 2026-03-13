@@ -3,20 +3,20 @@ import { ref, onMounted, computed } from 'vue'
 import { useRouter } from 'vue-router'
 import moment from 'moment'
 import { authFetch } from '../services/fetchService'
-import type { PartnerOrder, SearchResponse } from './RfqHistory.types'
+import type { EstimateDoc, EstimateDocSearchResponse } from './RfqHistory.types'
 
 const router = useRouter()
 
 const searchServerUrl = import.meta.env.VITE_SEARCH_SERVER_URL
 
-const orders = ref<PartnerOrder[]>([])
+const orders = ref<EstimateDoc[]>([])
 const currentPage = ref(1)
 const pageSize = ref(10)
 const totalCount = ref(0)
 const loading = ref(false)
 
 // 검색 필터
-const searchItId = ref('')
+const searchQuery = ref('')
 const searchStatus = ref('')
 
 const totalPages = computed(() => Math.ceil(totalCount.value / pageSize.value))
@@ -28,11 +28,11 @@ const fetchOrders = async () => {
       page: String(currentPage.value),
       size: String(pageSize.value),
     })
-    if (searchItId.value) params.set('itId', searchItId.value)
+    if (searchQuery.value) params.set('q', searchQuery.value)
     if (searchStatus.value) params.set('status', searchStatus.value)
 
-    const res = await authFetch(`${searchServerUrl}/api/spPartnerOrders/_search?${params}`)
-    const json: SearchResponse = await res.json()
+    const res = await authFetch(`${searchServerUrl}/api/spPartnerOrders/estimates/_search?${params}`)
+    const json: EstimateDocSearchResponse = await res.json()
     orders.value = json.data || []
     totalCount.value = json.totalCount || 0
   } catch (e) {
@@ -75,8 +75,16 @@ const statusStyle = (status: string) => {
   return 'bg-gray-100 text-gray-600 dark:bg-gray-700 dark:text-gray-400'
 }
 
-const goToDetail = (order: PartnerOrder) => {
-  router.push({ name: 'RfqDetail', params: { itId: order.itId, partnerMbNo: String(order.partnerMbNo) } })
+const partnerPhone = (order: EstimateDoc) => {
+  const hp = order.partnerHp
+  const tel = order.partnerTel
+  if (!hp && !tel) return null
+  if (!hp) return tel
+  return hp
+}
+
+const goToDetail = (order: EstimateDoc) => {
+  router.push({ name: 'RfqDetail', params: { itId: order.itId } })
 }
 
 onMounted(() => {
@@ -94,9 +102,9 @@ onMounted(() => {
     <!-- 검색 필터 -->
     <div class="flex items-center gap-3 mb-4">
       <input
-        v-model="searchItId"
+        v-model="searchQuery"
         type="text"
-        placeholder="아이템 ID"
+        placeholder="검색어"
         class="rounded-lg border border-gray-200 px-3 py-1.5 text-sm text-gray-900 placeholder-gray-400 focus:border-indigo-500 focus:outline-none dark:border-gray-600 dark:bg-gray-800 dark:text-white dark:placeholder-gray-500"
         @keydown.enter="handleSearch"
       />
@@ -126,24 +134,21 @@ onMounted(() => {
         <thead class="bg-gray-50 text-gray-600 border-b border-gray-200 dark:bg-gray-800 dark:text-gray-400 dark:border-gray-700">
           <tr>
             <th class="px-4 py-3 font-medium min-w-14">No</th>
-            <th class="px-4 py-3 font-medium min-w-18 text-center">구분</th>
             <th class="px-4 py-3 font-medium min-w-60">아이템명</th>
-            <th class="px-4 py-3 font-medium min-w-36">협력사</th>
+            <th class="px-4 py-3 font-medium min-w-40">협력사</th>
             <th class="px-4 py-3 font-medium min-w-32">상태</th>
-            <th class="px-4 py-3 font-medium min-w-16 text-center">선정</th>
-            <th class="px-4 py-3 font-medium min-w-24 text-right">가격</th>
-            <th class="px-4 py-3 font-medium min-w-28">배송일</th>
-            <th class="px-4 py-3 font-medium min-w-28">추적번호</th>
-            <th class="px-4 py-3 font-medium min-w-28">견적 파일</th>
+            <th class="px-4 py-3 font-medium min-w-20 text-center">항목 수</th>
+            <th class="px-4 py-3 font-medium min-w-24 text-right">금액</th>
+            <th class="px-4 py-3 font-medium min-w-28">예상 납기</th>
             <th class="px-4 py-3 font-medium min-w-28">요청일</th>
           </tr>
         </thead>
         <tbody class="divide-y divide-gray-100 dark:divide-gray-700">
           <tr v-if="loading">
-            <td colspan="11" class="px-4 py-12 text-center text-gray-400">불러오는 중...</td>
+            <td colspan="8" class="px-4 py-12 text-center text-gray-400">불러오는 중...</td>
           </tr>
           <tr v-else-if="orders.length === 0">
-            <td colspan="11" class="px-4 py-12 text-center text-gray-400">데이터가 없습니다.</td>
+            <td colspan="8" class="px-4 py-12 text-center text-gray-400">데이터가 없습니다.</td>
           </tr>
           <tr
             v-else
@@ -155,25 +160,13 @@ onMounted(() => {
             <td class="px-4 py-3 text-gray-500 dark:text-gray-400">
               {{ (currentPage - 1) * pageSize + idx + 1 }}
             </td>
-            <td class="px-4 py-3 text-center">
-              <span
-                v-if="order.metaItem"
-                class="inline-block rounded-full bg-violet-50 px-2 py-0.5 text-xs font-medium text-violet-700 dark:bg-violet-900/30 dark:text-violet-400"
-              >개별</span>
-              <span
-                v-else
-                class="inline-block rounded-full bg-amber-50 px-2 py-0.5 text-xs font-medium text-amber-700 dark:bg-amber-900/30 dark:text-amber-400"
-              >파일</span>
-            </td>
             <td class="px-4 py-3 text-gray-900 dark:text-white">
-              <div class="font-medium">{{ order.itemName || order.itId }}</div>
-              <div v-if="order.itemMaker || order.itemModel" class="text-xs text-gray-500 dark:text-gray-400">
-                {{ [order.itemMaker, order.itemModel].filter(Boolean).join(' / ') }}
-              </div>
+              <div class="font-medium">{{ order.itName || order.itId }}</div>
             </td>
             <td class="px-4 py-3 text-gray-700 dark:text-gray-300">
-              <div>{{ order.partnerName || order.partnerNick || `#${order.partnerMbNo}` }}</div>
+              <div class="font-medium">{{ order.partnerName || '-' }}</div>
               <div v-if="order.partnerEmail" class="text-xs text-gray-500 dark:text-gray-400">{{ order.partnerEmail }}</div>
+              <div v-if="partnerPhone(order)" class="text-xs text-gray-500 dark:text-gray-400">{{ partnerPhone(order) }}</div>
             </td>
             <td class="px-4 py-3">
               <span
@@ -183,27 +176,14 @@ onMounted(() => {
                 {{ order.status || '-' }}
               </span>
             </td>
-            <td class="px-4 py-3 text-center">
-              <span
-                v-if="order.isSelectPartner === 1"
-                class="inline-block rounded-full bg-emerald-50 px-2 py-0.5 text-xs font-medium text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-400"
-              >선정</span>
-              <span v-else class="text-gray-400">-</span>
+            <td class="px-4 py-3 text-center text-gray-700 dark:text-gray-300">
+              {{ order.itemCount }}
             </td>
             <td class="px-4 py-3 text-right text-gray-900 dark:text-white">
-              {{ formatPrice(order.price) }}
+              {{ formatPrice(order.estimatePrice) }}
             </td>
             <td class="px-4 py-3 text-gray-500 dark:text-gray-400">
-              {{ formatDate(order.shipping) }}
-            </td>
-            <td class="px-4 py-3 text-gray-500 dark:text-gray-400">
-              {{ order.tracking || '-' }}
-            </td>
-            <td class="px-4 py-3 text-gray-500 dark:text-gray-400">
-              <span v-if="order.estimateFile1" class="text-indigo-600 dark:text-indigo-400">
-                {{ order.estimateFile1Subj || '파일' }}
-              </span>
-              <span v-else>-</span>
+              {{ formatDate(order.expectedDelivery) }}
             </td>
             <td class="px-4 py-3 text-gray-500 dark:text-gray-400">
               {{ formatDate(order.writeDate) }}

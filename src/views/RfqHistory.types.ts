@@ -68,3 +68,34 @@ export interface DetailResponse {
   message: string
   result: boolean
 }
+
+export interface EstimateDoc {
+  id: number
+  estimateDocumentId: number
+  itId: string
+  itName: string
+  status: string
+  expectedDelivery: string | null
+  totalAmount: number | null
+  finalAmount: number | null
+  estimatePrice: number | null
+  memo: string | null
+  globalMarginRate: number | null
+  itemCount: number
+  writeDate: string | null
+  modifyDate: string | null
+  // 파트너 정보
+  mbNo: number
+  partnerName: string | null
+  partnerEmail: string | null
+  partnerHp: string | null
+  partnerTel: string | null
+}
+
+export interface EstimateDocSearchResponse {
+  currentPage: number
+  data: EstimateDoc[]
+  totalCount: number
+  size: number
+  result: boolean
+}
