@@ -9,6 +9,7 @@ const router = useRouter()
 const samplepcbUrl = import.meta.env.VITE_SAMPLEPCB_URL
 const searchServerUrl = import.meta.env.VITE_SEARCH_SERVER_URL
 
+// --- 기존 spOrders 기반 타입/로직 (보존) ---
 interface Order {
   ctId: number
   ctOption: string
@@ -36,15 +37,7 @@ interface SearchResponse {
   result: boolean
 }
 
-const orders = ref<Order[]>([])
-const currentPage = ref(1)
-const pageSize = ref(10)
-const totalCount = ref(0)
-const loading = ref(false)
-
-const totalPages = computed(() => Math.ceil(totalCount.value / pageSize.value))
-
-const fetchOrders = async () => {
+const fetchOrdersLegacy = async () => {
   loading.value = true
   try {
     const params = new URLSearchParams({
@@ -54,7 +47,21 @@ const fetchOrders = async () => {
     })
     const res = await authFetch(`${searchServerUrl}/api/spOrders/_search?${params}`)
     const json: SearchResponse = await res.json()
-    orders.value = json.data
+    estimates.value = json.data.map((o) => ({
+      id: o.ctId,
+      itId: o.itId,
+      status: o.itemEstimateStatus,
+      expectedDelivery: '',
+      totalAmount: o.ctPrice,
+      finalAmount: o.ctPrice,
+      itemCount: 0,
+      writeDate: o.ctTime,
+      modifyDate: o.ctTime,
+      mbId: o.mbId,
+      mbName: o.memberName,
+      mbEmail: o.memberEmail,
+      mbHp: o.memberHp,
+    }))
     totalCount.value = json.totalCount
   } catch (e) {
     console.error('Failed to fetch orders:', e)
@@ -62,11 +69,68 @@ const fetchOrders = async () => {
     loading.value = false
   }
 }
+// --- 기존 spOrders 기반 끝 ---
+
+// --- spEstimates 기반 타입/로직 ---
+interface Estimate {
+  id: number
+  itId: string
+  itName: string
+  status: string
+  expectedDelivery: string
+  totalAmount: number
+  finalAmount: number
+  itemCount: number
+  writeDate: string
+  modifyDate: string
+  mbId: string
+  mbName: string
+  mbEmail: string
+  mbHp: string
+  mbTel: string
+}
+
+interface EstimateSearchResponse {
+  result: boolean
+  data: Estimate[]
+  totalCount: number
+  currentPage: number
+  size: number
+  offset: number
+  message?: string
+}
+
+const estimates = ref<Estimate[]>([])
+const currentPage = ref(1)
+const pageSize = ref(10)
+const totalCount = ref(0)
+const loading = ref(false)
+
+const totalPages = computed(() => Math.ceil(totalCount.value / pageSize.value))
+
+const fetchEstimates = async () => {
+  loading.value = true
+  try {
+    const params = new URLSearchParams({
+      page: String(currentPage.value),
+      size: String(pageSize.value),
+    })
+    const res = await authFetch(`${searchServerUrl}/api/spEstimates/_search?${params}`)
+    const json: EstimateSearchResponse = await res.json()
+    estimates.value = json.data ?? []
+    totalCount.value = json.totalCount ?? 0
+  } catch (e) {
+    console.error('Failed to fetch estimates:', e)
+  } finally {
+    loading.value = false
+  }
+}
+// --- spEstimates 기반 끝 ---
 
 const goToPage = (page: number) => {
   if (page < 1 || page > totalPages.value) return
   currentPage.value = page
-  fetchOrders()
+  fetchEstimates()
 }
 
 const formatDate = (dateStr: string) => {
@@ -87,7 +151,7 @@ const openEstimate = (itId: string) => {
 }
 
 onMounted(() => {
-  fetchOrders()
+  fetchEstimates()
 })
 </script>
 
@@ -103,61 +167,65 @@ onMounted(() => {
       <table class="w-full text-sm text-left">
         <thead class="bg-gray-50 text-gray-600 border-b border-gray-200 dark:bg-gray-800 dark:text-gray-400 dark:border-gray-700">
           <tr>
-            <th class="px-4 py-3 font-medium w-44">주문번호</th>
+            <th class="px-4 py-3 font-medium w-24">견적번호</th>
             <th class="px-4 py-3 font-medium w-70">고객 정보</th>
             <th class="px-4 py-3 font-medium">견적명</th>
-            <th class="px-4 py-3 font-medium text-right">수량/금액</th>
+            <th class="px-4 py-3 font-medium text-center">항목수</th>
+            <th class="px-4 py-3 font-medium text-right">금액</th>
             <th class="px-4 py-3 font-medium">상태</th>
             <th class="px-4 py-3 font-medium">견적일</th>
           </tr>
         </thead>
         <tbody class="divide-y divide-gray-100 dark:divide-gray-700">
-          <tr v-if="!loading && orders.length === 0">
-            <td colspan="6" class="px-4 py-12 text-center text-gray-400">데이터가 없습니다.</td>
+          <tr v-if="!loading && estimates.length === 0">
+            <td colspan="7" class="px-4 py-12 text-center text-gray-400">데이터가 없습니다.</td>
           </tr>
           <tr
             v-else
-            v-for="order in orders"
-            :key="order.ctId"
+            v-for="est in estimates"
+            :key="est.id"
             class="hover:bg-gray-50 transition-colors dark:hover:bg-gray-800"
           >
-            <td class="px-4 py-3 text-gray-900 font-medium dark:text-white">{{ order.odId }}</td>
+            <td class="px-4 py-3 text-gray-900 font-medium dark:text-white">{{ est.id }}</td>
             <td class="px-4 py-3">
               <div class="leading-snug">
-                <p class="font-medium text-gray-900 dark:text-white">{{ order.memberName || '-' }}</p>
-                <p class="text-gray-500 dark:text-gray-500">{{ order.memberHp || '-' }}</p>
-                <p class="text-gray-500 dark:text-gray-500">{{ order.memberEmail || '-' }}</p>
+                <p class="font-medium text-gray-900 dark:text-white">{{ est.mbName || '-' }}</p>
+                <p v-if="est.mbHp" class="text-gray-500 dark:text-gray-500">{{ est.mbHp }}</p>
+                <p v-if="est.mbTel && est.mbTel !== est.mbHp" class="text-gray-500 dark:text-gray-500">{{ est.mbTel }}</p>
+                <p v-if="!est.mbHp && !est.mbTel" class="text-gray-500 dark:text-gray-500">-</p>
+                <p class="text-gray-500 dark:text-gray-500">{{ est.mbEmail || '-' }}</p>
               </div>
             </td>
             <td class="px-4 py-3 text-gray-700 dark:text-gray-300">
-              <div>{{ order.itName }}</div>
+              <div>{{ est.itName }}</div>
               <div class="mt-1 flex gap-1">
                 <button
-                  @click="router.push({ name: 'BomReview', params: { itId: order.itId } })"
+                  @click="router.push({ name: 'BomReview', params: { itId: est.itId } })"
                   class="cursor-pointer rounded-lg border border-gray-200 px-3 py-1 text-xs font-medium text-gray-600 hover:bg-gray-50 dark:border-gray-600 dark:text-gray-400 dark:hover:bg-gray-700"
                 >
                   상세보기
                 </button>
                 <button
-                  @click="openEstimate(order.itId)"
+                  @click="openEstimate(est.itId)"
                   class="cursor-pointer rounded-lg border border-gray-200 px-3 py-1 text-xs font-medium text-gray-600 hover:bg-gray-50 dark:border-gray-600 dark:text-gray-400 dark:hover:bg-gray-700"
                 >
                   견적서
                 </button>
               </div>
             </td>
+            <td class="px-4 py-3 text-center text-gray-700 dark:text-gray-300">{{ est.itemCount ?? 0 }}</td>
             <td class="px-4 py-3 text-right">
               <div class="leading-snug">
-                <p class="text-gray-900 dark:text-white">{{ order.ctQty }}개</p>
-                <p class="text-gray-500 dark:text-gray-400">{{ formatPrice(order.ctPrice) }}원</p>
+                <p class="text-gray-900 dark:text-white">{{ formatPrice(est.totalAmount || 0) }}원</p>
+                <p v-if="est.finalAmount && est.finalAmount !== est.totalAmount" class="text-xs text-gray-500 dark:text-gray-400">최종 {{ formatPrice(est.finalAmount) }}원</p>
               </div>
             </td>
             <td class="px-4 py-3">
               <span class="inline-block rounded-full bg-blue-50 px-2.5 py-0.5 text-xs font-medium text-blue-700 dark:bg-blue-900/30 dark:text-blue-400">
-                {{ order.itemEstimateStatus }}
+                {{ est.status?.toUpperCase() }}
               </span>
             </td>
-            <td class="px-4 py-3 text-gray-500 dark:text-gray-400">{{ formatDate(order.ctTime) }}</td>
+            <td class="px-4 py-3 text-gray-500 dark:text-gray-400">{{ formatDate(est.writeDate) }}</td>
           </tr>
         </tbody>
       </table>
