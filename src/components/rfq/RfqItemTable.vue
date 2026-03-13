@@ -1,25 +1,23 @@
 <script setup lang="ts">
-import type { PcbItem } from '../../types/bom'
-import type { MetaItemData } from '../../views/RfqHistory.types'
+import type { ItemDTO } from '../../views/RfqHistory.types'
 
 const props = defineProps<{
-  items: PcbItem[]
-  metaItem: Record<string, MetaItemData> | null
+  items: ItemDTO[]
 }>()
 
 const emit = defineEmits<{
-  'update-estimate-price': [uuid: string, value: string]
+  'update-unit-price': [index: number, value: number]
 }>()
 
-const getDesignator = (item: PcbItem): string =>
-  item.referencePrefix || item.number?.[0] || '-'
+const getPrice = (item: ItemDTO) => {
+  if (item.partnerSelectedPrice) return item.partnerSelectedPrice
+  return { pkg: item.selectedPrice?.pkg ?? null, breakQuantity: 0, unitPrice: 0, qty: 0, moq: 0, stock: 0 }
+}
 
-const getEstimatePrice = (item: PcbItem): string =>
-  props.metaItem?.[item.uuid]?.estimatePrice ?? ''
-
-const onEstimatePriceInput = (item: PcbItem, event: Event) => {
-  const value = (event.target as HTMLInputElement).value
-  emit('update-estimate-price', item.uuid, value)
+const onUnitPriceInput = (index: number, event: Event) => {
+  const raw = (event.target as HTMLInputElement).value.replace(/[^0-9]/g, '')
+  const value = Number(raw) || 0
+  emit('update-unit-price', index, value)
 }
 </script>
 
@@ -29,10 +27,14 @@ const onEstimatePriceInput = (item: PcbItem, event: Event) => {
       <thead class="bg-gray-50 border-b border-gray-200 dark:bg-gray-800 dark:border-gray-700">
         <tr class="h-[40px]">
           <th class="px-4 py-2 text-xs font-medium text-gray-400 uppercase w-14">NO</th>
-          <th class="px-4 py-2 text-xs font-medium text-gray-400 uppercase">DESIGNATOR</th>
-          <th class="px-4 py-2 text-xs font-medium text-gray-400 uppercase">MPN</th>
-          <th class="px-4 py-2 text-xs font-medium text-gray-400 uppercase">MANUFACTURER</th>
-          <th class="px-4 py-2 text-xs font-medium text-gray-400 uppercase w-36">견적가</th>
+          <th class="px-4 py-2 text-xs font-medium text-gray-400 uppercase">파츠명</th>
+          <th class="px-4 py-2 text-xs font-medium text-gray-400 uppercase">설명</th>
+          <th class="px-4 py-2 text-xs font-medium text-gray-400 uppercase">제조사</th>
+          <th class="px-4 py-2 text-xs font-medium text-gray-400 uppercase w-20 text-right">수량</th>
+          <th class="px-4 py-2 text-xs font-medium text-gray-400 uppercase w-28 text-right">단가</th>
+          <th class="px-4 py-2 text-xs font-medium text-gray-400 uppercase w-24">PKG</th>
+          <th class="px-4 py-2 text-xs font-medium text-gray-400 uppercase w-20 text-right">MOQ</th>
+          <th class="px-4 py-2 text-xs font-medium text-gray-400 uppercase w-24 text-right">재고</th>
         </tr>
       </thead>
       <tbody class="divide-y divide-gray-100 dark:divide-gray-700">
@@ -42,24 +44,24 @@ const onEstimatePriceInput = (item: PcbItem, event: Event) => {
           class="h-[44px] hover:bg-gray-50 dark:hover:bg-gray-800/50"
         >
           <td class="px-4 py-2 text-gray-500 dark:text-gray-400">{{ index + 1 }}</td>
-          <td class="px-4 py-2 text-gray-900 font-medium dark:text-white">{{ getDesignator(item) }}</td>
-          <td class="px-4 py-2">
-            <span v-if="item.parts" class="text-gray-900 dark:text-white">{{ item.parts.partName }}</span>
-            <span v-else class="text-gray-400">-</span>
-          </td>
-          <td class="px-4 py-2">
-            <span v-if="item.parts" class="text-gray-500 dark:text-gray-400">{{ item.parts.manufacturerName }}</span>
-            <span v-else class="text-gray-400">-</span>
-          </td>
+          <td class="px-4 py-2 text-gray-900 font-medium dark:text-white">{{ item.partName || '-' }}</td>
+          <td class="px-4 py-2 text-gray-500 dark:text-gray-400">{{ item.description || '-' }}</td>
+          <td class="px-4 py-2 text-gray-500 dark:text-gray-400">{{ item.manufacturerName || '-' }}</td>
+          <td class="px-4 py-2 text-right text-gray-700 dark:text-gray-300">{{ item.qty }}</td>
           <td class="px-4 py-2">
             <input
               type="text"
-              :value="getEstimatePrice(item)"
-              @input="onEstimatePriceInput(item, $event)"
+              inputmode="numeric"
+              :value="getPrice(item).unitPrice || ''"
+              @keydown="!$event.ctrlKey && !$event.metaKey && $event.key.length === 1 && !/[0-9]/.test($event.key) && $event.preventDefault()"
+              @input="onUnitPriceInput(index, $event)"
               placeholder="-"
               class="w-full rounded border border-gray-200 px-2 py-1 text-sm text-right text-gray-900 placeholder-gray-300 outline-none focus:border-indigo-500 dark:border-gray-600 dark:bg-gray-800 dark:text-white dark:placeholder-gray-600"
             />
           </td>
+          <td class="px-4 py-2 text-gray-500 dark:text-gray-400">{{ getPrice(item)?.pkg || '-' }}</td>
+          <td class="px-4 py-2 text-right text-gray-500 dark:text-gray-400">{{ getPrice(item)?.moq ?? '-' }}</td>
+          <td class="px-4 py-2 text-right text-gray-500 dark:text-gray-400">{{ getPrice(item)?.stock?.toLocaleString() ?? '-' }}</td>
         </tr>
       </tbody>
     </table>

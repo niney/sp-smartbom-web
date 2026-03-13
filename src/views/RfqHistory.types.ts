@@ -99,3 +99,67 @@ export interface EstimateDocSearchResponse {
   size: number
   result: boolean
 }
+
+// 견적서 상세 (SpPartnerEstimateDocDetailDTO)
+export interface SelectedPrice {
+  pkg: string | null
+  breakQuantity: number
+  unitPrice: number
+  qty: number
+  moq: number
+  stock: number
+}
+
+export interface FileDTO {
+  uploadFileName: string
+  originFileName: string
+  pathToken: string
+  size: number
+}
+
+export interface ItemDTO {
+  estimateItemId: number
+  pcbPartDocId: string
+  qty: number
+  analysisMeta: unknown | null
+  selectedPrice: SelectedPrice | null
+  // pcb_parts
+  partName: string | null
+  description: string | null
+  manufacturerName: string | null
+  partsPackaging: string | null
+  moq: number | null
+  price: number | null
+  offerName: string | null
+  // partner_estimate_item
+  partnerEstimateItemId: number | null
+  partnerSelectedPrice: SelectedPrice | null
+  partnerStatus: string | null
+  partnerMemo: string | null
+  partnerWriteDate: string | null
+  partnerModifyDate: string | null
+  partnerFiles: FileDTO[]
+}
+
+export interface EstimateDetail {
+  id: number
+  itId: string
+  itName: string
+  status: string
+  expectedDelivery: string | null
+  totalAmount: number | null
+  finalAmount: number | null
+  memo: string | null
+  partnerName: string | null
+  writeDate: string | null
+  modifyDate: string | null
+  items: ItemDTO[]
+  files: FileDTO[]
+}
+
+export interface EstimateDetailResponse {
+  result: boolean
+  message: string
+  errorCode: number
+  data: EstimateDetail
+}

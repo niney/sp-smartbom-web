@@ -34,7 +34,7 @@ const router = createRouter({
           component: () => import('../views/RfqHistory.vue'),
         },
         {
-          path: 'rfq-history/:itId/:partnerMbNo',
+          path: 'rfq-history/:id',
           name: 'RfqDetail',
           component: () => import('../views/RfqDetail.vue'),
         },

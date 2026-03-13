@@ -84,7 +84,7 @@ const partnerPhone = (order: EstimateDoc) => {
 }
 
 const goToDetail = (order: EstimateDoc) => {
-  router.push({ name: 'RfqDetail', params: { itId: order.itId } })
+  router.push({ name: 'RfqDetail', params: { id: order.estimateDocumentId }, query: { mbNo: String(order.mbNo) } })
 }
 
 onMounted(() => {
