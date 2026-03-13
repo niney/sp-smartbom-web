@@ -82,6 +82,7 @@ const search = async () => {
 
     if (response.result && searchCandidates.length > 0) {
       results.value = searchCandidates.map((candidate): PcbItem => ({
+        uuid: crypto.randomUUID(),
         incrementNumber: [''],
         number: [''],
         package: [''],

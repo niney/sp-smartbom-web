@@ -4,6 +4,7 @@ import { useRoute, useRouter } from 'vue-router'
 import moment from 'moment'
 import { authFetch } from '../services/fetchService'
 import type { PartnerOrder, DetailResponse } from './RfqHistory.types'
+import RfqItemTable from '../components/rfq/RfqItemTable.vue'
 
 const route = useRoute()
 const router = useRouter()
@@ -49,6 +50,14 @@ const statusStyle = (status: string) => {
   if (status.includes('취소') || status.includes('반려'))
     return 'bg-red-50 text-red-700 dark:bg-red-900/30 dark:text-red-400'
   return 'bg-gray-100 text-gray-600 dark:bg-gray-700 dark:text-gray-400'
+}
+
+const handleEstimatePriceUpdate = (uuid: string, value: string) => {
+  if (!order.value?.metaItem) return
+  if (!order.value.metaItem[uuid]) {
+    order.value.metaItem[uuid] = {}
+  }
+  order.value.metaItem[uuid].estimatePrice = value
 }
 
 onMounted(() => {
@@ -126,6 +135,14 @@ onMounted(() => {
           <p class="text-sm text-gray-900 dark:text-white leading-tight">{{ order.memo }}</p>
         </div>
       </div>
+
+      <!-- 아이템 목록 -->
+      <RfqItemTable
+        v-if="order.itemExplan?.length"
+        :items="order.itemExplan"
+        :meta-item="order.metaItem"
+        @update-estimate-price="handleEstimatePriceUpdate"
+      />
     </template>
   </div>
 </template>

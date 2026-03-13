@@ -53,14 +53,9 @@ const handleSearch = () => {
   fetchOrders()
 }
 
-const formatDate = (dateStr: string) => {
+const formatDate = (dateStr: string | null) => {
   if (!dateStr) return '-'
   return moment(dateStr).format('YYYY-MM-DD')
-}
-
-const formatDateTime = (dateStr: string) => {
-  if (!dateStr) return '-'
-  return moment(dateStr).format('YYYY-MM-DD HH:mm')
 }
 
 const formatPrice = (price: number | null | undefined) => {

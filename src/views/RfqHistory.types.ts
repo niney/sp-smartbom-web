@@ -1,3 +1,9 @@
+import type { PcbItem } from '../types/bom'
+
+export interface MetaItemData {
+  estimatePrice?: string
+}
+
 export interface FileInfo {
   uploadFileName: string
   originFileName: string
@@ -20,7 +26,7 @@ export interface PartnerOrder {
   id: number
   itId: string
   partnerMbNo: number
-  metaItem: Record<string, Record<string, unknown>> | null
+  metaItem: Record<string, MetaItemData> | null
   status: string
   isSelectPartner: number
   price: number | null
@@ -39,7 +45,7 @@ export interface PartnerOrder {
   itemBrand: string
   itemImg1: string
   itemBasic: ItemBasic | null
-  itemExplan: unknown[] | null
+  itemExplan: PcbItem[] | null
   // 파트너 정보
   partnerMbId: string
   partnerName: string
