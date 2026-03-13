@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { ref, computed, onMounted, nextTick, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import type { PcbItem, SpItem, CCResult, OrderSummary, SpPartnerOrder } from '../types/bom'
+import type { PcbItem, SpItem, CCResult, OrderSummary, SpPartnerOrder, SpEstimateDetailDTO } from '../types/bom'
 import { useResizePanel } from '../composables/useResizePanel'
 import { useScrollSync } from '../composables/useScrollSync'
 import { getSalePrice, calculateMarginSummary } from '../services/priceService'
@@ -23,6 +23,7 @@ const samplepcbUrl = import.meta.env.VITE_SAMPLEPCB_URL
 
 const itId = route.params.itId as string
 const loading = ref(false)
+const estimateId = ref<number | null>(null)
 const itName = ref('')
 const pcbItemList = ref<PcbItem[]>([])
 const showOriginPanel = ref(getCookie('bom_show_origin') !== 'false')
@@ -242,22 +243,37 @@ const handleSave = async () => {
   if (saving.value) return
   saving.value = true
   try {
-    orderSummary.value.totalAmount = totalAmount.value
-    orderSummary.value.finalAmount = finalAmount.value
+    const items = pcbItemList.value.map(item => {
+      const { selectedPrice, ...meta } = item
+      return {
+        pcbPartDocId: item.parts?.id || item.parts?._id || '',
+        qty: selectedPrice?.qty || item.qty || 0,
+        analysisMeta: JSON.stringify(meta),
+        selectedPrice: JSON.stringify(selectedPrice),
+      }
+    })
 
-    const res = await authFetch(`${searchServerUrl}/api/spItems/${itId}`, {
+    const res = await authFetch(`${searchServerUrl}/api/spEstimates`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
+        itId,
+        itName: itName.value,
         itPrice: finalAmount.value,
-        itEta: orderSummary.value.expectedDelivery,
-        itBasic: JSON.stringify(orderSummary.value),
-        itExplan: JSON.stringify(pcbItemList.value),
+        expectedDelivery: orderSummary.value.expectedDelivery,
+        shippingFee: orderSummary.value.shippingFee,
+        managementFee: orderSummary.value.managementFee,
+        totalAmount: totalAmount.value,
+        finalAmount: finalAmount.value,
+        memo: orderSummary.value.memo,
+        globalMarginRate: orderSummary.value.globalMarginRate,
+        items,
       }),
     })
 
-    const json: CCResult<unknown> = await res.json()
+    const json: CCResult<SpEstimateDetailDTO> = await res.json()
     if (json.result) {
+      estimateId.value = json.data.id
       showToast('저장되었습니다.', 'success')
     } else {
       showToast('저장에 실패하였습니다.', 'error')
@@ -274,25 +290,51 @@ const handleSave = async () => {
 const fetchItem = async () => {
   loading.value = true
   try {
-    const res = await authFetch(`${searchServerUrl}/api/spItems/${itId}`)
-    const json: CCResult<SpItem> = await res.json()
-    itName.value = json.data.itName
-    pcbItemList.value = json.data.itExplan as PcbItem[]
+    const res = await authFetch(`${searchServerUrl}/api/spEstimates/byItId/${itId}`)
+    const json: CCResult<SpEstimateDetailDTO> = await res.json()
+    const estimate = json.data
+
+    estimateId.value = estimate.id
+    itName.value = estimate.itName
+
+    // items → pcbItemList 변환
+    pcbItemList.value = estimate.items.map(item => {
+      const meta = typeof item.analysisMeta === 'string'
+        ? JSON.parse(item.analysisMeta)
+        : item.analysisMeta
+      const price = typeof item.selectedPrice === 'string'
+        ? JSON.parse(item.selectedPrice)
+        : item.selectedPrice
+      // pcbPart → parts 매핑 (서버에서 조회한 최신 데이터 우선)
+      const parts = item.pcbPart
+        ? { ...item.pcbPart, id: item.pcbPart.docId || item.pcbPartDocId }
+        : meta.parts
+      // parts.prices가 없고 selectedPrice가 있으면 fallback prices 생성
+      if (parts && !parts.prices?.length && price) {
+        parts.prices = [{
+          pkg: price.pkg,
+          moq: price.moq,
+          stock: price.stock,
+          sku: '',
+          distributor: null,
+          updatedDate: null,
+          priceSteps: [{ breakQuantity: price.breakQuantity, unitPrice: price.unitPrice }],
+        }]
+      }
+      return { ...meta, parts, selectedPrice: price || undefined } as PcbItem
+    })
     pcbItemList.value.forEach(item => {
       if (item.checked === undefined) {
         item.checked = item.isPcb === true
       }
     })
 
-    // itBasic에서 저장된 주문 요약 복원
-    const basic = json.data.itBasic
-    if (basic && typeof basic === 'object' && Object.keys(basic).length > 0) {
-      if (basic.shippingFee !== undefined) orderSummary.value.shippingFee = Number(basic.shippingFee)
-      if (basic.managementFee !== undefined) orderSummary.value.managementFee = Number(basic.managementFee)
-      if (basic.expectedDelivery !== undefined) orderSummary.value.expectedDelivery = basic.expectedDelivery
-      if (basic.memo !== undefined) orderSummary.value.memo = basic.memo
-      if (basic.globalMarginRate !== undefined) orderSummary.value.globalMarginRate = basic.globalMarginRate
-    }
+    // 주문 요약 복원
+    orderSummary.value.shippingFee = estimate.shippingFee ?? 30000
+    orderSummary.value.managementFee = estimate.managementFee ?? 25000
+    orderSummary.value.expectedDelivery = estimate.expectedDelivery ?? '2주'
+    if (estimate.memo != null) orderSummary.value.memo = estimate.memo
+    if (estimate.globalMarginRate != null) orderSummary.value.globalMarginRate = estimate.globalMarginRate
 
     nextTick(syncRowHeights)
   } catch (e) {

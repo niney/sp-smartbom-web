@@ -78,7 +78,6 @@ interface Value {
 }
 
 export interface PcbItem {
-  uuid: string;
   incrementNumber: string[]
   number: string[]
   package: string[]
@@ -163,6 +162,43 @@ export interface SpPartnerOrder {
   estimateFile1Subj?: string
   estimateFile1?: string
   memo?: string
+}
+
+export interface SpEstimateFile {
+  id?: number
+  originFileName: string
+  pathToken: string
+  size: number
+  uploadFileName: string
+}
+
+export interface SpEstimateItemDTO {
+  id?: number
+  pcbPartDocId: string
+  pcbPart?: Record<string, any>
+  qty: number
+  analysisMeta: Record<string, any>
+  selectedPrice: Record<string, any> | null
+  writeDate?: string
+  modifyDate?: string
+}
+
+export interface SpEstimateDetailDTO {
+  id: number
+  itId: string
+  itName: string
+  status: string
+  expectedDelivery: string
+  shippingFee: number
+  managementFee: number
+  totalAmount: number
+  finalAmount: number
+  memo?: string
+  globalMarginRate?: number
+  writeDate: string
+  modifyDate: string
+  items: SpEstimateItemDTO[]
+  files?: SpEstimateFile[]
 }
 
 export interface SpItem {
