@@ -4,22 +4,24 @@ import { useRoute, useRouter } from 'vue-router'
 import { authFetch } from '../services/fetchService'
 import type { EstimateDetail, EstimateDetailResponse } from './RfqHistory.types'
 import RfqItemTable from '../components/rfq/RfqItemTable.vue'
+import ToastMessage from '../components/ui/ToastMessage.vue'
+import { useToast } from '../composables/useToast'
 
 const route = useRoute()
 const router = useRouter()
 const searchServerUrl = import.meta.env.VITE_SEARCH_SERVER_URL
 
 const id = route.params.id as string
-const mbNo = (route.query.mbNo as string) || ''
 
+const { showToast } = useToast()
 const detail = ref<EstimateDetail | null>(null)
 const loading = ref(false)
+const saving = ref(false)
 
 const fetchDetail = async () => {
   loading.value = true
   try {
-    const params = mbNo ? `?mbNo=${mbNo}` : ''
-    const res = await authFetch(`${searchServerUrl}/api/spPartnerOrders/estimateDocuments/${id}${params}`)
+    const res = await authFetch(`${searchServerUrl}/api/spPartnerOrders/partnerEstimateDocuments/${id}`)
     const json: EstimateDetailResponse = await res.json()
     if (json.result) {
       detail.value = json.data
@@ -31,6 +33,58 @@ const fetchDetail = async () => {
   }
 }
 
+const handleUnitPriceUpdate = (index: number, value: number) => {
+  if (!detail.value) return
+  const item = detail.value.items[index]
+  if (!item) return
+  if (!item.partnerSelectedPrice) {
+    item.partnerSelectedPrice = {
+      pkg: item.selectedPrice?.pkg ?? null,
+      breakQuantity: 0,
+      unitPrice: value,
+      qty: 0,
+      moq: 0,
+      stock: 0,
+    }
+  } else {
+    item.partnerSelectedPrice.unitPrice = value
+  }
+}
+
+const handleSave = async () => {
+  if (!detail.value) return
+  saving.value = true
+  try {
+    const items = detail.value.items.map(item => ({
+      estimateItemId: item.estimateItemId,
+      selectedPrice: item.partnerSelectedPrice ? JSON.stringify(item.partnerSelectedPrice) : undefined,
+      status: item.partnerStatus ?? undefined,
+      memo: item.partnerMemo ?? undefined,
+    }))
+
+    const res = await authFetch(`${searchServerUrl}/api/spPartnerOrders/partnerEstimateDocuments/${id}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        mbNo: detail.value.mbNo,
+        items,
+      }),
+    })
+    const json: EstimateDetailResponse = await res.json()
+    if (json.result) {
+      detail.value = json.data
+      showToast('저장되었습니다.', 'success')
+    } else {
+      showToast('저장에 실패하였습니다.', 'error')
+    }
+  } catch (e) {
+    console.error('Failed to save estimate detail:', e)
+    showToast('저장에 실패하였습니다.', 'error')
+  } finally {
+    saving.value = false
+  }
+}
+
 onMounted(() => {
   fetchDetail()
 })
@@ -39,20 +93,33 @@ onMounted(() => {
 <template>
   <div class="p-6">
     <!-- 헤더 -->
-    <div class="mb-6 flex items-center gap-3">
+    <div class="mb-6 flex items-center justify-between">
+      <div class="flex items-center gap-3">
+        <button
+          @click="router.back()"
+          class="cursor-pointer rounded-lg border border-gray-200 p-2 text-gray-500 hover:bg-gray-50 dark:border-gray-600 dark:text-gray-400 dark:hover:bg-gray-700"
+        >
+          <svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="1.5">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M15.75 19.5L8.25 12l7.5-7.5" />
+          </svg>
+        </button>
+        <h1 class="text-base font-bold text-gray-900 dark:text-white">RFQ 상세</h1>
+        <template v-if="detail">
+          <span class="text-gray-300 dark:text-gray-600">|</span>
+          <span class="text-sm text-gray-500 dark:text-gray-400">{{ detail.itName || detail.itId }}</span>
+        </template>
+      </div>
       <button
-        @click="router.back()"
-        class="cursor-pointer rounded-lg border border-gray-200 p-2 text-gray-500 hover:bg-gray-50 dark:border-gray-600 dark:text-gray-400 dark:hover:bg-gray-700"
+        v-if="detail"
+        @click="handleSave"
+        :disabled="saving"
+        class="cursor-pointer rounded-lg border px-4 py-1.5 text-xs font-medium transition-colors
+          border-indigo-200 bg-indigo-50 text-indigo-600 hover:bg-indigo-100
+          dark:border-indigo-500/30 dark:bg-indigo-500/10 dark:text-indigo-400 dark:hover:bg-indigo-500/20
+          disabled:opacity-50 disabled:cursor-not-allowed"
       >
-        <svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="1.5">
-          <path stroke-linecap="round" stroke-linejoin="round" d="M15.75 19.5L8.25 12l7.5-7.5" />
-        </svg>
+        {{ saving ? '저장 중...' : '저장' }}
       </button>
-      <h1 class="text-base font-bold text-gray-900 dark:text-white">RFQ 상세</h1>
-      <template v-if="detail">
-        <span class="text-gray-300 dark:text-gray-600">|</span>
-        <span class="text-sm text-gray-500 dark:text-gray-400">{{ detail.itName || detail.itId }}</span>
-      </template>
     </div>
 
     <div v-if="loading" class="py-12 text-center text-gray-400">불러오는 중...</div>
@@ -63,8 +130,10 @@ onMounted(() => {
       <RfqItemTable
         v-if="detail.items?.length"
         :items="detail.items"
+        @update-unit-price="handleUnitPriceUpdate"
       />
       <div v-else class="py-12 text-center text-gray-400">항목이 없습니다.</div>
     </template>
+    <ToastMessage />
   </div>
 </template>

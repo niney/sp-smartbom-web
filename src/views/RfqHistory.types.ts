@@ -150,6 +150,7 @@ export interface EstimateDetail {
   totalAmount: number | null
   finalAmount: number | null
   memo: string | null
+  mbNo: number
   partnerName: string | null
   writeDate: string | null
   modifyDate: string | null
