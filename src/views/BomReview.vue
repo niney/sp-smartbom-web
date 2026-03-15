@@ -80,6 +80,30 @@ const toggleSelectAll = () => {
   })
 }
 
+// 협력사 견적요청용 선택 상태 (analysisMeta.rfqChecked에서 파생)
+const rfqSelectedRows = computed(() => {
+  const set = new Set<number>()
+  pcbItemList.value.forEach((item, idx) => {
+    if (item.analysisMeta.rfqChecked && !item.analysisMeta.deleted) set.add(idx)
+  })
+  return set
+})
+
+const toggleRfqSelect = (index: number) => {
+  const item = pcbItemList.value[index]
+  if (item) item.analysisMeta.rfqChecked = !item.analysisMeta.rfqChecked
+}
+
+const toggleRfqSelectAll = () => {
+  const pcbItems = pcbItemList.value.filter(item => item.analysisMeta.isPcb === true && !item.analysisMeta.deleted)
+  const allChecked = pcbItems.every(item => item.analysisMeta.rfqChecked)
+  pcbItemList.value.forEach(item => {
+    if (item.analysisMeta.isPcb === true && !item.analysisMeta.deleted) {
+      item.analysisMeta.rfqChecked = !allChecked
+    }
+  })
+}
+
 const deleteRow = (index: number) => {
   pcbItemList.value[index]!.analysisMeta.deleted = true
   pcbItemList.value[index]!.analysisMeta.checked = false
@@ -135,7 +159,7 @@ const handlePartnerQuoteSubmit = async (partners: { mb_no: string }[]) => {
     return
   }
   try {
-    const estimateItems = pcbItemList.value.filter(item => item.analysisMeta.isPcb && !item.analysisMeta.deleted && item.analysisMeta.checked && item.id)
+    const estimateItems = pcbItemList.value.filter(item => item.analysisMeta.isPcb && !item.analysisMeta.deleted && item.analysisMeta.rfqChecked && item.id)
 
     if (estimateItems.length === 0) {
       showToast('견적 항목이 없습니다. 저장 후 다시 시도해주세요.', 'error')
@@ -352,6 +376,9 @@ const fetchItem = async () => {
       if (item.analysisMeta.checked === undefined) {
         item.analysisMeta.checked = item.analysisMeta.isPcb === true
       }
+      if (item.analysisMeta.rfqChecked === undefined) {
+        item.analysisMeta.rfqChecked = item.analysisMeta.isPcb === true
+      }
     })
 
     // 주문 요약 복원
@@ -494,11 +521,14 @@ onMounted(() => {
         :pcb-item-list="pcbItemList"
         :expanded-rows="expandedRows"
         :selected-rows="selectedRows"
+        :rfq-selected-rows="rfqSelectedRows"
         :set-row-ref="setResultRowRef"
         :set-expand-ref="setResultExpandRef"
         @toggle-row="toggleRow"
         @toggle-select="toggleSelect"
         @toggle-select-all="toggleSelectAll"
+        @toggle-rfq-select="toggleRfqSelect"
+        @toggle-rfq-select-all="toggleRfqSelectAll"
         @open-part-swap="openPartSwap"
         @scroll="syncScroll('result')"
       />
@@ -539,10 +569,13 @@ onMounted(() => {
         :style="{ width: isOriginVisible ? `${100 - originWidthPercent}%` : '100%' }"
         :pcb-item-list="pcbItemList"
         :selected-rows="selectedRows"
+        :rfq-selected-rows="rfqSelectedRows"
         :global-margin-rate="orderSummary.globalMarginRate"
         :deleted-count="deletedCount"
         @toggle-select="toggleSelect"
         @toggle-select-all="toggleSelectAll"
+        @toggle-rfq-select="toggleRfqSelect"
+        @toggle-rfq-select-all="toggleRfqSelectAll"
         @delete-row="deleteRow"
         @restore-all="restoreAll"
         @open-part-swap="openPartSwap"
@@ -564,7 +597,7 @@ onMounted(() => {
       :is-open="partnerQuoteOpen"
       :samplepcb-url="samplepcbUrl"
       :total-item-count="pcbItemCount"
-      :selected-item-count="selectedRows.size"
+      :selected-item-count="rfqSelectedRows.size"
       @close="partnerQuoteOpen = false"
       @submit="handlePartnerQuoteSubmit"
     />

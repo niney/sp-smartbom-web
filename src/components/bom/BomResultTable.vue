@@ -7,6 +7,7 @@ const props = defineProps<{
   pcbItemList: SpEstimateItemDTO[]
   expandedRows: Set<number>
   selectedRows: Set<number>
+  rfqSelectedRows: Set<number>
   setRowRef: (el: any, index: number) => void
   setExpandRef: (el: any, index: number) => void
 }>()
@@ -15,6 +16,8 @@ const emit = defineEmits<{
   'toggle-row': [index: number]
   'toggle-select': [index: number]
   'toggle-select-all': []
+  'toggle-rfq-select': [index: number]
+  'toggle-rfq-select-all': []
   'open-part-swap': [item: SpEstimateItemDTO, index: number]
   'item-changed': []
   scroll: []
@@ -30,6 +33,19 @@ const isAllSelected = computed(() => {
     if (item.analysisMeta.isPcb && !item.analysisMeta.deleted) {
       pcbCount++
       if (props.selectedRows.has(i)) selectedCount++
+    }
+  }
+  return pcbCount > 0 && pcbCount === selectedCount
+})
+
+const isAllRfqSelected = computed(() => {
+  let pcbCount = 0
+  let selectedCount = 0
+  for (let i = 0; i < props.pcbItemList.length; i++) {
+    const item = props.pcbItemList[i]!
+    if (item.analysisMeta.isPcb && !item.analysisMeta.deleted) {
+      pcbCount++
+      if (props.rfqSelectedRows.has(i)) selectedCount++
     }
   }
   return pcbCount > 0 && pcbCount === selectedCount
@@ -69,6 +85,15 @@ defineExpose({ scrollEl })
             <th class="px-4 text-xs font-medium text-gray-400 uppercase w-14">QTY</th>
             <th class="px-4 text-xs font-medium text-gray-400 uppercase">MPN / MANUFACTURER</th>
             <th class="px-4 text-xs font-medium text-gray-400 uppercase w-24">MATCH</th>
+            <th class="px-1 text-center w-10">
+              <input
+                type="checkbox"
+                :checked="isAllRfqSelected"
+                @change="emit('toggle-rfq-select-all')"
+                class="h-3.5 w-3.5 rounded border-gray-300 text-teal-600 focus:ring-teal-500 cursor-pointer dark:border-gray-500 dark:bg-gray-700"
+                title="견적요청 전체선택"
+              />
+            </th>
           </tr>
         </thead>
         <tbody>
@@ -120,6 +145,16 @@ defineExpose({ scrollEl })
                     class="inline-block rounded-full px-2.5 py-0.5 text-xs font-medium bg-red-50 text-red-700 dark:bg-red-900/30 dark:text-red-400"
                   >Not Found</span>
                 </template>
+              </td>
+              <td class="px-1 text-center" @click.stop>
+                <input
+                  v-if="item.analysisMeta.isPcb"
+                  type="checkbox"
+                  :checked="rfqSelectedRows.has(index)"
+                  :disabled="!item.analysisMeta.isPcb"
+                  @change="emit('toggle-rfq-select', index)"
+                  class="h-3.5 w-3.5 rounded border-gray-300 text-teal-600 focus:ring-teal-500 cursor-pointer dark:border-gray-500 dark:bg-gray-700"
+                />
               </td>
             </tr>
             <!-- 확장 상세 -->

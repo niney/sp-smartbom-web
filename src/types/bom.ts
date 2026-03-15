@@ -111,6 +111,7 @@ export interface AnalysisMeta {
   source?: string
   value?: Record<string, Value>
   checked?: boolean
+  rfqChecked?: boolean
   deleted?: boolean
   parts?: Part
   itemMarginRate?: number
@@ -243,6 +244,7 @@ export interface PcbItem {
   }
   itemMarginRate?: number
   checked?: boolean
+  rfqChecked?: boolean
   deleted?: boolean
   originRowValues?: string[]
   uuid?: string
