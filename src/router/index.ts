@@ -38,6 +38,11 @@ const router = createRouter({
           name: 'RfqDetail',
           component: () => import('../views/RfqDetail.vue'),
         },
+        {
+          path: 'rfq-history/:id/comparison',
+          name: 'QuoteComparison',
+          component: () => import('../views/QuoteComparison.vue'),
+        },
       ],
     },
   ],

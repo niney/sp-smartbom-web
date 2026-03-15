@@ -164,3 +164,44 @@ export interface EstimateDetailResponse {
   errorCode: number
   data: EstimateDetail
 }
+
+export interface EstimateDetailListResponse {
+  result: boolean
+  message: string
+  errorCode: number
+  data: EstimateDetail[]
+}
+
+// 기본 견적서 상세 (SpEstimateDetailDTO - /api/spEstimates/{id})
+export interface BaseEstimateItem {
+  pcbPartDocId: string
+  qty: number
+  analysisMeta: string | null
+  selectedPrice: string | null
+  selectedPartnerEstimateItemId: number | null
+}
+
+export interface BaseEstimateDetail {
+  id: number
+  itId: string
+  itName: string
+  status: string
+  expectedDelivery: string | null
+  shippingFee: number | null
+  managementFee: number | null
+  totalAmount: number | null
+  finalAmount: number | null
+  memo: string | null
+  globalMarginRate: number | null
+  writeDate: string | null
+  modifyDate: string | null
+  items: BaseEstimateItem[]
+  files: FileDTO[]
+}
+
+export interface BaseEstimateDetailResponse {
+  result: boolean
+  message: string
+  errorCode: number
+  data: BaseEstimateDetail
+}

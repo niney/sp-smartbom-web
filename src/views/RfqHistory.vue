@@ -87,6 +87,11 @@ const goToDetail = (order: EstimateDoc) => {
   router.push({ name: 'RfqDetail', params: { id: order.id } })
 }
 
+const goToComparison = (order: EstimateDoc, event: Event) => {
+  event.stopPropagation()
+  router.push({ name: 'QuoteComparison', params: { id: order.estimateDocumentId } })
+}
+
 onMounted(() => {
   fetchOrders()
 })
@@ -141,14 +146,15 @@ onMounted(() => {
             <th class="px-4 py-3 font-medium min-w-24 text-right">금액</th>
             <th class="px-4 py-3 font-medium min-w-28">예상 납기</th>
             <th class="px-4 py-3 font-medium min-w-28">요청일</th>
+            <th class="px-4 py-3 font-medium min-w-16 text-center">비교</th>
           </tr>
         </thead>
         <tbody class="divide-y divide-gray-100 dark:divide-gray-700">
           <tr v-if="loading">
-            <td colspan="8" class="px-4 py-12 text-center text-gray-400">불러오는 중...</td>
+            <td colspan="9" class="px-4 py-12 text-center text-gray-400">불러오는 중...</td>
           </tr>
           <tr v-else-if="orders.length === 0">
-            <td colspan="8" class="px-4 py-12 text-center text-gray-400">데이터가 없습니다.</td>
+            <td colspan="9" class="px-4 py-12 text-center text-gray-400">데이터가 없습니다.</td>
           </tr>
           <tr
             v-else
@@ -187,6 +193,15 @@ onMounted(() => {
             </td>
             <td class="px-4 py-3 text-gray-500 dark:text-gray-400">
               {{ formatDate(order.writeDate) }}
+            </td>
+            <td class="px-4 py-3 text-center">
+              <button
+                @click="goToComparison(order, $event)"
+                class="inline-flex items-center justify-center rounded-md p-1.5 text-gray-400 hover:text-indigo-600 hover:bg-indigo-50 transition-colors dark:hover:text-indigo-400 dark:hover:bg-indigo-900/30"
+                title="견적 비교"
+              >
+                <font-awesome-icon icon="scale-balanced" class="h-4 w-4" />
+              </button>
             </td>
           </tr>
         </tbody>
