@@ -12,6 +12,7 @@ const props = defineProps<{
   totalAmount: number
   finalAmount: number
   marginSummary: MarginSummary
+  customerInfo: { mbName?: string; mbEmail?: string; mbTel?: string; mbHp?: string }
 }>()
 
 const emit = defineEmits<{
@@ -40,8 +41,36 @@ const handleGlobalMarginInput = (event: Event) => {
 
 <template>
   <div class="rounded-xl border mb-5 bg-white/95 border-gray-200 shadow-sm dark:bg-[#0d1017]/70 dark:border-white/[0.06] dark:shadow-none">
-    <!-- 상단: Analysis + Margin + Estimate -->
-    <div class="grid grid-cols-[1fr_1fr_2fr] gap-0">
+    <!-- 상단: Customer + Analysis + Margin + Estimate -->
+    <div class="grid grid-cols-[1fr_1fr_1fr_2fr] gap-0">
+
+      <!-- Customer -->
+      <div class="p-4 border-r border-gray-200 dark:border-white/[0.06]">
+        <div class="flex items-center gap-2 mb-3">
+          <div class="w-1.5 h-4 rounded-full bg-violet-500"></div>
+          <span class="text-[10px] font-bold tracking-[0.15em] uppercase text-gray-500 dark:text-gray-400">Customer</span>
+        </div>
+        <div class="space-y-1.5 text-[12px]">
+          <div class="flex items-center gap-2">
+            <svg class="w-3.5 h-3.5 shrink-0 text-gray-400 dark:text-gray-500" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="1.5">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M15.75 6a3.75 3.75 0 1 1-7.5 0 3.75 3.75 0 0 1 7.5 0ZM4.501 20.118a7.5 7.5 0 0 1 14.998 0" />
+            </svg>
+            <span class="font-medium text-gray-700 dark:text-gray-200 truncate">{{ customerInfo.mbName || '-' }}</span>
+          </div>
+          <div class="flex items-center gap-2">
+            <svg class="w-3.5 h-3.5 shrink-0 text-gray-400 dark:text-gray-500" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="1.5">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M21.75 6.75v10.5a2.25 2.25 0 0 1-2.25 2.25h-15a2.25 2.25 0 0 1-2.25-2.25V6.75m19.5 0A2.25 2.25 0 0 0 19.5 4.5h-15a2.25 2.25 0 0 0-2.25 2.25m19.5 0v.243a2.25 2.25 0 0 1-1.07 1.916l-7.5 4.615a2.25 2.25 0 0 1-2.36 0L3.32 8.91a2.25 2.25 0 0 1-1.07-1.916V6.75" />
+            </svg>
+            <span class="text-gray-500 dark:text-gray-400 truncate">{{ customerInfo.mbEmail || '-' }}</span>
+          </div>
+          <div class="flex items-center gap-2">
+            <svg class="w-3.5 h-3.5 shrink-0 text-gray-400 dark:text-gray-500" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="1.5">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M10.5 1.5H8.25A2.25 2.25 0 0 0 6 3.75v16.5a2.25 2.25 0 0 0 2.25 2.25h7.5A2.25 2.25 0 0 0 18 20.25V3.75a2.25 2.25 0 0 0-2.25-2.25H13.5m-3 0V3h3V1.5m-3 0h3" />
+            </svg>
+            <span class="text-gray-500 dark:text-gray-400">{{ customerInfo.mbHp || customerInfo.mbTel || '-' }}</span>
+          </div>
+        </div>
+      </div>
 
       <!-- Analysis -->
       <div class="p-4 border-r border-gray-200 dark:border-white/[0.06]">

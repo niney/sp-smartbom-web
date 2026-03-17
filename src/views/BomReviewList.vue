@@ -95,6 +95,7 @@ onMounted(() => {
             <th class="px-4 py-3 font-medium w-28">주문번호</th>
             <th class="px-4 py-3 font-medium">견적명</th>
             <th class="px-4 py-3 font-medium w-36">고객명</th>
+            <th class="px-4 py-3 font-medium w-44">연락처</th>
             <th class="px-4 py-3 font-medium text-right w-24">수량</th>
             <th class="px-4 py-3 font-medium w-28">상태</th>
             <th class="px-4 py-3 font-medium w-28">견적일</th>
@@ -103,7 +104,7 @@ onMounted(() => {
         </thead>
         <tbody class="divide-y divide-gray-100 dark:divide-gray-700">
           <tr v-if="!loading && orders.length === 0">
-            <td colspan="7" class="px-4 py-12 text-center text-gray-400">데이터가 없습니다.</td>
+            <td colspan="8" class="px-4 py-12 text-center text-gray-400">데이터가 없습니다.</td>
           </tr>
           <tr
             v-else
@@ -115,6 +116,10 @@ onMounted(() => {
             <td class="px-4 py-3 text-gray-900 font-medium dark:text-white">{{ order.odId }}</td>
             <td class="px-4 py-3 text-gray-700 dark:text-gray-300">{{ order.itName }}</td>
             <td class="px-4 py-3 text-gray-700 dark:text-gray-300">{{ order.memberName || '-' }}</td>
+            <td class="px-4 py-3 text-gray-500 dark:text-gray-400">
+              <div class="text-xs">{{ order.memberEmail || '' }}</div>
+              <div class="text-xs">{{ order.memberHp || '' }}</div>
+            </td>
             <td class="px-4 py-3 text-right text-gray-900 dark:text-white">{{ order.ctQty }}개</td>
             <td class="px-4 py-3">
               <span class="inline-block rounded-full bg-blue-50 px-2.5 py-0.5 text-xs font-medium text-blue-700 dark:bg-blue-900/30 dark:text-blue-400">

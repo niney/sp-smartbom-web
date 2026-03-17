@@ -26,6 +26,9 @@ const loading = ref(false)
 const estimateId = ref<number | null>(null)
 const itName = ref('')
 const pcbItemList = ref<SpEstimateItemDTO[]>([])
+
+// 고객 멤버 정보
+const customerInfo = ref<{ mbName?: string; mbEmail?: string; mbTel?: string; mbHp?: string }>({})
 const showOriginPanel = ref(getCookie('bom_show_origin') !== 'false')
 const viewMode = ref<'basic' | 'detail'>((getCookie('bom_view_mode') as 'basic' | 'detail') || 'detail')
 
@@ -381,6 +384,14 @@ const fetchItem = async () => {
       }
     })
 
+    // 고객 멤버 정보 복원
+    customerInfo.value = {
+      mbName: estimate.mbName,
+      mbEmail: estimate.mbEmail,
+      mbTel: estimate.mbTel,
+      mbHp: estimate.mbHp,
+    }
+
     // 주문 요약 복원
     orderSummary.value.shippingFee = estimate.shippingFee ?? 30000
     orderSummary.value.managementFee = estimate.managementFee ?? 25000
@@ -413,6 +424,12 @@ onMounted(() => {
         </svg>
       </button>
       <h1 class="text-base font-bold text-gray-900 dark:text-white">{{ itName }}</h1>
+      <span v-if="customerInfo.mbName" class="rounded-md bg-gray-100 px-2 py-0.5 text-xs text-gray-600 dark:bg-gray-700 dark:text-gray-300">
+        <svg class="inline w-3 h-3 mr-0.5 -mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="1.5">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M15.75 6a3.75 3.75 0 1 1-7.5 0 3.75 3.75 0 0 1 7.5 0ZM4.501 20.118a7.5 7.5 0 0 1 14.998 0" />
+        </svg>
+        {{ customerInfo.mbName }}
+      </span>
       <div class="ml-auto flex items-center gap-2">
         <button
           @click="partnerQuoteOpen = true"
@@ -475,6 +492,7 @@ onMounted(() => {
       :total-amount="totalAmount"
       :final-amount="finalAmount"
       :margin-summary="marginSummary"
+      :customer-info="customerInfo"
       @update:shipping-fee="orderSummary.shippingFee = $event"
       @update:management-fee="orderSummary.managementFee = $event"
       @update:expected-delivery="orderSummary.expectedDelivery = $event"

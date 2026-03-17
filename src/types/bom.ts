@@ -161,6 +161,10 @@ export interface SpEstimateDetailDTO {
   globalMarginRate?: number
   writeDate: string
   modifyDate: string
+  mbName?: string
+  mbEmail?: string
+  mbTel?: string
+  mbHp?: string
   items: SpEstimateItemDTO[]
   files?: SpEstimateFile[]
 }
