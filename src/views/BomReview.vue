@@ -14,6 +14,8 @@ import BomOrderPanel from '../components/bom/BomOrderPanel.vue'
 import ToastMessage from '../components/ui/ToastMessage.vue'
 import PartSearchModal from '../components/bom/PartSearchModal.vue'
 import PartnerQuoteModal from '../components/bom/PartnerQuoteModal.vue'
+import SelectBox from '../components/ui/SelectBox.vue'
+import type { SelectOption } from '../components/ui/SelectBox.vue'
 import { useToast } from '../composables/useToast'
 
 const route = useRoute()
@@ -26,6 +28,13 @@ const loading = ref(false)
 const estimateId = ref<number | null>(null)
 const itName = ref('')
 const pcbItemList = ref<SpEstimateItemDTO[]>([])
+
+// 상태
+const status = ref('')
+const statusOptions: SelectOption[] = [
+  { value: '견적접수', label: '견적접수' },
+  { value: '협력사 견적접수', label: '협력사 견적접수' },
+]
 
 // 고객 멤버 정보
 const customerInfo = ref<{ mbName?: string; mbEmail?: string; mbTel?: string; mbHp?: string }>({})
@@ -195,6 +204,31 @@ const handlePartnerQuoteSubmit = async (partners: { mb_no: string }[]) => {
     showToast('견적요청 전송에 실패하였습니다.', 'error')
   } finally {
     partnerQuoteOpen.value = false
+  }
+}
+
+// 상태 변경
+const handleStatusChange = async (newStatus: string) => {
+  if (!estimateId.value) {
+    showToast('견적을 먼저 저장해주세요.', 'error')
+    return
+  }
+  try {
+    const res = await authFetch(`${searchServerUrl}/api/spEstimates/${estimateId.value}/status`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ status: newStatus }),
+    })
+    const json: CCResult<any> = await res.json()
+    if (json.result) {
+      status.value = newStatus
+      showToast('상태가 변경되었습니다.', 'success')
+    } else {
+      showToast('상태 변경에 실패하였습니다.', 'error')
+    }
+  } catch (e) {
+    console.error('Failed to update status:', e)
+    showToast('상태 변경에 실패하였습니다.', 'error')
   }
 }
 
@@ -384,6 +418,9 @@ const fetchItem = async () => {
       }
     })
 
+    // 상태 복원
+    status.value = estimate.status || ''
+
     // 고객 멤버 정보 복원
     customerInfo.value = {
       mbName: estimate.mbName,
@@ -430,6 +467,14 @@ onMounted(() => {
         </svg>
         {{ customerInfo.mbName }}
       </span>
+      <SelectBox
+        :options="statusOptions"
+        :model-value="status"
+        placeholder="상태 선택"
+        show-empty-option
+        empty-option-label="상태 없음"
+        @update:model-value="handleStatusChange"
+      />
       <div class="ml-auto flex items-center gap-2">
         <button
           @click="partnerQuoteOpen = true"
