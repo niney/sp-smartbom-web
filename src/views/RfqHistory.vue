@@ -135,6 +135,10 @@ const goToDetail = (order: EstimateDoc) => {
   router.push({ name: 'RfqDetail', params: { id: order.id } })
 }
 
+const goToBomReview = (group: OrderGroup) => {
+  router.push({ name: 'BomReview', params: { itId: group.itId } })
+}
+
 const goToComparison = (group: OrderGroup, event: Event) => {
   event.stopPropagation()
   router.push({ name: 'QuoteComparison', params: { id: group.estimateDocumentId } })
@@ -208,13 +212,14 @@ onMounted(() => {
             <!-- 그룹 헤더 -->
             <tr
               class="bg-gray-50/70 hover:bg-gray-100 cursor-pointer transition-colors border-t border-gray-200 dark:bg-gray-800/50 dark:hover:bg-gray-700/50 dark:border-gray-700"
-              @click="toggleGroup(group.estimateDocumentId)"
+              @click="goToBomReview(group)"
             >
               <td class="px-4 py-3 text-gray-400">
                 <svg
-                  class="h-4 w-4 transition-transform"
+                  class="h-4 w-4 transition-transform cursor-pointer"
                   :class="expandedGroups.has(group.estimateDocumentId) ? 'rotate-90' : ''"
                   fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2"
+                  @click.stop="toggleGroup(group.estimateDocumentId)"
                 >
                   <path stroke-linecap="round" stroke-linejoin="round" d="M8.25 4.5l7.5 7.5-7.5 7.5" />
                 </svg>
