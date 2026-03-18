@@ -3,7 +3,7 @@ import { ref, onMounted, computed, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import moment from 'moment'
 import { authFetch } from '../services/fetchService'
-import type { EstimateDoc, EstimateDocSearchResponse } from './RfqHistory.types'
+import type { EstimateDoc, EstimateDocSearchResponse, PartnerEstimate } from './RfqHistory.types'
 
 const router = useRouter()
 
@@ -31,54 +31,23 @@ const fetchOrders = async () => {
     if (searchQuery.value) params.set('q', searchQuery.value)
     if (searchStatus.value) params.set('status', searchStatus.value)
 
-    const res = await authFetch(`${searchServerUrl}/api/spPartnerOrders/estimates/_search?${params}`)
+    const res = await authFetch(`${searchServerUrl}/api/spOrders/_searchWithEstimate?${params}`)
     const json: EstimateDocSearchResponse = await res.json()
     orders.value = json.data || []
     totalCount.value = json.totalCount || 0
   } catch (e) {
-    console.error('Failed to fetch partner orders:', e)
+    console.error('Failed to fetch orders:', e)
   } finally {
     loading.value = false
   }
 }
 
-// 그룹화
-interface OrderGroup {
-  estimateDocumentId: number
-  itName: string
-  itId: string
-  writeDate: string | null
-  partnerCount: number
-  orders: EstimateDoc[]
-}
-
-const groupedOrders = computed<OrderGroup[]>(() => {
-  const map = new Map<number, OrderGroup>()
-  for (const order of orders.value) {
-    const existing = map.get(order.estimateDocumentId)
-    if (existing) {
-      existing.orders.push(order)
-      existing.partnerCount++
-    } else {
-      map.set(order.estimateDocumentId, {
-        estimateDocumentId: order.estimateDocumentId,
-        itName: order.itName || order.itId,
-        itId: order.itId,
-        writeDate: order.writeDate,
-        partnerCount: 1,
-        orders: [order],
-      })
-    }
-  }
-  return Array.from(map.values())
-})
-
 // 접기/펼치기 (기본: 모두 펼침)
 const expandedGroups = ref(new Set<number>())
 
-watch(groupedOrders, (groups) => {
+watch(orders, (docs) => {
   const newSet = new Set<number>()
-  for (const g of groups) newSet.add(g.estimateDocumentId)
+  for (const doc of docs) newSet.add(doc.id)
   expandedGroups.value = newSet
 }, { immediate: true })
 
@@ -123,25 +92,17 @@ const statusStyle = (status: string) => {
   return 'bg-gray-100 text-gray-600 dark:bg-gray-700 dark:text-gray-400'
 }
 
-const partnerPhone = (order: EstimateDoc) => {
-  const hp = order.partnerHp
-  const tel = order.partnerTel
-  if (!hp && !tel) return null
-  if (!hp) return tel
-  return hp
+const goToDetail = (partner: PartnerEstimate) => {
+  router.push({ name: 'RfqDetail', params: { id: partner.id } })
 }
 
-const goToDetail = (order: EstimateDoc) => {
-  router.push({ name: 'RfqDetail', params: { id: order.id } })
+const goToBomReview = (doc: EstimateDoc) => {
+  router.push({ name: 'BomReview', params: { itId: doc.itId } })
 }
 
-const goToBomReview = (group: OrderGroup) => {
-  router.push({ name: 'BomReview', params: { itId: group.itId } })
-}
-
-const goToComparison = (group: OrderGroup, event: Event) => {
+const goToComparison = (doc: EstimateDoc, event: Event) => {
   event.stopPropagation()
-  router.push({ name: 'QuoteComparison', params: { id: group.estimateDocumentId } })
+  router.push({ name: 'QuoteComparison', params: { id: doc.id } })
 }
 
 onMounted(() => {
@@ -208,33 +169,44 @@ onMounted(() => {
           <tr v-else-if="orders.length === 0">
             <td colspan="9" class="px-4 py-12 text-center text-gray-400">데이터가 없습니다.</td>
           </tr>
-          <template v-else v-for="group in groupedOrders" :key="group.estimateDocumentId">
+          <template v-else v-for="doc in orders" :key="doc.id">
             <!-- 그룹 헤더 -->
             <tr
               class="bg-gray-50/70 hover:bg-gray-100 cursor-pointer transition-colors border-t border-gray-200 dark:bg-gray-800/50 dark:hover:bg-gray-700/50 dark:border-gray-700"
-              @click="goToBomReview(group)"
+              @click="goToBomReview(doc)"
             >
               <td class="px-4 py-3 text-gray-400">
                 <svg
                   class="h-4 w-4 transition-transform cursor-pointer"
-                  :class="expandedGroups.has(group.estimateDocumentId) ? 'rotate-90' : ''"
+                  :class="expandedGroups.has(doc.id) ? 'rotate-90' : ''"
                   fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2"
-                  @click.stop="toggleGroup(group.estimateDocumentId)"
+                  @click.stop="toggleGroup(doc.id)"
                 >
                   <path stroke-linecap="round" stroke-linejoin="round" d="M8.25 4.5l7.5 7.5-7.5 7.5" />
                 </svg>
               </td>
               <td class="px-4 py-3" colspan="2">
-                <span class="font-semibold text-gray-900 dark:text-white">{{ group.itName }}</span>
-                <span class="ml-2 text-xs text-gray-500 dark:text-gray-400">협력사 {{ group.partnerCount }}개</span>
+                <span class="font-semibold text-gray-900 dark:text-white">{{ doc.itName || doc.itId }}</span>
+                <span class="ml-2 text-xs text-gray-500 dark:text-gray-400">협력사 {{ doc.partnerEstimates?.length || 0 }}개</span>
               </td>
-              <td class="px-4 py-3" colspan="4"></td>
+              <td class="px-4 py-3">
+                <span
+                  class="inline-block rounded-full px-2.5 py-0.5 text-xs font-medium"
+                  :class="statusStyle(doc.status)"
+                >
+                  {{ doc.status || '-' }}
+                </span>
+              </td>
+              <td class="px-4 py-3 text-center text-gray-700 dark:text-gray-300">
+                {{ doc.itemCount }}
+              </td>
+              <td class="px-4 py-3" colspan="2"></td>
               <td class="px-4 py-3 text-gray-500 dark:text-gray-400">
-                {{ formatDate(group.writeDate) }}
+                {{ formatDate(doc.writeDate) }}
               </td>
               <td class="px-4 py-3 text-center">
                 <button
-                  @click="goToComparison(group, $event)"
+                  @click="goToComparison(doc, $event)"
                   class="inline-flex items-center justify-center rounded-md p-1.5 text-gray-400 hover:text-indigo-600 hover:bg-indigo-50 transition-colors dark:hover:text-indigo-400 dark:hover:bg-indigo-900/30"
                   title="견적 비교"
                 >
@@ -242,40 +214,36 @@ onMounted(() => {
                 </button>
               </td>
             </tr>
-            <!-- 서브행 -->
-            <template v-if="expandedGroups.has(group.estimateDocumentId)">
+            <!-- 서브행: 협력사 견적서 -->
+            <template v-if="expandedGroups.has(doc.id)">
               <tr
-                v-for="order in group.orders"
-                :key="order.id"
+                v-for="partner in doc.partnerEstimates"
+                :key="partner.id"
                 class="hover:bg-gray-50 cursor-pointer transition-colors border-b border-gray-100 dark:hover:bg-gray-800 dark:border-gray-700/60"
-                @click="goToDetail(order)"
+                @click="goToDetail(partner)"
               >
                 <td class="px-4 py-3"></td>
                 <td class="px-4 py-3"></td>
                 <td class="px-4 py-3 text-gray-700 dark:text-gray-300">
-                  <div class="font-medium">{{ order.partnerName || '-' }}</div>
-                  <div v-if="order.partnerEmail" class="text-xs text-gray-500 dark:text-gray-400">{{ order.partnerEmail }}</div>
-                  <div v-if="partnerPhone(order)" class="text-xs text-gray-500 dark:text-gray-400">{{ partnerPhone(order) }}</div>
+                  <div class="font-medium">{{ partner.partnerName || '-' }}</div>
                 </td>
                 <td class="px-4 py-3">
                   <span
                     class="inline-block rounded-full px-2.5 py-0.5 text-xs font-medium"
-                    :class="statusStyle(order.status)"
+                    :class="statusStyle(partner.status || '')"
                   >
-                    {{ order.status || '-' }}
+                    {{ partner.status || '-' }}
                   </span>
                 </td>
-                <td class="px-4 py-3 text-center text-gray-700 dark:text-gray-300">
-                  {{ order.partnerItemCount ?? order.itemCount }}
-                </td>
+                <td class="px-4 py-3"></td>
                 <td class="px-4 py-3 text-right text-gray-900 dark:text-white">
-                  {{ formatPrice(order.estimatePrice) }}
+                  {{ formatPrice(partner.estimatePrice) }}
                 </td>
                 <td class="px-4 py-3 text-gray-500 dark:text-gray-400">
-                  {{ formatDate(order.partnerDeliveryDate) }}
+                  {{ formatDate(partner.deliveryDate) }}
                 </td>
                 <td class="px-4 py-3 text-gray-500 dark:text-gray-400">
-                  {{ formatDate(order.writeDate) }}
+                  {{ formatDate(partner.writeDate) }}
                 </td>
                 <td class="px-4 py-3"></td>
               </tr>

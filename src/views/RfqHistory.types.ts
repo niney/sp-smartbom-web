@@ -69,29 +69,39 @@ export interface DetailResponse {
   result: boolean
 }
 
+export interface PartnerEstimate {
+  id: number
+  mbNo: number
+  partnerName: string | null
+  status: string | null
+  estimatePrice: number | null
+  memo: string | null
+  deliveryDate: string | null
+  writeDate: string | null
+  modifyDate: string | null
+}
+
 export interface EstimateDoc {
   id: number
-  estimateDocumentId: number
   itId: string
   itName: string
   status: string
   expectedDelivery: string | null
   totalAmount: number | null
   finalAmount: number | null
-  estimatePrice: number | null
   memo: string | null
   globalMarginRate: number | null
   itemCount: number
-  partnerItemCount: number | null
   writeDate: string | null
   modifyDate: string | null
-  partnerDeliveryDate: string | null
-  // 파트너 정보
-  mbNo: number
-  partnerName: string | null
-  partnerEmail: string | null
-  partnerHp: string | null
-  partnerTel: string | null
+  // 회원 정보
+  mbId: string | null
+  mbName: string | null
+  mbEmail: string | null
+  mbHp: string | null
+  mbTel: string | null
+  // 협력사 견적서 목록
+  partnerEstimates: PartnerEstimate[]
 }
 
 export interface EstimateDocSearchResponse {
