@@ -128,6 +128,8 @@ interface PartnerRow {
   totalPrice: number | null
   stock: number | null
   expectedDelivery: string | null
+  dateCode: string | null
+  deliveryDate: string | null
   isLowestPrice: boolean
   isShortestDelivery: boolean
 }
@@ -168,6 +170,8 @@ const itemCards = computed<ItemCard[]>(() => {
         totalPrice: up != null ? up * baseItem.qty : null,
         stock: pItem.partnerSelectedPrice?.stock ?? null,
         expectedDelivery: doc.expectedDelivery,
+        dateCode: pItem.partnerDateCode ?? null,
+        deliveryDate: pItem.partnerDeliveryDate ?? null,
         isLowestPrice: false,
         isShortestDelivery: false,
       })
@@ -514,6 +518,8 @@ onMounted(() => {
                   <th class="px-4 py-2 text-right font-medium">단가</th>
                   <th class="px-4 py-2 text-right font-medium">총액</th>
                   <th class="px-4 py-2 text-left font-medium">납기</th>
+                  <th class="px-4 py-2 text-left font-medium">D/C</th>
+                  <th class="px-4 py-2 text-left font-medium">납기일</th>
                   <th class="px-4 py-2 text-left font-medium">배지</th>
                 </tr>
               </thead>
@@ -552,6 +558,12 @@ onMounted(() => {
                   </td>
                   <td class="px-4 py-2.5 text-gray-700 dark:text-gray-300">
                     {{ formatDelivery(partner.expectedDelivery) }}
+                  </td>
+                  <td class="px-4 py-2.5 text-gray-700 dark:text-gray-300">
+                    {{ partner.dateCode || '-' }}
+                  </td>
+                  <td class="px-4 py-2.5 text-gray-700 dark:text-gray-300">
+                    {{ partner.deliveryDate ? formatDate(partner.deliveryDate) : '-' }}
                   </td>
                   <td class="px-4 py-2.5">
                     <div class="flex gap-1.5">
