@@ -300,10 +300,24 @@ const resetAllSelections = async () => {
   }
 }
 
+// 저장 확인 모달
+const showSaveModal = ref(false)
+const updateStatus = ref<'skip' | '견적접수' | '협력사 견적완료'>('skip')
+
+const openSaveModal = () => {
+  if (selectedPartners.value.size === 0) return
+  updateStatus.value = 'skip'
+  showSaveModal.value = true
+}
+
+const closeSaveModal = () => {
+  showSaveModal.value = false
+}
+
 // 저장 — 현재 선택 상태를 batch API로 전송
 const saving = ref(false)
-const saveSelections = async () => {
-  if (selectedPartners.value.size === 0) return
+const confirmSave = async () => {
+  showSaveModal.value = false
   saving.value = true
   try {
     const payload = Array.from(selectedPartners.value.entries()).map(
@@ -323,6 +337,29 @@ const saveSelections = async () => {
     const json = await res.json()
     if (!json.result) {
       console.error('저장 실패:', json.message)
+      return
+    }
+
+    // 상태 업데이트 선택 시 호출
+    if (updateStatus.value !== 'skip') {
+      const id = route.params.id
+      const newStatus = updateStatus.value
+      const statusRes = await authFetch(
+        `${searchServerUrl}/api/spEstimates/${id}/status`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ status: newStatus }),
+        },
+      )
+      const statusJson = await statusRes.json()
+      if (statusJson.result) {
+        if (baseEstimate.value) {
+          baseEstimate.value.status = newStatus
+        }
+      } else {
+        console.error('상태 변경 실패:', statusJson.message)
+      }
     }
   } catch (e) {
     console.error('Failed to save selections:', e)
@@ -413,7 +450,7 @@ onMounted(() => {
           {{ resetting ? '초기화 중...' : '초기화' }}
         </button>
         <button
-          @click="saveSelections"
+          @click="openSaveModal"
           :disabled="saving || selectedCount === 0"
           class="rounded-lg bg-indigo-600 px-4 py-1.5 text-xs font-medium text-white hover:bg-indigo-700 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
         >
@@ -606,5 +643,79 @@ onMounted(() => {
         </div>
       </div>
     </template>
+  </div>
+
+  <!-- 저장 확인 모달 -->
+  <div
+    v-if="showSaveModal"
+    class="fixed inset-0 z-50 flex items-center justify-center"
+    style="background: rgba(0, 0, 0, 0.6)"
+    @click.self="closeSaveModal"
+  >
+    <div class="flex flex-col rounded-xl shadow-2xl bg-white dark:bg-[#1a1d23]" style="width: 460px; max-width: 90vw">
+      <!-- 헤더 -->
+      <div class="flex items-center justify-between px-6 py-4 border-b border-gray-200 dark:border-gray-700">
+        <h3 class="text-base font-bold text-gray-900 dark:text-white">저장 확인</h3>
+        <button
+          @click="closeSaveModal"
+          class="rounded-lg p-1 text-gray-400 hover:text-gray-600 hover:bg-gray-100 transition-colors dark:hover:text-gray-300 dark:hover:bg-gray-700"
+        >
+          <svg class="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="1.5">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+          </svg>
+        </button>
+      </div>
+
+      <!-- 본문 -->
+      <div class="px-6 py-5">
+        <p class="text-sm text-gray-700 dark:text-gray-300 mb-4">
+          선정 내역을 저장합니다. 견적 상태를 변경하시겠습니까?
+        </p>
+        <div class="space-y-3">
+          <label
+            v-for="option in [
+              { value: 'skip', label: '선정 내역만 저장', desc: '현재 상태를 유지합니다.' },
+              { value: '견적접수', label: '견적접수로 상태 변경', desc: '견적 상태를 \'견적접수\'로 업데이트합니다.' },
+              { value: '협력사 견적완료', label: '협력사 견적완료로 상태 변경', desc: '견적 상태를 \'협력사 견적완료\'로 업데이트합니다.' },
+            ]"
+            :key="option.value"
+            class="flex items-center gap-3 rounded-lg border px-4 py-3 cursor-pointer transition-colors"
+            :class="updateStatus === option.value
+              ? 'border-indigo-200 bg-indigo-50/50 dark:border-indigo-800 dark:bg-indigo-900/20'
+              : 'border-gray-200 bg-white dark:border-gray-600 dark:bg-gray-800'"
+          >
+            <span
+              class="inline-flex items-center justify-center w-5 h-5 rounded-full border-2 transition-colors"
+              :class="updateStatus === option.value
+                ? 'border-indigo-600 bg-indigo-600 dark:border-indigo-400 dark:bg-indigo-400'
+                : 'border-gray-300 dark:border-gray-500'"
+            >
+              <span v-if="updateStatus === option.value" class="w-2 h-2 rounded-full bg-white"></span>
+            </span>
+            <input type="radio" v-model="updateStatus" :value="option.value" class="sr-only" />
+            <div>
+              <span class="text-sm font-medium text-gray-900 dark:text-white">{{ option.label }}</span>
+              <p class="text-xs text-gray-500 dark:text-gray-400 mt-0.5">{{ option.desc }}</p>
+            </div>
+          </label>
+        </div>
+      </div>
+
+      <!-- 푸터 -->
+      <div class="flex items-center justify-end gap-2 px-6 py-4 border-t border-gray-200 dark:border-gray-700">
+        <button
+          @click="closeSaveModal"
+          class="rounded-lg border border-gray-200 px-4 py-2 text-sm font-medium text-gray-600 hover:bg-gray-50 transition-colors dark:border-gray-600 dark:text-gray-400 dark:hover:bg-gray-700"
+        >
+          취소
+        </button>
+        <button
+          @click="confirmSave"
+          class="rounded-lg bg-indigo-600 px-4 py-2 text-sm font-medium text-white hover:bg-indigo-700 transition-colors"
+        >
+          저장
+        </button>
+      </div>
+    </div>
   </div>
 </template>
