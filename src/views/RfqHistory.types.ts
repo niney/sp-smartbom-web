@@ -84,6 +84,7 @@ export interface EstimateDoc {
   itemCount: number
   writeDate: string | null
   modifyDate: string | null
+  partnerDeliveryDate: string | null
   // 파트너 정보
   mbNo: number
   partnerName: string | null

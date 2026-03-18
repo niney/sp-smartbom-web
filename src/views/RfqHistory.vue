@@ -192,7 +192,7 @@ onMounted(() => {
             <th class="px-4 py-3 font-medium min-w-32">상태</th>
             <th class="px-4 py-3 font-medium min-w-20 text-center">항목 수</th>
             <th class="px-4 py-3 font-medium min-w-24 text-right">금액</th>
-            <th class="px-4 py-3 font-medium min-w-28">예상 납기</th>
+            <th class="px-4 py-3 font-medium min-w-28">납기일</th>
             <th class="px-4 py-3 font-medium min-w-28">요청일</th>
             <th class="px-4 py-3 font-medium min-w-16 text-center">비교</th>
           </tr>
@@ -267,7 +267,7 @@ onMounted(() => {
                   {{ formatPrice(order.estimatePrice) }}
                 </td>
                 <td class="px-4 py-3 text-gray-500 dark:text-gray-400">
-                  {{ formatDate(order.expectedDelivery) }}
+                  {{ formatDate(order.partnerDeliveryDate) }}
                 </td>
                 <td class="px-4 py-3 text-gray-500 dark:text-gray-400">
                   {{ formatDate(order.writeDate) }}
