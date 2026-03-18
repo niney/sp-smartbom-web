@@ -3,15 +3,28 @@ import { useRoute } from 'vue-router'
 
 const route = useRoute()
 
-const menuItems = [
-  { name: '견적관리', path: '/quote', icon: 'file-invoice-dollar' },
-  { name: 'BOM 검토', path: '/quote', icon: 'list-check' },
-  { name: 'RFQ 내역', path: '/rfq-history', icon: 'file-lines' },
-  { name: '견적 비교', path: '/rfq-history', icon: 'scale-balanced' },
+interface MenuItem {
+  name: string
+  path: string
+  icon: string
+  children?: { name: string; path: string; icon: string }[]
+}
+
+const menuItems: MenuItem[] = [
+  {
+    name: '견적관리',
+    path: '/quote',
+    icon: 'file-invoice-dollar',
+    children: [
+      { name: 'BOM 검토', path: '/bom-review', icon: 'list-check' },
+      { name: 'RFQ 내역', path: '/rfq-history', icon: 'file-lines' },
+      { name: '견적 비교', path: '/rfq-history', icon: 'scale-balanced' },
+    ],
+  },
   { name: '발주', path: '/order', icon: 'cart-shopping' },
 ]
 
-const isActive = (item: typeof menuItems[number]) => {
+const isActive = (item: { name: string; path: string }) => {
   if (item.name === 'BOM 검토') {
     return route.path.startsWith('/bom-review')
   }
@@ -26,6 +39,10 @@ const isActive = (item: typeof menuItems[number]) => {
   }
   return route.path.startsWith(item.path)
 }
+
+const isParentActive = (item: MenuItem) => {
+  return isActive(item) || (item.children?.some((c) => isActive(c)) ?? false)
+}
 </script>
 
 <template>
@@ -39,7 +56,39 @@ const isActive = (item: typeof menuItems[number]) => {
     <nav class="flex-1 px-3">
       <ul class="space-y-1">
         <li v-for="item in menuItems" :key="item.name">
+          <!-- 하위 메뉴가 있는 항목 -->
+          <template v-if="item.children">
+            <router-link
+              :to="item.path"
+              class="flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-colors"
+              :class="isParentActive(item)
+                ? 'bg-gray-100 text-gray-900 dark:bg-gray-700 dark:text-white'
+                : 'text-gray-600 hover:bg-gray-50 hover:text-gray-900 dark:text-gray-400 dark:hover:bg-gray-700 dark:hover:text-white'"
+            >
+              <font-awesome-icon :icon="item.icon" class="h-5 w-5 shrink-0" />
+              {{ item.name }}
+            </router-link>
+
+            <!-- 하위 메뉴 (항상 표시) -->
+            <ul class="mt-1 ml-4 space-y-0.5 border-l border-gray-200 pl-3 dark:border-gray-600">
+              <li v-for="child in item.children" :key="child.name">
+                <router-link
+                  :to="child.path"
+                  class="flex items-center gap-2.5 rounded-lg px-3 py-1.5 text-sm transition-colors"
+                  :class="isActive(child)
+                    ? 'font-medium text-gray-900 bg-gray-50 dark:text-white dark:bg-gray-700/50'
+                    : 'text-gray-500 hover:text-gray-900 hover:bg-gray-50 dark:text-gray-400 dark:hover:text-white dark:hover:bg-gray-700/50'"
+                >
+                  <font-awesome-icon :icon="child.icon" class="h-3.5 w-3.5 shrink-0" />
+                  {{ child.name }}
+                </router-link>
+              </li>
+            </ul>
+          </template>
+
+          <!-- 하위 메뉴 없는 항목 -->
           <router-link
+            v-else
             :to="item.path"
             class="flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-colors"
             :class="isActive(item)
