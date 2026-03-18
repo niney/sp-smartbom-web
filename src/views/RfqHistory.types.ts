@@ -136,6 +136,8 @@ export interface ItemDTO {
   partnerSelectedPrice: SelectedPrice | null
   partnerStatus: string | null
   partnerMemo: string | null
+  partnerDateCode: string | null
+  partnerDeliveryDate: string | null
   partnerWriteDate: string | null
   partnerModifyDate: string | null
   partnerFiles: FileDTO[]

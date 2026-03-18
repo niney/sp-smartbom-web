@@ -51,6 +51,36 @@ const handleUnitPriceUpdate = (index: number, value: number) => {
   }
 }
 
+const handleDateCodeUpdate = (index: number, value: string) => {
+  if (!detail.value) return
+  const item = detail.value.items[index]
+  if (item) item.partnerDateCode = value
+}
+
+const handleDeliveryDateUpdate = (index: number, value: string) => {
+  if (!detail.value) return
+  const item = detail.value.items[index]
+  if (item) item.partnerDeliveryDate = value
+}
+
+const handleStockUpdate = (index: number, value: number) => {
+  if (!detail.value) return
+  const item = detail.value.items[index]
+  if (!item) return
+  if (!item.partnerSelectedPrice) {
+    item.partnerSelectedPrice = {
+      pkg: item.selectedPrice?.pkg ?? null,
+      breakQuantity: 0,
+      unitPrice: 0,
+      qty: 0,
+      moq: 0,
+      stock: value,
+    }
+  } else {
+    item.partnerSelectedPrice.stock = value
+  }
+}
+
 const handleSave = async () => {
   if (!detail.value) return
   saving.value = true
@@ -60,6 +90,8 @@ const handleSave = async () => {
       selectedPrice: item.partnerSelectedPrice ? JSON.stringify(item.partnerSelectedPrice) : undefined,
       status: item.partnerStatus ?? undefined,
       memo: item.partnerMemo ?? undefined,
+      dateCode: item.partnerDateCode ?? undefined,
+      deliveryDate: item.partnerDeliveryDate ?? undefined,
     }))
 
     const res = await authFetch(`${searchServerUrl}/api/spPartnerOrders/partnerEstimateDocuments/${id}`, {
@@ -131,6 +163,9 @@ onMounted(() => {
         v-if="detail.items?.length"
         :items="detail.items"
         @update-unit-price="handleUnitPriceUpdate"
+        @update-stock="handleStockUpdate"
+        @update-date-code="handleDateCodeUpdate"
+        @update-delivery-date="handleDeliveryDateUpdate"
       />
       <div v-else class="py-12 text-center text-gray-400">항목이 없습니다.</div>
     </template>
