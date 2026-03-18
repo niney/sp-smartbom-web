@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { computed } from 'vue'
 import type { ItemDTO } from '../../views/RfqHistory.types'
 
 const props = defineProps<{
@@ -33,6 +34,14 @@ const toDateValue = (v: string | null | undefined) => {
   if (!v) return ''
   return v.substring(0, 10)
 }
+
+const totalEstimatePrice = computed(() => {
+  return props.items.reduce((sum, item) => {
+    const price = getPrice(item)
+    const sub = (price.unitPrice || 0) * (item.qty || 0)
+    return sum + sub
+  }, 0)
+})
 </script>
 
 <template>
@@ -109,6 +118,15 @@ const toDateValue = (v: string | null | undefined) => {
           </td>
         </tr>
       </tbody>
+      <tfoot class="border-t border-gray-200 bg-gray-50/50 dark:border-gray-700 dark:bg-gray-800/30">
+        <tr class="h-[44px]">
+          <td colspan="9" class="px-4 py-2 text-right text-sm font-semibold text-gray-700 dark:text-gray-300">총 합계금액</td>
+          <td class="px-4 py-2 text-right text-sm font-bold text-gray-900 dark:text-white">
+            {{ totalEstimatePrice ? totalEstimatePrice.toLocaleString() + '원' : '-' }}
+          </td>
+          <td></td>
+        </tr>
+      </tfoot>
     </table>
   </div>
 </template>

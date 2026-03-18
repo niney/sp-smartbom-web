@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, onMounted } from 'vue'
+import { ref, computed, onMounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { authFetch } from '../services/fetchService'
 import type { EstimateDetail, EstimateDetailResponse } from './RfqHistory.types'
@@ -81,6 +81,14 @@ const handleStockUpdate = (index: number, value: number) => {
   }
 }
 
+const totalEstimatePrice = computed(() => {
+  if (!detail.value) return 0
+  return detail.value.items.reduce((sum, item) => {
+    const price = item.partnerSelectedPrice ?? { unitPrice: 0 }
+    return sum + (price.unitPrice || 0) * (item.qty || 0)
+  }, 0)
+})
+
 const handleSave = async () => {
   if (!detail.value) return
   saving.value = true
@@ -94,11 +102,19 @@ const handleSave = async () => {
       deliveryDate: item.partnerDeliveryDate ?? undefined,
     }))
 
+    const latestDeliveryDate = detail.value.items
+      .map(item => item.partnerDeliveryDate)
+      .filter((d): d is string => !!d)
+      .sort()
+      .pop() ?? undefined
+
     const res = await authFetch(`${searchServerUrl}/api/spPartnerOrders/partnerEstimateDocuments/${id}`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         mbNo: detail.value.mbNo,
+        estimatePrice: totalEstimatePrice.value,
+        deliveryDate: latestDeliveryDate,
         items,
       }),
     })
