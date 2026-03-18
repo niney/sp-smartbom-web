@@ -310,8 +310,10 @@ const handleSave = async () => {
   saving.value = true
   try {
     const items = pcbItemList.value.map(item => ({
+      id: item.id,
       pcbPartDocId: item.analysisMeta.parts?.id || item.analysisMeta.parts?._id || '',
       qty: item.selectedPrice?.qty || item.analysisMeta.qty || 0,
+      selectedPartnerEstimateItemId: item.selectedPartnerEstimateItemDetail?.id ?? null,
       analysisMeta: JSON.stringify(item.analysisMeta),
       selectedPrice: JSON.stringify(item.selectedPrice),
     }))
@@ -323,6 +325,7 @@ const handleSave = async () => {
         itId,
         itName: itName.value,
         itPrice: finalAmount.value,
+        status: status.value || undefined,
         expectedDelivery: orderSummary.value.expectedDelivery,
         shippingFee: orderSummary.value.shippingFee,
         managementFee: orderSummary.value.managementFee,
