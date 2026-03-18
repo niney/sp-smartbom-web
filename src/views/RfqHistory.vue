@@ -261,7 +261,7 @@ onMounted(() => {
                   </span>
                 </td>
                 <td class="px-4 py-3 text-center text-gray-700 dark:text-gray-300">
-                  {{ order.itemCount }}
+                  {{ order.partnerItemCount ?? order.itemCount }}
                 </td>
                 <td class="px-4 py-3 text-right text-gray-900 dark:text-white">
                   {{ formatPrice(order.estimatePrice) }}

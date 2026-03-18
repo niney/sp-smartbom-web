@@ -82,6 +82,7 @@ export interface EstimateDoc {
   memo: string | null
   globalMarginRate: number | null
   itemCount: number
+  partnerItemCount: number | null
   writeDate: string | null
   modifyDate: string | null
   partnerDeliveryDate: string | null
