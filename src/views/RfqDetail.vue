@@ -5,6 +5,8 @@ import { authFetch } from '../services/fetchService'
 import type { EstimateDetail, EstimateDetailResponse } from './RfqHistory.types'
 import RfqItemTable from '../components/rfq/RfqItemTable.vue'
 import ToastMessage from '../components/ui/ToastMessage.vue'
+import SelectBox from '../components/ui/SelectBox.vue'
+import type { SelectOption } from '../components/ui/SelectBox.vue'
 import { useToast } from '../composables/useToast'
 
 const route = useRoute()
@@ -17,6 +19,35 @@ const { showToast } = useToast()
 const detail = ref<EstimateDetail | null>(null)
 const loading = ref(false)
 const saving = ref(false)
+
+const statusOptions: SelectOption[] = [
+  { value: '협력사 견적접수', label: '협력사 견적접수' },
+  { value: '협력사 견적완료', label: '협력사 견적완료' },
+]
+
+const handleStatusChange = async (newStatus: string) => {
+  if (!detail.value) return
+  try {
+    const res = await authFetch(`${searchServerUrl}/api/spPartnerOrders/partnerEstimateDocuments/${id}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        mbNo: detail.value.mbNo,
+        status: newStatus,
+      }),
+    })
+    const json: EstimateDetailResponse = await res.json()
+    if (json.result) {
+      detail.value.status = newStatus
+      showToast('상태가 변경되었습니다.', 'success')
+    } else {
+      showToast('상태 변경에 실패하였습니다.', 'error')
+    }
+  } catch (e) {
+    console.error('Failed to update status:', e)
+    showToast('상태 변경에 실패하였습니다.', 'error')
+  }
+}
 
 const fetchDetail = async () => {
   loading.value = true
@@ -155,6 +186,14 @@ onMounted(() => {
         <template v-if="detail">
           <span class="text-gray-300 dark:text-gray-600">|</span>
           <span class="text-sm text-gray-500 dark:text-gray-400">{{ detail.itName || detail.itId }}</span>
+          <SelectBox
+            :options="statusOptions"
+            :model-value="detail.status"
+            placeholder="상태 선택"
+            show-empty-option
+            empty-option-label="상태 없음"
+            @update:model-value="handleStatusChange"
+          />
         </template>
       </div>
       <button
