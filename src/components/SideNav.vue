@@ -5,12 +5,15 @@ const route = useRoute()
 
 const menuItems = [
   { name: '견적관리', path: '/quote', icon: 'file-invoice-dollar' },
-  { name: 'BOM 검토', path: '/bom-review', icon: 'list-check' },
+  { name: 'BOM 검토', path: '/quote', icon: 'list-check' },
   { name: 'RFQ 내역', path: '/rfq-history', icon: 'file-lines' },
   { name: '견적 비교', path: '/rfq-history', icon: 'scale-balanced', activePaths: ['/rfq-history'] },
 ]
 
 const isActive = (item: typeof menuItems[number]) => {
+  if (item.name === 'BOM 검토') {
+    return route.path.startsWith('/bom-review')
+  }
   if (item.name === '견적 비교') {
     return route.path.includes('/comparison')
   }
