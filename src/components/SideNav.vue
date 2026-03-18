@@ -7,7 +7,8 @@ const menuItems = [
   { name: '견적관리', path: '/quote', icon: 'file-invoice-dollar' },
   { name: 'BOM 검토', path: '/quote', icon: 'list-check' },
   { name: 'RFQ 내역', path: '/rfq-history', icon: 'file-lines' },
-  { name: '견적 비교', path: '/rfq-history', icon: 'scale-balanced', activePaths: ['/rfq-history'] },
+  { name: '견적 비교', path: '/rfq-history', icon: 'scale-balanced' },
+  { name: '발주', path: '/order', icon: 'cart-shopping' },
 ]
 
 const isActive = (item: typeof menuItems[number]) => {
@@ -18,7 +19,10 @@ const isActive = (item: typeof menuItems[number]) => {
     return route.path.includes('/comparison')
   }
   if (item.name === 'RFQ 내역') {
-    return route.path.startsWith(item.path) && !route.path.includes('/comparison')
+    return route.path.startsWith('/rfq-history') && !route.path.includes('/comparison')
+  }
+  if (item.name === '견적관리') {
+    return route.path === '/quote'
   }
   return route.path.startsWith(item.path)
 }

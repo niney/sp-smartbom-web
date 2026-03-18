@@ -5,9 +5,9 @@ import router from './router'
 
 import { library } from '@fortawesome/fontawesome-svg-core'
 import { FontAwesomeIcon } from '@fortawesome/vue-fontawesome'
-import { faFileInvoiceDollar, faListCheck, faFileLines, faScaleBalanced } from '@fortawesome/free-solid-svg-icons'
+import { faFileInvoiceDollar, faListCheck, faFileLines, faScaleBalanced, faCartShopping } from '@fortawesome/free-solid-svg-icons'
 
-library.add(faFileInvoiceDollar, faListCheck, faFileLines, faScaleBalanced)
+library.add(faFileInvoiceDollar, faListCheck, faFileLines, faScaleBalanced, faCartShopping)
 
 createApp(App)
   .component('font-awesome-icon', FontAwesomeIcon)
