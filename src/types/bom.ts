@@ -120,6 +120,8 @@ export interface AnalysisMeta {
     appliedAt: string
   }
   qty?: number | null
+  partnerPriceApplied?: boolean
+  partnerName?: string | null
 }
 
 export interface PcbPart {
@@ -136,6 +138,20 @@ export interface PcbPart {
   smallCategory: string | null
 }
 
+export interface PartnerEstimateItemDetail {
+  id: number
+  estimateItemId: number
+  mbNo: number
+  status: string | null
+  memo: string | null
+  selectedPrice: SelectedPrice | string | null
+  partnerName: string | null
+  partnerEmail: string | null
+  partnerHp: string | null
+  writeDate: string | null
+  modifyDate: string | null
+}
+
 export interface SpEstimateItemDTO {
   id?: number
   pcbPartDocId: string
@@ -143,6 +159,7 @@ export interface SpEstimateItemDTO {
   qty: number
   analysisMeta: AnalysisMeta
   selectedPrice: SelectedPrice | null
+  selectedPartnerEstimateItemDetail?: PartnerEstimateItemDetail | null
   writeDate?: string
   modifyDate?: string
 }

@@ -368,12 +368,16 @@ const fetchItem = async () => {
 
     // items를 그대로 사용하되, analysisMeta가 string이면 파싱
     pcbItemList.value = estimate.items.map(item => {
-      const meta = typeof item.analysisMeta === 'string'
-        ? JSON.parse(item.analysisMeta)
-        : item.analysisMeta
-      const price = typeof item.selectedPrice === 'string'
-        ? JSON.parse(item.selectedPrice)
-        : item.selectedPrice
+      const meta = item.analysisMeta
+      let price = item.selectedPrice
+
+      // 협력사 선정 가격으로 교체
+      const partnerDetail = item.selectedPartnerEstimateItemDetail
+      if (partnerDetail?.selectedPrice) {
+        price = partnerDetail.selectedPrice
+        meta.partnerPriceApplied = true
+        meta.partnerName = partnerDetail.partnerName
+      }
 
       // pcbPart → parts 매핑 (서버에서 조회한 최신 데이터 우선)
       if (item.pcbPart) {
