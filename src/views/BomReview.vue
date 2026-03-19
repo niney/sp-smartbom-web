@@ -427,7 +427,7 @@ const fetchItem = async () => {
         item.analysisMeta.checked = item.analysisMeta.isPcb === true
       }
       if (item.analysisMeta.rfqChecked === undefined) {
-        item.analysisMeta.rfqChecked = item.analysisMeta.isPcb === true
+        item.analysisMeta.rfqChecked = false
       }
     })
 
