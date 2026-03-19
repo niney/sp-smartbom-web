@@ -78,7 +78,7 @@ onUnmounted(() => document.removeEventListener('click', onDocumentClick))
 </script>
 
 <template>
-  <div ref="containerRef" class="relative inline-block text-left min-w-[140px]">
+  <div ref="containerRef" class="relative inline-block text-left">
     <!-- 트리거 버튼 -->
     <button
       type="button"
