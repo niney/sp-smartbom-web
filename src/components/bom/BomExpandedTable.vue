@@ -181,9 +181,9 @@ const handlePkgSelect = (item: SpEstimateItemDTO, value: string) => {
             <th class="px-2 text-xs font-medium text-gray-400 uppercase w-14">IMG</th>
             <th class="px-3 text-xs font-medium text-gray-400 uppercase w-48">MPN / MANUFACTURER</th>
             <th class="px-3 text-xs font-medium text-gray-400 uppercase">DESCRIPTION</th>
-            <th class="px-3 text-xs font-medium text-gray-400 uppercase w-24">INFO</th>
+            <th class="px-3 text-xs font-medium text-gray-400 uppercase w-24 min-w-24">INFO</th>
             <th class="px-3 text-xs font-medium text-gray-400 uppercase w-16 text-center">QTY</th>
-            <th class="px-3 text-xs font-medium text-gray-400 uppercase w-36 text-center">UNIT PRICE</th>
+            <th class="px-3 text-xs font-medium text-gray-400 uppercase w-36 min-w-36 text-center">UNIT PRICE</th>
             <th class="px-3 text-xs font-medium text-gray-400 uppercase w-44">QUANTITY</th>
             <th class="px-1 text-center w-10">
               <input
