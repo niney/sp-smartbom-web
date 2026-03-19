@@ -15,6 +15,7 @@ import BomOrderPanel from '../components/bom/BomOrderPanel.vue'
 import ToastMessage from '../components/ui/ToastMessage.vue'
 import PartSearchModal from '../components/bom/PartSearchModal.vue'
 import PartnerQuoteModal from '../components/bom/PartnerQuoteModal.vue'
+import PartRfqModal from '../components/bom/PartRfqModal.vue'
 import SelectBox from '../components/ui/SelectBox.vue'
 import type { SelectOption } from '../components/ui/SelectBox.vue'
 import { useToast } from '../composables/useToast'
@@ -165,6 +166,19 @@ const handlePartSelected = (selectedItem: SpEstimateItemDTO) => {
 
 // 협력사 견적요청 모달
 const partnerQuoteOpen = ref(false)
+
+// 개별 부품 RFQ 모달
+const partRfqOpen = ref(false)
+const partRfqTarget = ref<SpEstimateItemDTO | null>(null)
+
+const openPartRfq = (item: SpEstimateItemDTO, _index: number) => {
+  if (!item.id) {
+    showToast('견적을 먼저 저장해주세요.', 'error')
+    return
+  }
+  partRfqTarget.value = item
+  partRfqOpen.value = true
+}
 
 const handlePartnerQuoteSubmit = async (partners: { mb_no: string }[]) => {
   if (!estimateId.value) {
@@ -613,6 +627,7 @@ onMounted(() => {
         @toggle-rfq-select="toggleRfqSelect"
         @toggle-rfq-select-all="toggleRfqSelectAll"
         @open-part-swap="openPartSwap"
+        @open-part-rfq="openPartRfq"
         @scroll="syncScroll('result')"
       />
     </div>
@@ -663,6 +678,7 @@ onMounted(() => {
         @delete-row="deleteRow"
         @restore-all="restoreAll"
         @open-part-swap="openPartSwap"
+        @open-part-rfq="openPartRfq"
         @scroll="syncScroll('result')"
       />
     </div>
@@ -712,6 +728,7 @@ onMounted(() => {
         @delete-row="deleteRow"
         @restore-all="restoreAll"
         @open-part-swap="openPartSwap"
+        @open-part-rfq="openPartRfq"
       />
     </div>
     </template>
@@ -733,6 +750,13 @@ onMounted(() => {
       :selected-item-count="rfqSelectedRows.size"
       @close="partnerQuoteOpen = false"
       @submit="handlePartnerQuoteSubmit"
+    />
+    <PartRfqModal
+      :is-open="partRfqOpen"
+      :item="partRfqTarget"
+      :samplepcb-url="samplepcbUrl"
+      :search-server-url="searchServerUrl"
+      @close="partRfqOpen = false; partRfqTarget = null"
     />
     <ToastMessage />
   </div>

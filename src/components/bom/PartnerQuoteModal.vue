@@ -1,14 +1,6 @@
 <script setup lang="ts">
 import { ref, computed, watch } from 'vue'
-
-interface Partner {
-  mb_no: string
-  mb_2: string
-  mb_name: string
-  mb_email: string
-  mb_partner_auth: string
-  mb_14: string
-}
+import type { Partner } from '../../types/bom'
 
 const props = defineProps<{
   isOpen: boolean

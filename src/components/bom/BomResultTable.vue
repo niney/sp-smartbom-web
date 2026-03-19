@@ -19,6 +19,7 @@ const emit = defineEmits<{
   'toggle-rfq-select': [index: number]
   'toggle-rfq-select-all': []
   'open-part-swap': [item: SpEstimateItemDTO, index: number]
+  'open-part-rfq': [item: SpEstimateItemDTO, index: number]
   'item-changed': []
   scroll: []
 }>()
@@ -171,6 +172,14 @@ defineExpose({ scrollEl })
                     @item-changed="emit('item-changed')"
                   />
                   <div v-if="item.analysisMeta.isPcb" class="shrink-0 p-4 flex flex-col gap-2">
+                    <button
+                      class="text-xs px-3 py-1.5 rounded border transition-colors whitespace-nowrap cursor-pointer
+                        border-teal-300 text-teal-600 hover:border-teal-500 hover:text-teal-700 hover:bg-teal-50
+                        dark:border-teal-600 dark:text-teal-400 dark:hover:border-teal-400 dark:hover:text-teal-300 dark:hover:bg-teal-500/10"
+                      @click.stop="emit('open-part-rfq', item, index)"
+                    >
+                      RFQ
+                    </button>
                     <button
                       class="text-xs px-3 py-1.5 rounded border transition-colors whitespace-nowrap cursor-pointer
                         border-gray-300 text-gray-500 hover:border-indigo-500 hover:text-indigo-500

@@ -39,6 +39,7 @@ const emit = defineEmits<{
   'delete-row': [index: number]
   'restore-all': []
   'open-part-swap': [item: SpEstimateItemDTO, index: number]
+  'open-part-rfq': [item: SpEstimateItemDTO, index: number]
   'item-changed': []
 }>()
 
@@ -499,6 +500,15 @@ defineExpose({ scrollEl })
             <!-- 액션 -->
             <td class="px-3" @click.stop>
               <div class="flex gap-1">
+                <button
+                  v-if="item.analysisMeta.isPcb"
+                  class="text-xs px-2 py-1 rounded border transition-colors whitespace-nowrap cursor-pointer
+                    border-teal-300 text-teal-600 hover:border-teal-500 hover:text-teal-700 hover:bg-teal-50
+                    dark:border-teal-600 dark:text-teal-400 dark:hover:border-teal-400 dark:hover:text-teal-300 dark:hover:bg-teal-500/10"
+                  @click="emit('open-part-rfq', item, index)"
+                >
+                  RFQ
+                </button>
                 <button
                   v-if="item.analysisMeta.isPcb"
                   class="text-xs px-2 py-1 rounded border transition-colors whitespace-nowrap cursor-pointer
