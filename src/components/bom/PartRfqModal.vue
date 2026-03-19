@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ref, watch } from 'vue'
-import type { SpEstimateItemDTO, CCResult, SpPartnerEstimateItemCreateDTO, Partner } from '../../types/bom'
+import type { SpEstimateItemDTO, CCResult, SpPartnerEstimateItemCreateDTO, Partner, SelectedPrice } from '../../types/bom'
 import { authFetch } from '../../services/fetchService'
 import { useToast } from '../../composables/useToast'
 
@@ -21,7 +21,7 @@ interface ExistingRfq {
   id: number
   mbNo: number
   status: string | null
-  selectedPrice: string | null
+  selectedPrice: SelectedPrice | null
   partnerName: string | null
 }
 
@@ -115,6 +115,45 @@ const handlePartnerRfq = async (partner: Partner) => {
     requestingPartners.value = s3
   }
 }
+
+const handlePartnerRfqCancel = async (partner: Partner) => {
+  if (!props.item?.id) return
+  const mbNo = partner.mb_no
+  const s1 = new Set(requestingPartners.value)
+  s1.add(mbNo)
+  requestingPartners.value = s1
+  try {
+    const body: SpPartnerEstimateItemCreateDTO[] = [{
+      estimateItemId: props.item.id,
+      mbNo: Number(mbNo),
+      partnerEstimateItemId: null,
+    }]
+    const response = await authFetch(`${props.searchServerUrl}/api/spPartnerOrders/_batch`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    })
+    const result: CCResult<any> = await response.json()
+    if (result.result) {
+      const s2 = new Set(requestedPartners.value)
+      s2.delete(mbNo)
+      requestedPartners.value = s2
+      const map = new Map(existingRfqMap.value)
+      map.delete(mbNo)
+      existingRfqMap.value = map
+      showToast(`${partner.mb_2} 견적요청을 해제했습니다.`, 'success')
+    } else {
+      showToast('견적요청 해제에 실패하였습니다.', 'error')
+    }
+  } catch (e) {
+    console.error('[PartRfq] 견적요청 해제 실패:', e)
+    showToast('견적요청 해제에 실패하였습니다.', 'error')
+  } finally {
+    const s3 = new Set(requestingPartners.value)
+    s3.delete(mbNo)
+    requestingPartners.value = s3
+  }
+}
 </script>
 
 <template>
@@ -184,15 +223,32 @@ const handlePartnerRfq = async (partner: Partner) => {
               <span v-if="partner.mb_14" class="inline-block px-1.5 py-0.5 text-[10px] rounded bg-blue-100 text-blue-600 dark:bg-blue-500/20 dark:text-blue-400">{{ partner.mb_14 }}</span>
             </span>
             <span class="w-20 text-center">
+              <!-- 견적접수: 해제 불가 -->
               <button
-                v-if="requestedPartners.has(partner.mb_no)"
+                v-if="requestedPartners.has(partner.mb_no) && existingRfqMap.get(partner.mb_no)?.selectedPrice"
                 disabled
-                class="text-xs px-2.5 py-1 rounded border cursor-not-allowed"
-                :class="existingRfqMap.get(partner.mb_no)?.selectedPrice
-                  ? 'border-teal-200 bg-teal-50 text-teal-500 dark:border-teal-600 dark:bg-teal-500/10 dark:text-teal-400'
-                  : 'border-gray-200 bg-gray-50 text-gray-400 dark:border-gray-600 dark:bg-gray-700 dark:text-gray-500'"
+                class="text-xs px-2.5 py-1 rounded border cursor-not-allowed
+                  border-teal-200 bg-teal-50 text-teal-500 dark:border-teal-600 dark:bg-teal-500/10 dark:text-teal-400"
               >
-                {{ existingRfqMap.get(partner.mb_no)?.selectedPrice ? '견적접수' : '요청됨' }}
+                견적접수
+              </button>
+              <!-- 요청됨: 클릭하면 해제 -->
+              <button
+                v-else-if="requestedPartners.has(partner.mb_no)"
+                :disabled="requestingPartners.has(partner.mb_no)"
+                class="text-xs px-2.5 py-1 rounded border transition-colors cursor-pointer
+                  border-gray-300 bg-gray-50 text-gray-500 hover:border-red-400 hover:bg-red-50 hover:text-red-500
+                  dark:border-gray-600 dark:bg-gray-700 dark:text-gray-400 dark:hover:border-red-400 dark:hover:bg-red-500/10 dark:hover:text-red-400
+                  disabled:opacity-50 disabled:cursor-not-allowed"
+                @click="handlePartnerRfqCancel(partner)"
+              >
+                <template v-if="requestingPartners.has(partner.mb_no)">
+                  <svg class="w-3 h-3 animate-spin inline" fill="none" viewBox="0 0 24 24">
+                    <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4" />
+                    <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z" />
+                  </svg>
+                </template>
+                <template v-else>요청됨</template>
               </button>
               <button
                 v-else

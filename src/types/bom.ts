@@ -145,7 +145,7 @@ export interface PartnerEstimateItemDetail {
   mbNo: number
   status: string | null
   memo: string | null
-  selectedPrice: SelectedPrice | string | null
+  selectedPrice: SelectedPrice | null
   partnerName: string | null
   partnerEmail: string | null
   partnerHp: string | null
@@ -221,6 +221,7 @@ export interface CCResult<T> {
 
 export interface SpPartnerEstimateItemCreateDTO {
   estimateItemId?: number
+  partnerEstimateItemId?: number | null
   mbNo: number
   selectedPrice?: string
   status?: string
