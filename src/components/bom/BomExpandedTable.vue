@@ -171,8 +171,8 @@ const handlePkgSelect = (item: SpEstimateItemDTO, value: string) => {
             <th class="px-2 text-xs font-medium text-gray-400 uppercase w-14">IMG</th>
             <th class="px-3 text-xs font-medium text-gray-400 uppercase w-48">MPN / MANUFACTURER</th>
             <th class="px-3 text-xs font-medium text-gray-400 uppercase">DESCRIPTION</th>
-            <th class="px-3 text-xs font-medium text-gray-400 uppercase w-16">QTY</th>
-            <th class="px-3 text-xs font-medium text-gray-400 uppercase w-36 text-right">UNIT PRICE</th>
+            <th class="px-3 text-xs font-medium text-gray-400 uppercase w-16 text-center">QTY</th>
+            <th class="px-3 text-xs font-medium text-gray-400 uppercase w-36 text-center">UNIT PRICE</th>
             <th class="px-3 text-xs font-medium text-gray-400 uppercase w-44">QUANTITY</th>
             <th class="px-1 text-center w-10">
               <input
@@ -244,7 +244,7 @@ const handlePkgSelect = (item: SpEstimateItemDTO, value: string) => {
             </td>
 
             <!-- QTY -->
-            <td class="px-3 py-2.5 text-gray-700 dark:text-gray-300">
+            <td class="px-3 py-2.5 text-gray-700 dark:text-gray-300 text-right">
               {{ item.selectedPrice?.qty || item.analysisMeta.qty || 1 }}
             </td>
 
