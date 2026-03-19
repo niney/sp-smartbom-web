@@ -18,7 +18,6 @@ const menuItems: MenuItem[] = [
     children: [
       { name: 'BOM 검토', path: '/bom-review', icon: 'list-check' },
       { name: 'RFQ 내역', path: '/rfq-history', icon: 'file-lines' },
-      { name: '견적 비교', path: '/rfq-history', icon: 'scale-balanced' },
     ],
   },
   { name: '발주', path: '/order', icon: 'cart-shopping' },
@@ -28,11 +27,8 @@ const isActive = (item: { name: string; path: string }) => {
   if (item.name === 'BOM 검토') {
     return route.path.startsWith('/bom-review')
   }
-  if (item.name === '견적 비교') {
-    return route.path.includes('/comparison')
-  }
   if (item.name === 'RFQ 내역') {
-    return route.path.startsWith('/rfq-history') && !route.path.includes('/comparison')
+    return route.path.startsWith('/rfq-history')
   }
   if (item.name === '견적관리') {
     return route.path === '/quote'

@@ -490,7 +490,7 @@ const fetchItem = async () => {
 
 // 견적 비교 탭
 const showComparisonTab = computed(() => !!estimateDocId)
-const activeTab = ref<'bom' | 'comparison'>('bom')
+const activeTab = ref<'bom' | 'comparison'>(route.query.tab === 'comparison' ? 'comparison' : 'bom')
 const comparisonPanelRef = ref<InstanceType<typeof QuoteComparisonPanel> | null>(null)
 
 const handleSaveWithComparison = async () => {

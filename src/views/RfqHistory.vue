@@ -102,7 +102,7 @@ const goToBomReview = (doc: EstimateDoc) => {
 
 const goToComparison = (doc: EstimateDoc, event: Event) => {
   event.stopPropagation()
-  router.push({ name: 'QuoteComparison', params: { id: doc.id } })
+  router.push({ name: 'BomReview', params: { itId: doc.itId }, query: { estimateDocId: String(doc.id), tab: 'comparison' } })
 }
 
 onMounted(() => {
@@ -159,15 +159,14 @@ onMounted(() => {
             <th class="px-4 py-3 font-medium min-w-24 text-right">금액</th>
             <th class="px-4 py-3 font-medium min-w-28">납기일</th>
             <th class="px-4 py-3 font-medium min-w-28">요청일</th>
-            <th class="px-4 py-3 font-medium min-w-16 text-center">비교</th>
           </tr>
         </thead>
         <tbody>
           <tr v-if="loading">
-            <td colspan="9" class="px-4 py-12 text-center text-gray-400">불러오는 중...</td>
+            <td colspan="8" class="px-4 py-12 text-center text-gray-400">불러오는 중...</td>
           </tr>
           <tr v-else-if="orders.length === 0">
-            <td colspan="9" class="px-4 py-12 text-center text-gray-400">데이터가 없습니다.</td>
+            <td colspan="8" class="px-4 py-12 text-center text-gray-400">데이터가 없습니다.</td>
           </tr>
           <template v-else v-for="doc in orders" :key="doc.id">
             <!-- 그룹 헤더 -->
@@ -185,10 +184,23 @@ onMounted(() => {
                   <path stroke-linecap="round" stroke-linejoin="round" d="M8.25 4.5l7.5 7.5-7.5 7.5" />
                 </svg>
               </td>
-              <td class="px-4 py-3" colspan="2">
-                <span class="font-semibold text-gray-900 dark:text-white">{{ doc.itName || doc.itId }}</span>
-                <span class="ml-2 text-xs text-gray-500 dark:text-gray-400">협력사 {{ doc.partnerEstimates?.length || 0 }}개</span>
+              <td class="px-4 py-3">
+                <div class="flex items-center justify-between">
+                  <span>
+                    <span class="font-semibold text-gray-900 dark:text-white">{{ doc.itName || doc.itId }}</span>
+                    <span class="ml-2 text-xs text-gray-500 dark:text-gray-400">협력사 {{ doc.partnerEstimates?.length || 0 }}개</span>
+                  </span>
+                  <button
+                    @click="goToComparison(doc, $event)"
+                    class="inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs text-gray-400 hover:text-indigo-600 hover:bg-indigo-50 transition-colors dark:hover:text-indigo-400 dark:hover:bg-indigo-900/30"
+                    title="견적 비교"
+                  >
+                    <font-awesome-icon icon="scale-balanced" class="h-3.5 w-3.5" />
+                    <span>비교</span>
+                  </button>
+                </div>
               </td>
+              <td class="px-4 py-3"></td>
               <td class="px-4 py-3">
                 <span
                   class="inline-block rounded-full px-2.5 py-0.5 text-xs font-medium"
@@ -200,18 +212,10 @@ onMounted(() => {
               <td class="px-4 py-3 text-center text-gray-700 dark:text-gray-300">
                 {{ doc.itemCount }}
               </td>
-              <td class="px-4 py-3" colspan="2"></td>
+              <td class="px-4 py-3"></td>
+              <td class="px-4 py-3"></td>
               <td class="px-4 py-3 text-gray-500 dark:text-gray-400">
                 {{ formatDate(doc.writeDate) }}
-              </td>
-              <td class="px-4 py-3 text-center">
-                <button
-                  @click="goToComparison(doc, $event)"
-                  class="inline-flex items-center justify-center rounded-md p-1.5 text-gray-400 hover:text-indigo-600 hover:bg-indigo-50 transition-colors dark:hover:text-indigo-400 dark:hover:bg-indigo-900/30"
-                  title="견적 비교"
-                >
-                  <font-awesome-icon icon="scale-balanced" class="h-4 w-4" />
-                </button>
               </td>
             </tr>
             <!-- 서브행: 협력사 견적서 -->
@@ -245,7 +249,6 @@ onMounted(() => {
                 <td class="px-4 py-3 text-gray-500 dark:text-gray-400">
                   {{ formatDate(partner.writeDate) }}
                 </td>
-                <td class="px-4 py-3"></td>
               </tr>
             </template>
           </template>
