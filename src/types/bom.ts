@@ -120,8 +120,6 @@ export interface AnalysisMeta {
     appliedAt: string
   }
   qty?: number | null
-  partnerPriceApplied?: boolean
-  partnerPriceUnsaved?: boolean
   partnerName?: string | null
 }
 
@@ -160,6 +158,7 @@ export interface SpEstimateItemDTO {
   qty: number
   analysisMeta: AnalysisMeta
   selectedPrice: SelectedPrice | null
+  savedPrice?: SelectedPrice | null // 서버 원본 가격 (프론트 비교용, 서버 전송 안 함)
   selectedPartnerEstimateItemDetail?: PartnerEstimateItemDetail | null
   writeDate?: string
   modifyDate?: string

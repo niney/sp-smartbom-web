@@ -265,11 +265,10 @@ const handleSave = async (): Promise<boolean> => {
     const json: CCResult<SpEstimateDetailDTO> = await res.json()
     if (json.result) {
       estimateId.value = json.data.id
-      // 저장 응답에서 item id 업데이트 + 협력사 미저장 플래그 해제
+      // 저장 응답에서 item id 업데이트
       json.data.items.forEach((respItem, idx) => {
         if (pcbItemList.value[idx]) {
           pcbItemList.value[idx]!.id = respItem.id
-          pcbItemList.value[idx]!.analysisMeta.partnerPriceUnsaved = false
         }
       })
       showToast('저장되었습니다.', 'success')
@@ -412,10 +411,7 @@ const fetchItem = async () => {
       // 협력사 선정 가격으로 교체
       const partnerDetail = item.selectedPartnerEstimateItemDetail
       if (partnerDetail?.selectedPrice) {
-        const alreadySaved = meta.partnerPriceApplied === true
         price = partnerDetail.selectedPrice
-        meta.partnerPriceApplied = true
-        meta.partnerPriceUnsaved = !alreadySaved
         meta.partnerName = partnerDetail.partnerName
       }
 
@@ -448,6 +444,8 @@ const fetchItem = async () => {
         qty: item.qty,
         analysisMeta: meta,
         selectedPrice: price || null,
+        savedPrice: item.selectedPrice, // 서버에 마지막으로 저장된 원본 가격 (협력사 가격 미저장 여부 비교용, 서버에 전송하지 않음)
+        selectedPartnerEstimateItemDetail: item.selectedPartnerEstimateItemDetail,
         writeDate: item.writeDate,
         modifyDate: item.modifyDate,
       } as SpEstimateItemDTO
