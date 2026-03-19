@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { ref, computed } from 'vue'
 import type { SpEstimateItemDTO } from '../../types/bom'
 import type { SelectOption } from '../ui/SelectBox.vue'
 import SelectBox from '../ui/SelectBox.vue'
@@ -29,6 +29,7 @@ const props = defineProps<{
   selectedRows: Set<number>
   rfqSelectedRows: Set<number>
   deletedCount: number
+  setRowRef: (el: any, index: number) => void
 }>()
 
 const emit = defineEmits<{
@@ -40,7 +41,12 @@ const emit = defineEmits<{
   'restore-all': []
   'open-part-swap': [item: SpEstimateItemDTO, index: number]
   'item-changed': []
+  'scroll': []
 }>()
+
+const scrollEl = ref<HTMLElement | null>(null)
+
+defineExpose({ scrollEl })
 
 // 전체 선택
 const isAllSelected = computed(() => {
@@ -156,7 +162,11 @@ const handlePkgSelect = (item: SpEstimateItemDTO, value: string) => {
     </div>
 
     <!-- 테이블 -->
-    <div class="overflow-auto flex-1 bom-scroll">
+    <div
+      ref="scrollEl"
+      class="overflow-auto flex-1 bom-scroll"
+      @scroll="emit('scroll')"
+    >
       <table class="w-full text-sm text-left border-collapse">
         <thead class="sticky top-0 z-10">
           <tr class="h-[44px] bg-gray-50 dark:bg-gray-800 border-b border-gray-200 dark:border-gray-700">
@@ -191,6 +201,7 @@ const handlePkgSelect = (item: SpEstimateItemDTO, value: string) => {
             v-for="(item, index) in pcbItemList"
             v-show="!item.analysisMeta.deleted"
             :key="index"
+            :ref="(el: any) => setRowRef(el, index)"
             class="group border-b border-gray-100 dark:border-gray-700/60 hover:bg-black/[0.02] dark:hover:bg-white/[0.02] align-top"
           >
             <!-- 체크박스 -->
@@ -228,6 +239,19 @@ const handlePkgSelect = (item: SpEstimateItemDTO, value: string) => {
                     {{ item.analysisMeta.parts.serviceType }}
                   </template>
                 </div>
+                <a
+                  v-if="item.analysisMeta.parts.datasheetUrl"
+                  :href="item.analysisMeta.parts.datasheetUrl"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  class="inline-flex items-center gap-0.5 mt-0.5 text-[11px] no-underline transition-colors text-blue-500 hover:text-blue-600 dark:text-blue-400 dark:hover:text-blue-300"
+                  @click.stop
+                >
+                  <svg class="w-2.5 h-2.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M19.5 14.25v-2.625a3.375 3.375 0 00-3.375-3.375h-1.5A1.125 1.125 0 0113.5 7.125v-1.5a3.375 3.375 0 00-3.375-3.375H8.25m2.25 0H5.625c-.621 0-1.125.504-1.125 1.125v17.25c0 .621.504 1.125 1.125 1.125h12.75c.621 0 1.125-.504 1.125-1.125V11.25a9 9 0 00-9-9z" />
+                  </svg>
+                  Datasheet
+                </a>
               </template>
               <span v-else class="text-gray-400">-</span>
             </td>

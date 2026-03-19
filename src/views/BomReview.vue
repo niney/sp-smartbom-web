@@ -258,6 +258,7 @@ const marginSummary = computed(() =>
 // 컴포넌트 refs
 const originTableComp = ref<InstanceType<typeof BomOriginTable> | null>(null)
 const resultTableComp = ref<InstanceType<typeof BomResultTable> | null>(null)
+const expandedTableComp = ref<InstanceType<typeof BomExpandedTable> | null>(null)
 
 // 리사이즈
 const resizePanel = useResizePanel()
@@ -298,6 +299,10 @@ watch(originTableComp, (comp) => {
 }, { flush: 'post' })
 
 watch(resultTableComp, (comp) => {
+  resultScrollRef.value = comp?.scrollEl ?? null
+}, { flush: 'post' })
+
+watch(expandedTableComp, (comp) => {
   resultScrollRef.value = comp?.scrollEl ?? null
 }, { flush: 'post' })
 
@@ -622,10 +627,10 @@ onMounted(() => {
         :pcb-item-list="pcbItemList"
         :origin-columns="originColumns"
         :expanded-rows="new Set<number>()"
-        :set-row-ref="() => {}"
+        :set-row-ref="setOriginRowRef"
         :set-expand-ref="() => {}"
         @toggle-row="() => {}"
-        @scroll="() => {}"
+        @scroll="syncScroll('origin')"
       />
 
       <!-- 리사이즈 핸들 -->
@@ -644,11 +649,13 @@ onMounted(() => {
 
       <!-- 확장 테이블 -->
       <BomExpandedTable
+        ref="expandedTableComp"
         :style="{ width: isOriginVisible ? `${100 - originWidthPercent}%` : '100%' }"
         :pcb-item-list="pcbItemList"
         :selected-rows="selectedRows"
         :rfq-selected-rows="rfqSelectedRows"
         :deleted-count="deletedCount"
+        :set-row-ref="setResultRowRef"
         @toggle-select="toggleSelect"
         @toggle-select-all="toggleSelectAll"
         @toggle-rfq-select="toggleRfqSelect"
@@ -656,6 +663,7 @@ onMounted(() => {
         @delete-row="deleteRow"
         @restore-all="restoreAll"
         @open-part-swap="openPartSwap"
+        @scroll="syncScroll('result')"
       />
     </div>
 
