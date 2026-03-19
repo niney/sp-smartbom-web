@@ -206,7 +206,7 @@ const handlePkgSelect = (item: SpEstimateItemDTO, value: string) => {
 
             <!-- 이미지 -->
             <td class="px-2 py-2.5">
-              <div class="w-10 h-10 rounded overflow-hidden flex items-center justify-center bg-gray-100 dark:bg-gray-700">
+              <div class="w-16 h-16 rounded overflow-hidden flex items-center justify-center bg-gray-100 dark:bg-gray-700">
                 <img
                   v-if="getImageUrl(item)"
                   :src="getImageUrl(item)!"
