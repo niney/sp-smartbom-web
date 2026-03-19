@@ -10,6 +10,7 @@ import { authFetch } from '../services/fetchService'
 import BomOriginTable from '../components/bom/BomOriginTable.vue'
 import BomResultTable from '../components/bom/BomResultTable.vue'
 import BomDetailTable from '../components/bom/BomDetailTable.vue'
+import BomExpandedTable from '../components/bom/BomExpandedTable.vue'
 import BomOrderPanel from '../components/bom/BomOrderPanel.vue'
 import ToastMessage from '../components/ui/ToastMessage.vue'
 import PartSearchModal from '../components/bom/PartSearchModal.vue'
@@ -39,7 +40,7 @@ const statusOptions: SelectOption[] = [
 // 고객 멤버 정보
 const customerInfo = ref<{ mbName?: string; mbEmail?: string; mbTel?: string; mbHp?: string }>({})
 const showOriginPanel = ref(getCookie('bom_show_origin') !== 'false')
-const viewMode = ref<'basic' | 'detail'>((getCookie('bom_view_mode') as 'basic' | 'detail') || 'detail')
+const viewMode = ref<'basic' | 'expanded' | 'detail'>((getCookie('bom_view_mode') as 'basic' | 'expanded' | 'detail') || 'detail')
 
 watch(showOriginPanel, (v) => setCookie('bom_show_origin', String(v)))
 watch(viewMode, (v) => setCookie('bom_view_mode', v))
@@ -523,6 +524,13 @@ onMounted(() => {
           >기본</button>
           <button
             class="cursor-pointer px-3 py-1.5 text-xs font-medium transition-colors border-l border-gray-200 dark:border-gray-600"
+            :class="viewMode === 'expanded'
+              ? 'bg-indigo-500 text-white'
+              : 'bg-transparent text-gray-600 hover:bg-gray-50 dark:text-gray-400 dark:hover:bg-gray-700'"
+            @click="viewMode = 'expanded'"
+          >확장</button>
+          <button
+            class="cursor-pointer px-3 py-1.5 text-xs font-medium transition-colors border-l border-gray-200 dark:border-gray-600"
             :class="viewMode === 'detail'
               ? 'bg-indigo-500 text-white'
               : 'bg-transparent text-gray-600 hover:bg-gray-50 dark:text-gray-400 dark:hover:bg-gray-700'"
@@ -601,6 +609,53 @@ onMounted(() => {
         @toggle-rfq-select-all="toggleRfqSelectAll"
         @open-part-swap="openPartSwap"
         @scroll="syncScroll('result')"
+      />
+    </div>
+
+    <!-- 확장 뷰: 원본 패널(옵션) + 확장 테이블 -->
+    <div v-else-if="viewMode === 'expanded'" :ref="(el: any) => { resizePanel.containerRef.value = el }" class="flex rounded-lg border border-gray-200 dark:border-gray-700 overflow-hidden bg-white dark:bg-gray-900">
+      <!-- 원본 데이터 패널 -->
+      <BomOriginTable
+        v-if="isOriginVisible"
+        ref="originTableComp"
+        :style="{ width: `${originWidthPercent}%` }"
+        :pcb-item-list="pcbItemList"
+        :origin-columns="originColumns"
+        :expanded-rows="new Set<number>()"
+        :set-row-ref="() => {}"
+        :set-expand-ref="() => {}"
+        @toggle-row="() => {}"
+        @scroll="() => {}"
+      />
+
+      <!-- 리사이즈 핸들 -->
+      <div
+        v-if="isOriginVisible"
+        role="separator"
+        aria-label="테이블 영역 크기 조절"
+        class="bom-resize-handle"
+        :class="{ 'is-dragging': isResizing }"
+        @pointerdown="onDividerPointerDown"
+      ></div>
+      <div
+        v-if="isResizing"
+        class="fixed inset-0 z-50 cursor-col-resize"
+      ></div>
+
+      <!-- 확장 테이블 -->
+      <BomExpandedTable
+        :style="{ width: isOriginVisible ? `${100 - originWidthPercent}%` : '100%' }"
+        :pcb-item-list="pcbItemList"
+        :selected-rows="selectedRows"
+        :rfq-selected-rows="rfqSelectedRows"
+        :deleted-count="deletedCount"
+        @toggle-select="toggleSelect"
+        @toggle-select-all="toggleSelectAll"
+        @toggle-rfq-select="toggleRfqSelect"
+        @toggle-rfq-select-all="toggleRfqSelectAll"
+        @delete-row="deleteRow"
+        @restore-all="restoreAll"
+        @open-part-swap="openPartSwap"
       />
     </div>
 

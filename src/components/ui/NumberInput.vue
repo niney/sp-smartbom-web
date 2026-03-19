@@ -53,14 +53,14 @@ const decrease = () => emitValue(numericValue.value - props.step)
 </script>
 
 <template>
-  <div class="inline-flex items-center border rounded-md overflow-hidden
+  <div class="flex items-center border rounded-md overflow-hidden
     bg-white border-gray-300
     dark:bg-gray-800 dark:border-gray-600"
   >
     <!-- 감소 버튼 -->
     <button
       type="button"
-      class="flex items-center justify-center w-7 h-7 border-r cursor-pointer transition-all
+      class="flex items-center justify-center w-7 h-7 shrink-0 border-r cursor-pointer transition-all
         border-gray-300 text-gray-500
         dark:border-gray-600 dark:text-gray-400
         hover:bg-gray-100 hover:text-gray-700
@@ -82,7 +82,7 @@ const decrease = () => emitValue(numericValue.value - props.step)
       :min="min"
       :max="max"
       :step="step"
-      class="w-[60px] px-2 py-1.5 text-sm text-center border-none outline-none bg-transparent
+      class="flex-1 w-0 min-w-[40px] px-2 py-1.5 text-sm text-center border-none outline-none bg-transparent
         text-gray-700 dark:text-gray-200
         placeholder:text-gray-400 dark:placeholder:text-gray-500
         [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
@@ -93,7 +93,7 @@ const decrease = () => emitValue(numericValue.value - props.step)
     <!-- 증가 버튼 -->
     <button
       type="button"
-      class="flex items-center justify-center w-7 h-7 border-l cursor-pointer transition-all
+      class="flex items-center justify-center w-7 h-7 shrink-0 border-l cursor-pointer transition-all
         border-gray-300 text-gray-500
         dark:border-gray-600 dark:text-gray-400
         hover:bg-gray-100 hover:text-gray-700
