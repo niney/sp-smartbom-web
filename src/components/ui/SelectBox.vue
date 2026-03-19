@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, computed, onMounted, onUnmounted, nextTick } from 'vue'
+import { ref, computed, onMounted, onUnmounted, nextTick, watch } from 'vue'
 
 export interface SelectOption {
   value: string
@@ -15,6 +15,7 @@ const props = withDefaults(defineProps<{
   showEmptyOption?: boolean
   emptyOptionLabel?: string
   disabled?: boolean
+  autoWidth?: boolean
 }>(), {
   options: () => [],
   modelValue: '',
@@ -22,6 +23,7 @@ const props = withDefaults(defineProps<{
   showEmptyOption: false,
   emptyOptionLabel: '선택 안함',
   disabled: false,
+  autoWidth: false,
 })
 
 const emit = defineEmits<{
@@ -30,7 +32,29 @@ const emit = defineEmits<{
 
 const containerRef = ref<HTMLElement | null>(null)
 const dropdownRef = ref<HTMLElement | null>(null)
+const measureRef = ref<HTMLElement | null>(null)
 const isOpen = ref(false)
+const measuredWidth = ref<number | null>(null)
+
+const updateMeasuredWidth = () => {
+  if (!props.autoWidth || !measureRef.value) return
+  // 먼저 min-width를 초기화하여 측정값이 이전 값에 영향받지 않도록 함
+  measuredWidth.value = null
+  nextTick(() => {
+    if (!measureRef.value) return
+    const children = measureRef.value.children
+    let maxW = 0
+    for (let i = 0; i < children.length; i++) {
+      maxW = Math.max(maxW, (children[i] as HTMLElement).offsetWidth)
+    }
+    // gap(8) + arrow(16) + px(24) + border(2) + buffer(4) = 54
+    measuredWidth.value = maxW + 54
+  })
+}
+
+watch(() => [props.options, props.autoWidth, props.showEmptyOption, props.emptyOptionLabel], () => {
+  if (props.autoWidth) nextTick(updateMeasuredWidth)
+}, { immediate: true })
 
 const hasValue = computed(() => props.modelValue !== '' && props.modelValue != null)
 
@@ -78,7 +102,12 @@ onUnmounted(() => document.removeEventListener('click', onDocumentClick))
 </script>
 
 <template>
-  <div ref="containerRef" class="relative inline-block text-left">
+  <div ref="containerRef" class="relative inline-block text-left" :style="autoWidth && measuredWidth ? { minWidth: measuredWidth + 'px' } : undefined">
+    <!-- 너비 측정용 숨김 요소 -->
+    <div v-if="autoWidth" ref="measureRef" class="absolute invisible h-0 overflow-hidden whitespace-nowrap text-sm pointer-events-none">
+      <span v-if="showEmptyOption">{{ emptyOptionLabel }}</span>
+      <span v-for="opt in options" :key="opt.value" class="block">{{ opt.label }}</span>
+    </div>
     <!-- 트리거 버튼 -->
     <button
       type="button"
