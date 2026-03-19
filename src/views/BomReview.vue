@@ -503,6 +503,7 @@ onMounted(() => {
         placeholder="상태 선택"
         show-empty-option
         empty-option-label="상태 없음"
+        auto-width
         @update:model-value="handleStatusChange"
       />
       <div class="ml-auto flex items-center gap-2">
