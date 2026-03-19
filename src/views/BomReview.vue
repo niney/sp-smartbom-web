@@ -36,6 +36,7 @@ const status = ref('')
 const statusOptions: SelectOption[] = [
   { value: '견적접수', label: '견적접수' },
   { value: '협력사 견적접수', label: '협력사 견적접수' },
+  { value: '협력사 견적완료', label: '협력사 견적완료' },
 ]
 
 // 고객 멤버 정보
@@ -222,12 +223,82 @@ const handlePartnerQuoteSubmit = async (partners: { mb_no: string }[]) => {
   }
 }
 
+// 저장
+const saving = ref(false)
+
+const { showToast } = useToast()
+
+const handleSave = async (): Promise<boolean> => {
+  if (saving.value) return false
+  saving.value = true
+  try {
+    const items = pcbItemList.value.map(item => ({
+      id: item.id,
+      pcbPartDocId: item.analysisMeta.parts?.id || item.analysisMeta.parts?._id || '',
+      qty: item.selectedPrice?.qty || item.analysisMeta.qty || 0,
+      selectedPartnerEstimateItemId: item.selectedPartnerEstimateItemDetail?.id ?? null,
+      analysisMeta: JSON.stringify(item.analysisMeta),
+      selectedPrice: JSON.stringify(item.selectedPrice),
+    }))
+
+    const res = await authFetch(`${searchServerUrl}/api/spEstimates`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        itId,
+        itName: itName.value,
+        itPrice: finalAmount.value,
+        status: status.value || undefined,
+        expectedDelivery: orderSummary.value.expectedDelivery,
+        shippingFee: orderSummary.value.shippingFee,
+        managementFee: orderSummary.value.managementFee,
+        totalAmount: totalAmount.value,
+        finalAmount: finalAmount.value,
+        memo: orderSummary.value.memo,
+        globalMarginRate: orderSummary.value.globalMarginRate,
+        items,
+      }),
+    })
+
+    const json: CCResult<SpEstimateDetailDTO> = await res.json()
+    if (json.result) {
+      estimateId.value = json.data.id
+      // 저장 응답에서 item id 업데이트 + 협력사 미저장 플래그 해제
+      json.data.items.forEach((respItem, idx) => {
+        if (pcbItemList.value[idx]) {
+          pcbItemList.value[idx]!.id = respItem.id
+          pcbItemList.value[idx]!.analysisMeta.partnerPriceUnsaved = false
+        }
+      })
+      showToast('저장되었습니다.', 'success')
+      return true
+    } else {
+      showToast('저장에 실패하였습니다.', 'error')
+      return false
+    }
+  } catch (e) {
+    console.error('Failed to save:', e)
+    showToast('저장에 실패하였습니다.', 'error')
+    return false
+  } finally {
+    saving.value = false
+  }
+}
+
 // 상태 변경
 const handleStatusChange = async (newStatus: string) => {
   if (!estimateId.value) {
     showToast('견적을 먼저 저장해주세요.', 'error')
     return
   }
+
+  // 협력사 견적완료: 견적서 저장 + 상태 변경
+  if (newStatus === '협력사 견적완료') {
+    if (!confirm('견적서가 함께 저장됩니다. 진행하시겠습니까?')) return
+    const saved = await handleSave()
+    if (!saved) return
+  }
+
   try {
     const res = await authFetch(`${searchServerUrl}/api/spEstimates/${estimateId.value}/status`, {
       method: 'POST',
@@ -319,65 +390,6 @@ watch(resultTableComp, (comp) => {
 watch(expandedTableComp, (comp) => {
   resultScrollRef.value = comp?.scrollEl ?? null
 }, { flush: 'post' })
-
-// 저장
-const saving = ref(false)
-
-const { showToast } = useToast()
-
-const handleSave = async () => {
-  if (saving.value) return
-  saving.value = true
-  try {
-    const items = pcbItemList.value.map(item => ({
-      id: item.id,
-      pcbPartDocId: item.analysisMeta.parts?.id || item.analysisMeta.parts?._id || '',
-      qty: item.selectedPrice?.qty || item.analysisMeta.qty || 0,
-      selectedPartnerEstimateItemId: item.selectedPartnerEstimateItemDetail?.id ?? null,
-      analysisMeta: JSON.stringify(item.analysisMeta),
-      selectedPrice: JSON.stringify(item.selectedPrice),
-    }))
-
-    const res = await authFetch(`${searchServerUrl}/api/spEstimates`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        itId,
-        itName: itName.value,
-        itPrice: finalAmount.value,
-        status: status.value || undefined,
-        expectedDelivery: orderSummary.value.expectedDelivery,
-        shippingFee: orderSummary.value.shippingFee,
-        managementFee: orderSummary.value.managementFee,
-        totalAmount: totalAmount.value,
-        finalAmount: finalAmount.value,
-        memo: orderSummary.value.memo,
-        globalMarginRate: orderSummary.value.globalMarginRate,
-        items,
-      }),
-    })
-
-    const json: CCResult<SpEstimateDetailDTO> = await res.json()
-    if (json.result) {
-      estimateId.value = json.data.id
-      // 저장 응답에서 item id 업데이트 + 협력사 미저장 플래그 해제
-      json.data.items.forEach((respItem, idx) => {
-        if (pcbItemList.value[idx]) {
-          pcbItemList.value[idx]!.id = respItem.id
-          pcbItemList.value[idx]!.analysisMeta.partnerPriceUnsaved = false
-        }
-      })
-      showToast('저장되었습니다.', 'success')
-    } else {
-      showToast('저장에 실패하였습니다.', 'error')
-    }
-  } catch (e) {
-    console.error('Failed to save:', e)
-    showToast('저장에 실패하였습니다.', 'error')
-  } finally {
-    saving.value = false
-  }
-}
 
 // 데이터 조회
 const fetchItem = async () => {
