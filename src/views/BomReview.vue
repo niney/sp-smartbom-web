@@ -495,7 +495,8 @@ const comparisonPanelRef = ref<InstanceType<typeof QuoteComparisonPanel> | null>
 
 const handleSaveWithComparison = async () => {
   if (activeTab.value === 'comparison' && comparisonPanelRef.value) {
-    await comparisonPanelRef.value.saveSelections()
+    comparisonPanelRef.value.openSaveModal()
+    return
   }
   await handleSave()
 }
