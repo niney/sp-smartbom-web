@@ -320,11 +320,11 @@ defineExpose({ scrollEl })
             </td>
 
             <!-- 원가 -->
-            <td class="px-3 text-right tabular-nums" :class="item.analysisMeta.partnerPriceApplied ? 'text-teal-600 dark:text-teal-400' : 'text-gray-700 dark:text-gray-300'">
+            <td class="px-3 text-right tabular-nums" :class="item.analysisMeta.partnerPriceApplied ? (item.analysisMeta.partnerPriceUnsaved ? 'text-amber-600 dark:text-amber-400' : 'text-teal-600 dark:text-teal-400') : 'text-gray-700 dark:text-gray-300'">
               <template v-if="item.analysisMeta.isPcb && getCostPrice(item) > 0">
                 {{ formatPrice(getCostPrice(item)) }}
-                <div v-if="item.analysisMeta.partnerPriceApplied" class="text-[10px] text-teal-500 dark:text-teal-400/70 truncate max-w-20" :title="item.analysisMeta.partnerName ?? ''">
-                  협력사 가격
+                <div v-if="item.analysisMeta.partnerPriceApplied" class="text-[10px] truncate max-w-24" :class="item.analysisMeta.partnerPriceUnsaved ? 'text-amber-500 dark:text-amber-400/70' : 'text-teal-500 dark:text-teal-400/70'" :title="item.analysisMeta.partnerName ?? ''">
+                  {{ item.analysisMeta.partnerPriceUnsaved ? '협력사 가격 (미저장)' : '협력사 가격' }}
                 </div>
               </template>
               <template v-else>-</template>

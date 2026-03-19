@@ -17,14 +17,22 @@ const emit = defineEmits<{
 
 const { showToast } = useToast()
 
+interface ExistingRfq {
+  id: number
+  mbNo: number
+  status: string | null
+  selectedPrice: string | null
+  partnerName: string | null
+}
+
 const partners = ref<Partner[]>([])
 const loading = ref(false)
 const requestedPartners = ref<Set<string>>(new Set())
 const requestingPartners = ref<Set<string>>(new Set())
+const existingRfqMap = ref<Map<string, ExistingRfq>>(new Map())
 
 const fetchPartners = async () => {
   if (!props.samplepcbUrl) return
-  loading.value = true
   try {
     const response = await fetch(`${props.samplepcbUrl}/api/partner?w=rpl`, {
       method: 'GET',
@@ -36,16 +44,40 @@ const fetchPartners = async () => {
     }
   } catch (e) {
     console.error('협력사 목록 로딩 실패:', e)
-  } finally {
-    loading.value = false
   }
 }
 
-watch(() => props.isOpen, (open) => {
+const fetchExistingRfqs = async () => {
+  if (!props.item?.id || !props.searchServerUrl) return
+  try {
+    const response = await authFetch(
+      `${props.searchServerUrl}/api/spEstimates/${props.item.id}/partnerEstimateItems?page=0&size=100`,
+    )
+    const json = await response.json()
+    if (json.result && Array.isArray(json.data)) {
+      const map = new Map<string, ExistingRfq>()
+      const already = new Set<string>()
+      for (const item of json.data) {
+        const mbNo = String(item.mbNo)
+        map.set(mbNo, item)
+        already.add(mbNo)
+      }
+      existingRfqMap.value = map
+      requestedPartners.value = already
+    }
+  } catch (e) {
+    console.error('기존 견적요청 조회 실패:', e)
+  }
+}
+
+watch(() => props.isOpen, async (open) => {
   if (open) {
     requestedPartners.value = new Set()
     requestingPartners.value = new Set()
-    fetchPartners()
+    existingRfqMap.value = new Map()
+    loading.value = true
+    await Promise.all([fetchPartners(), fetchExistingRfqs()])
+    loading.value = false
   }
 })
 
@@ -155,11 +187,12 @@ const handlePartnerRfq = async (partner: Partner) => {
               <button
                 v-if="requestedPartners.has(partner.mb_no)"
                 disabled
-                class="text-xs px-2.5 py-1 rounded border cursor-not-allowed
-                  border-gray-200 bg-gray-50 text-gray-400
-                  dark:border-gray-600 dark:bg-gray-700 dark:text-gray-500"
+                class="text-xs px-2.5 py-1 rounded border cursor-not-allowed"
+                :class="existingRfqMap.get(partner.mb_no)?.selectedPrice
+                  ? 'border-teal-200 bg-teal-50 text-teal-500 dark:border-teal-600 dark:bg-teal-500/10 dark:text-teal-400'
+                  : 'border-gray-200 bg-gray-50 text-gray-400 dark:border-gray-600 dark:bg-gray-700 dark:text-gray-500'"
               >
-                요청됨
+                {{ existingRfqMap.get(partner.mb_no)?.selectedPrice ? '견적접수' : '요청됨' }}
               </button>
               <button
                 v-else

@@ -121,6 +121,7 @@ export interface AnalysisMeta {
   }
   qty?: number | null
   partnerPriceApplied?: boolean
+  partnerPriceUnsaved?: boolean
   partnerName?: string | null
 }
 
