@@ -181,9 +181,9 @@ const handlePkgSelect = (item: SpEstimateItemDTO, value: string) => {
             <th class="px-2 text-xs font-medium text-gray-400 uppercase w-14">IMG</th>
             <th class="px-3 text-xs font-medium text-gray-400 uppercase w-48">MPN / MANUFACTURER</th>
             <th class="px-3 text-xs font-medium text-gray-400 uppercase">DESCRIPTION</th>
-            <th class="px-3 text-xs font-medium text-gray-400 uppercase w-24 min-w-24">INFO</th>
+            <th class="px-3 text-xs font-medium text-gray-400 uppercase w-24 min-w-30">INFO</th>
             <th class="px-3 text-xs font-medium text-gray-400 uppercase w-16 text-center">QTY</th>
-            <th class="px-3 text-xs font-medium text-gray-400 uppercase w-36 min-w-36 text-center">UNIT PRICE</th>
+            <th class="px-3 text-xs font-medium text-gray-400 uppercase w-36 min-w-40 text-center">UNIT PRICE</th>
             <th class="px-3 text-xs font-medium text-gray-400 uppercase w-44">QUANTITY</th>
             <th class="px-1 text-center w-10">
               <input
@@ -273,6 +273,7 @@ const handlePkgSelect = (item: SpEstimateItemDTO, value: string) => {
               <template v-if="item.selectedPrice">
                 <div class="flex flex-col gap-0.5 text-xs text-gray-500 dark:text-gray-400">
                   <span>단가: <span class="text-gray-700 dark:text-gray-300 font-medium">{{ formatPrice(item.selectedPrice.unitPrice) }}원</span></span>
+                  <span>합계: <span class="text-gray-700 dark:text-gray-300 font-medium">{{ formatPrice(item.selectedPrice.unitPrice * item.selectedPrice.qty) }}원</span></span>
                   <span>MOQ: {{ item.selectedPrice.moq }}</span>
                   <span>재고: {{ item.selectedPrice.stock }}</span>
                 </div>
