@@ -16,6 +16,7 @@ import ToastMessage from '../components/ui/ToastMessage.vue'
 import PartSearchModal from '../components/bom/PartSearchModal.vue'
 import PartnerQuoteModal from '../components/bom/PartnerQuoteModal.vue'
 import PartRfqModal from '../components/bom/PartRfqModal.vue'
+import QuoteComparisonPanel from '../components/rfq/QuoteComparisonPanel.vue'
 import SelectBox from '../components/ui/SelectBox.vue'
 import type { SelectOption } from '../components/ui/SelectBox.vue'
 import { useToast } from '../composables/useToast'
@@ -26,6 +27,7 @@ const searchServerUrl = import.meta.env.VITE_SEARCH_SERVER_URL
 const samplepcbUrl = import.meta.env.VITE_SAMPLEPCB_URL
 
 const itId = route.params.itId as string
+const estimateDocId = route.query.estimateDocId as string | undefined
 const loading = ref(false)
 const estimateId = ref<number | null>(null)
 const itName = ref('')
@@ -486,6 +488,18 @@ const fetchItem = async () => {
   }
 }
 
+// 견적 비교 탭
+const showComparisonTab = computed(() => !!estimateDocId)
+const activeTab = ref<'bom' | 'comparison'>('bom')
+const comparisonPanelRef = ref<InstanceType<typeof QuoteComparisonPanel> | null>(null)
+
+const handleSaveWithComparison = async () => {
+  if (activeTab.value === 'comparison' && comparisonPanelRef.value) {
+    await comparisonPanelRef.value.saveSelections()
+  }
+  await handleSave()
+}
+
 onMounted(() => {
   fetchItem()
 })
@@ -593,9 +607,39 @@ onMounted(() => {
       @update:expected-delivery="orderSummary.expectedDelivery = $event"
       @update:memo="orderSummary.memo = $event"
       @update:global-margin-rate="orderSummary.globalMarginRate = $event"
-      @save="handleSave"
+      @save="handleSaveWithComparison"
     />
 
+    <!-- 탭: estimateDocId 있을 때만 표시 -->
+    <div v-if="showComparisonTab" class="flex gap-1 my-4">
+      <div class="inline-flex rounded-lg border border-gray-200 dark:border-gray-600 overflow-hidden">
+        <button
+          class="cursor-pointer px-4 py-1.5 text-xs font-medium transition-colors"
+          :class="activeTab === 'bom'
+            ? 'bg-indigo-500 text-white'
+            : 'bg-transparent text-gray-600 hover:bg-gray-50 dark:text-gray-400 dark:hover:bg-gray-700'"
+          @click="activeTab = 'bom'"
+        >BOM 검토</button>
+        <button
+          class="cursor-pointer px-4 py-1.5 text-xs font-medium transition-colors border-l border-gray-200 dark:border-gray-600"
+          :class="activeTab === 'comparison'
+            ? 'bg-indigo-500 text-white'
+            : 'bg-transparent text-gray-600 hover:bg-gray-50 dark:text-gray-400 dark:hover:bg-gray-700'"
+          @click="activeTab = 'comparison'"
+        >견적 비교</button>
+      </div>
+    </div>
+
+    <!-- 견적 비교 탭 -->
+    <QuoteComparisonPanel
+      v-if="showComparisonTab && activeTab === 'comparison'"
+      ref="comparisonPanelRef"
+      :estimate-doc-id="estimateDocId!"
+      :search-server-url="searchServerUrl"
+    />
+
+    <!-- BOM 검토 탭 (기존 뷰) -->
+    <template v-if="!showComparisonTab || activeTab === 'bom'">
     <!-- 기본 뷰: 듀얼 패널 -->
     <div v-if="viewMode === 'basic'" :ref="(el: any) => { resizePanel.containerRef.value = el }" class="flex rounded-lg border border-gray-200 dark:border-gray-700 overflow-hidden bg-white dark:bg-gray-900">
       <!-- 원본 데이터 패널 -->
@@ -747,6 +791,7 @@ onMounted(() => {
         @open-part-rfq="openPartRfq"
       />
     </div>
+    </template>
     </template>
 
     <div v-else class="py-12 text-center text-gray-400">데이터가 없습니다.</div>

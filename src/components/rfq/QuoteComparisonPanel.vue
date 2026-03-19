@@ -1,0 +1,266 @@
+<script setup lang="ts">
+import { ref, computed, watch } from 'vue'
+import { authFetch } from '../../services/fetchService'
+import type {
+  BaseEstimateDetail,
+  BaseEstimateDetailResponse,
+  EstimateDetail,
+  EstimateDetailListResponse,
+  ItemDTO,
+  SelectedPrice,
+} from '../../views/RfqHistory.types'
+import QuoteItemCardList from './QuoteItemCardList.vue'
+import type { ItemCard, PartnerRow } from './QuoteItemCardList.vue'
+
+const props = defineProps<{
+  estimateDocId: string
+  searchServerUrl: string
+}>()
+
+const emit = defineEmits<{
+  saved: []
+}>()
+
+const cards = ref<ItemCard[]>([])
+const selectedPartners = ref(new Map<number, number>())
+const loading = ref(false)
+const saving = ref(false)
+const resetting = ref(false)
+const baseEstimate = ref<BaseEstimateDetail | null>(null)
+const partnerDocs = ref<EstimateDetail[]>([])
+
+const selectedCount = computed(() => selectedPartners.value.size)
+const totalItemCount = computed(() => cards.value.filter((c) => c.partners.length > 0).length)
+
+const deliveryToDays = (value: string | null): number => {
+  if (!value) return Infinity
+  if (/^\d{4}-\d{2}-\d{2}/.test(value)) {
+    const diff = new Date(value).getTime() - Date.now()
+    return Math.max(0, Math.round(diff / 86400000))
+  }
+  const match = value.match(/(\d+)\s*(일|주|개월|달|월)/)
+  if (match) {
+    const num = parseInt(match[1])
+    const unit = match[2]
+    if (unit === '일') return num
+    if (unit === '주') return num * 7
+    return num * 30
+  }
+  return Infinity
+}
+
+const parseSelectedPrice = (json: string | null): SelectedPrice | null => {
+  if (!json) return null
+  try { return JSON.parse(json) } catch { return null }
+}
+
+const fetchData = async () => {
+  loading.value = true
+  try {
+    const [baseRes, partnerRes] = await Promise.all([
+      authFetch(`${props.searchServerUrl}/api/spEstimates/${props.estimateDocId}`),
+      authFetch(`${props.searchServerUrl}/api/spPartnerOrders/estimateDocuments/${props.estimateDocId}`),
+    ])
+    const baseJson: BaseEstimateDetailResponse = await baseRes.json()
+    const partnerJson: EstimateDetailListResponse = await partnerRes.json()
+
+    if (!baseJson.result) return
+    const base = baseJson.data
+    baseEstimate.value = base
+    const partners = partnerJson.result ? (partnerJson.data || []) : []
+    partnerDocs.value = partners
+
+    // 선정 초기화
+    const initMap = new Map<number, number>()
+    for (const baseItem of base.items) {
+      if (!baseItem.pcbPartDocId) continue
+      if (baseItem.selectedPartnerEstimateItemId) {
+        for (const doc of partners) {
+          const pItem = doc.items.find(
+            (i) => i.pcbPartDocId === baseItem.pcbPartDocId && i.partnerEstimateItemId === baseItem.selectedPartnerEstimateItemId,
+          )
+          if (pItem) { initMap.set(pItem.estimateItemId, pItem.partnerEstimateItemId!); break }
+        }
+        continue
+      }
+      let bestItem: { estimateItemId: number; partnerEstimateItemId: number; unitPrice: number } | null = null
+      for (const doc of partners) {
+        const pItem = doc.items.find((i) => i.pcbPartDocId === baseItem.pcbPartDocId)
+        if (!pItem?.partnerEstimateItemId || !pItem.partnerSelectedPrice?.unitPrice) continue
+        if (!bestItem || pItem.partnerSelectedPrice.unitPrice < bestItem.unitPrice) {
+          bestItem = { estimateItemId: pItem.estimateItemId, partnerEstimateItemId: pItem.partnerEstimateItemId, unitPrice: pItem.partnerSelectedPrice.unitPrice }
+        }
+      }
+      if (bestItem) initMap.set(bestItem.estimateItemId, bestItem.partnerEstimateItemId)
+    }
+    selectedPartners.value = initMap
+
+    // 카드 생성
+    cards.value = base.items.map((baseItem) => {
+      const baseParsed = parseSelectedPrice(baseItem.selectedPrice)
+      const rows: PartnerRow[] = []
+      let firstPartnerItem: ItemDTO | null = null
+
+      for (const doc of partners) {
+        const pItem = doc.items.find((i) => i.pcbPartDocId === baseItem.pcbPartDocId)
+        if (!pItem || !pItem.partnerEstimateItemId) continue
+        if (!firstPartnerItem) firstPartnerItem = pItem
+        const up = pItem.partnerSelectedPrice?.unitPrice ?? null
+        rows.push({
+          partnerName: doc.partnerName || '-',
+          partnerEstimateItemId: pItem.partnerEstimateItemId,
+          estimateItemId: pItem.estimateItemId,
+          unitPrice: up,
+          totalPrice: up != null ? up * baseItem.qty : null,
+          stock: pItem.partnerSelectedPrice?.stock ?? null,
+          expectedDelivery: doc.expectedDelivery,
+          dateCode: pItem.partnerDateCode ?? null,
+          deliveryDate: pItem.partnerDeliveryDate ?? null,
+          isLowestPrice: false,
+          isShortestDelivery: false,
+        })
+      }
+
+      if (rows.length > 1) {
+        const prices = rows.filter((p) => p.unitPrice != null).map((p) => p.unitPrice!)
+        const allSamePrice = prices.length > 0 && prices.every((v) => v === prices[0])
+        const dDays = rows.map((p) => deliveryToDays(p.expectedDelivery))
+        const allSameDelivery = dDays.every((v) => v === dDays[0])
+        if (!allSamePrice && prices.length > 0) {
+          const minPrice = Math.min(...prices)
+          for (const p of rows) { if (p.unitPrice != null && p.unitPrice === minPrice) p.isLowestPrice = true }
+        }
+        if (!allSameDelivery) {
+          const minDays = Math.min(...dDays)
+          if (minDays < Infinity) { for (const p of rows) { if (deliveryToDays(p.expectedDelivery) === minDays) p.isShortestDelivery = true } }
+        }
+      }
+
+      let recommendation = ''
+      if (rows.length > 1) {
+        const lowestP = rows.find((p) => p.isLowestPrice)
+        const fastestP = rows.find((p) => p.isShortestDelivery)
+        if (lowestP && fastestP && lowestP === fastestP) recommendation = `${lowestP.partnerName}이(가) 최저가이면서 최단납기로 가장 적합합니다.`
+        else if (lowestP && fastestP) recommendation = `${fastestP.partnerName}은(는) 납기가 가장 빠르고, ${lowestP.partnerName}이(가) 최저가입니다.`
+        else if (lowestP) recommendation = `${lowestP.partnerName}이(가) 최저가로 비용 절감에 적합합니다.`
+        else if (fastestP) recommendation = `${fastestP.partnerName}이(가) 최단납기로 일정 준수에 적합합니다.`
+      }
+
+      return {
+        pcbPartDocId: baseItem.pcbPartDocId,
+        partName: firstPartnerItem?.partName ?? null,
+        description: firstPartnerItem?.description ?? null,
+        manufacturerName: firstPartnerItem?.manufacturerName ?? null,
+        qty: baseItem.qty,
+        baseUnitPrice: baseParsed?.unitPrice ?? firstPartnerItem?.selectedPrice?.unitPrice ?? null,
+        estimateItemId: firstPartnerItem?.estimateItemId ?? null,
+        partners: rows,
+        recommendation,
+      }
+    })
+  } catch (e) {
+    console.error('Failed to fetch comparison data:', e)
+  } finally {
+    loading.value = false
+  }
+}
+
+const onSelectPartner = (_card: ItemCard, partner: PartnerRow) => {
+  selectedPartners.value.set(partner.estimateItemId, partner.partnerEstimateItemId)
+}
+
+const resetAllSelections = async () => {
+  if (!confirm('모든 선정을 초기화하시겠습니까?')) return
+
+  const allIds = new Set<number>()
+  for (const id of selectedPartners.value.keys()) allIds.add(id)
+  for (const item of baseEstimate.value?.items || []) {
+    if (item.selectedPartnerEstimateItemId) {
+      for (const doc of partnerDocs.value) {
+        const pItem = doc.items.find((i) => i.pcbPartDocId === item.pcbPartDocId)
+        if (pItem) { allIds.add(pItem.estimateItemId); break }
+      }
+    }
+  }
+
+  if (allIds.size === 0) { selectedPartners.value = new Map(); return }
+
+  resetting.value = true
+  try {
+    const payload = Array.from(allIds).map((estimateItemId) => ({ estimateItemId, partnerEstimateItemId: null }))
+    const res = await authFetch(`${props.searchServerUrl}/api/spEstimates/items/_batch/selectPartner`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    })
+    const json = await res.json()
+    if (json.result) {
+      selectedPartners.value = new Map()
+      if (baseEstimate.value) {
+        for (const item of baseEstimate.value.items) item.selectedPartnerEstimateItemId = null
+      }
+    }
+  } catch (e) {
+    console.error('Failed to reset selections:', e)
+  } finally {
+    resetting.value = false
+  }
+}
+
+const saveSelections = async (): Promise<boolean> => {
+  if (selectedPartners.value.size === 0) return false
+  saving.value = true
+  try {
+    const payload = Array.from(selectedPartners.value.entries()).map(
+      ([estimateItemId, partnerEstimateItemId]) => ({ estimateItemId, partnerEstimateItemId }),
+    )
+    const res = await authFetch(`${props.searchServerUrl}/api/spEstimates/items/_batch/selectPartner`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    })
+    const json = await res.json()
+    if (json.result) {
+      emit('saved')
+      return true
+    }
+    console.error('저장 실패:', json.message)
+    return false
+  } catch (e) {
+    console.error('Failed to save selections:', e)
+    return false
+  } finally {
+    saving.value = false
+  }
+}
+
+defineExpose({ saveSelections })
+
+watch(() => props.estimateDocId, () => fetchData(), { immediate: true })
+</script>
+
+<template>
+  <div v-if="loading" class="py-12 text-center text-gray-400">로딩 중...</div>
+  <template v-else-if="cards.length > 0">
+    <div class="flex items-center justify-between mb-3">
+      <span class="text-sm text-gray-500 dark:text-gray-400">
+        선정 {{ selectedCount }} / {{ totalItemCount }}건
+      </span>
+      <button
+        v-if="selectedCount > 0"
+        :disabled="resetting"
+        class="rounded-lg border border-gray-200 px-3 py-1.5 text-xs font-medium text-gray-600 hover:bg-gray-50 disabled:opacity-40 disabled:cursor-not-allowed transition-colors cursor-pointer
+          dark:border-gray-600 dark:text-gray-400 dark:hover:bg-gray-700"
+        @click="resetAllSelections"
+      >
+        {{ resetting ? '초기화 중...' : '초기화' }}
+      </button>
+    </div>
+    <QuoteItemCardList
+      :item-cards="cards"
+      :selected-partners="selectedPartners"
+      @select-partner="onSelectPartner"
+    />
+  </template>
+  <div v-else class="py-12 text-center text-gray-400">비교할 견적 데이터가 없습니다.</div>
+</template>

@@ -97,7 +97,7 @@ const goToDetail = (partner: PartnerEstimate) => {
 }
 
 const goToBomReview = (doc: EstimateDoc) => {
-  router.push({ name: 'BomReview', params: { itId: doc.itId } })
+  router.push({ name: 'BomReview', params: { itId: doc.itId }, query: { estimateDocId: String(doc.id) } })
 }
 
 const goToComparison = (doc: EstimateDoc, event: Event) => {
