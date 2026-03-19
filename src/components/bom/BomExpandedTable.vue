@@ -181,6 +181,7 @@ const handlePkgSelect = (item: SpEstimateItemDTO, value: string) => {
             <th class="px-2 text-xs font-medium text-gray-400 uppercase w-14">IMG</th>
             <th class="px-3 text-xs font-medium text-gray-400 uppercase w-48">MPN / MANUFACTURER</th>
             <th class="px-3 text-xs font-medium text-gray-400 uppercase">DESCRIPTION</th>
+            <th class="px-3 text-xs font-medium text-gray-400 uppercase w-24">INFO</th>
             <th class="px-3 text-xs font-medium text-gray-400 uppercase w-16 text-center">QTY</th>
             <th class="px-3 text-xs font-medium text-gray-400 uppercase w-36 text-center">UNIT PRICE</th>
             <th class="px-3 text-xs font-medium text-gray-400 uppercase w-44">QUANTITY</th>
@@ -267,6 +268,18 @@ const handlePkgSelect = (item: SpEstimateItemDTO, value: string) => {
               <span v-else class="text-gray-400">-</span>
             </td>
 
+            <!-- INFO (단가, MOQ, 재고) -->
+            <td class="px-3 py-2.5">
+              <template v-if="item.selectedPrice">
+                <div class="flex flex-col gap-0.5 text-xs text-gray-500 dark:text-gray-400">
+                  <span>단가: <span class="text-gray-700 dark:text-gray-300 font-medium">{{ formatPrice(item.selectedPrice.unitPrice) }}원</span></span>
+                  <span>MOQ: {{ item.selectedPrice.moq }}</span>
+                  <span>재고: {{ item.selectedPrice.stock }}</span>
+                </div>
+              </template>
+              <span v-else class="text-gray-400 text-xs">-</span>
+            </td>
+
             <!-- QTY -->
             <td class="px-3 py-2.5 text-gray-700 dark:text-gray-300 text-right">
               {{ item.selectedPrice?.qty || item.analysisMeta.qty || 1 }}
@@ -309,11 +322,6 @@ const handlePkgSelect = (item: SpEstimateItemDTO, value: string) => {
                     :min="1"
                     @update:model-value="handleQtyUpdate(item, $event)"
                   />
-                  <div v-if="item.selectedPrice" class="flex flex-col gap-0.5 text-xs text-gray-500 dark:text-gray-400 pl-0.5">
-                    <span>단가: <span class="text-gray-700 dark:text-gray-300 font-medium">{{ formatPrice(item.selectedPrice.unitPrice) }}원</span></span>
-                    <span>MOQ: {{ item.selectedPrice.moq }}</span>
-                    <span>재고: {{ item.selectedPrice.stock }}</span>
-                  </div>
                 </div>
               </template>
               <span v-else class="text-gray-400 text-xs">-</span>
