@@ -7,12 +7,14 @@ const props = withDefaults(defineProps<{
   min?: number
   max?: number
   step?: number
+  disabled?: boolean
 }>(), {
   modelValue: '',
   placeholder: '',
   min: 0,
   max: Infinity,
   step: 1,
+  disabled: false,
 })
 
 const emit = defineEmits<{
@@ -66,7 +68,7 @@ const decrease = () => emitValue(numericValue.value - props.step)
         hover:bg-gray-100 hover:text-gray-700
         dark:hover:bg-gray-700 dark:hover:text-gray-200
         disabled:cursor-not-allowed disabled:text-gray-300 dark:disabled:text-gray-600"
-      :disabled="isMinDisabled"
+      :disabled="disabled || isMinDisabled"
       @click="decrease"
     >
       <svg width="12" height="12" viewBox="0 0 24 24" fill="none">
@@ -86,6 +88,7 @@ const decrease = () => emitValue(numericValue.value - props.step)
         text-gray-700 dark:text-gray-200
         placeholder:text-gray-400 dark:placeholder:text-gray-500
         [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+      :disabled="disabled"
       @input="onInput"
       @blur="onBlur"
     />
@@ -99,7 +102,7 @@ const decrease = () => emitValue(numericValue.value - props.step)
         hover:bg-gray-100 hover:text-gray-700
         dark:hover:bg-gray-700 dark:hover:text-gray-200
         disabled:cursor-not-allowed disabled:text-gray-300 dark:disabled:text-gray-600"
-      :disabled="isMaxDisabled"
+      :disabled="disabled || isMaxDisabled"
       @click="increase"
     >
       <svg width="12" height="12" viewBox="0 0 24 24" fill="none">
