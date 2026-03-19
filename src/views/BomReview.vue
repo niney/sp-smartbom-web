@@ -393,8 +393,8 @@ watch(expandedTableComp, (comp) => {
 }, { flush: 'post' })
 
 // 데이터 조회
-const fetchItem = async () => {
-  loading.value = true
+const fetchItem = async (silent = false) => {
+  if (!silent) loading.value = true
   try {
     const res = await authFetch(`${searchServerUrl}/api/spEstimates/byItId/${itId}`)
     const json: CCResult<SpEstimateDetailDTO> = await res.json()
@@ -498,6 +498,10 @@ const handleSaveWithComparison = async () => {
   }
   await handleSave()
 }
+
+watch(activeTab, (tab) => {
+  if (tab === 'bom') fetchItem(true)
+})
 
 onMounted(() => {
   fetchItem()
