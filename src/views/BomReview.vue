@@ -499,6 +499,15 @@ const handleSaveWithComparison = async () => {
   await handleSave()
 }
 
+const onComparisonSaved = async (selectedStatus: string) => {
+  if (selectedStatus === '협력사 견적완료') {
+    await fetchItem(true)
+    await handleSave()
+    status.value = '협력사 견적완료'
+  }
+  showToast('저장되었습니다.', 'success')
+}
+
 watch(activeTab, (tab) => {
   if (tab === 'bom') fetchItem(true)
 })
@@ -639,6 +648,7 @@ onMounted(() => {
       ref="comparisonPanelRef"
       :estimate-doc-id="estimateDocId!"
       :search-server-url="searchServerUrl"
+      @saved="onComparisonSaved"
     />
 
     <!-- BOM 검토 탭 (기존 뷰) -->

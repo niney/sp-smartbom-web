@@ -19,7 +19,7 @@ const props = defineProps<{
 }>()
 
 const emit = defineEmits<{
-  saved: []
+  saved: [status: string]
 }>()
 
 const { showToast } = useToast()
@@ -256,7 +256,7 @@ const confirmSave = async () => {
       }
     }
 
-    emit('saved')
+    emit('saved', updateStatus.value)
   } catch (e) {
     console.error('Failed to save selections:', e)
   } finally {
