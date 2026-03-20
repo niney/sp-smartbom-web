@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { ref, computed, onMounted, nextTick, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import type { SpEstimateItemDTO, CCResult, OrderSummary, SpPartnerEstimateItemCreateDTO, SpEstimateDetailDTO } from '../types/bom'
+import type { SpEstimateItemDTO, CCResult, OrderSummary, SpPartnerEstimateItemCreateDTO, SpEstimateDetailDTO, PartnerEstimateItemDetail, SelectedPrice } from '../types/bom'
 import { useResizePanel } from '../composables/useResizePanel'
 import { useScrollSync } from '../composables/useScrollSync'
 import { getSalePrice, calculateMarginSummary } from '../services/priceService'
@@ -508,6 +508,37 @@ const onComparisonSaved = async (selectedStatus: string) => {
   showToast('저장되었습니다.', 'success')
 }
 
+const handleComparisonPartnerSelected = (payload: {
+  estimateItemId: number
+  partnerEstimateItemId: number
+  selectedPrice: SelectedPrice | null
+  partnerName: string
+} | null) => {
+  if (!payload) {
+    pcbItemList.value.forEach(item => {
+      if (item.savedPrice) {
+        item.selectedPrice = { ...item.savedPrice }
+        item.selectedPartnerEstimateItemDetail = null
+        item.analysisMeta.partnerName = null
+      }
+    })
+    return
+  }
+
+  const { estimateItemId, partnerEstimateItemId, selectedPrice, partnerName } = payload
+  const item = pcbItemList.value.find(i => i.id === estimateItemId)
+  if (!item || !selectedPrice) return
+
+  item.selectedPrice = { ...selectedPrice, qty: item.selectedPrice?.qty ?? item.analysisMeta.qty ?? 0 }
+  item.selectedPartnerEstimateItemDetail = {
+    id: partnerEstimateItemId,
+    estimateItemId,
+    selectedPrice: { ...selectedPrice },
+    partnerName,
+  } as PartnerEstimateItemDetail
+  item.analysisMeta.partnerName = partnerName
+}
+
 watch(activeTab, (tab) => {
   if (tab === 'bom') fetchItem(true)
 })
@@ -649,6 +680,7 @@ onMounted(() => {
       :estimate-doc-id="estimateDocId!"
       :search-server-url="searchServerUrl"
       @saved="onComparisonSaved"
+      @partner-selected="handleComparisonPartnerSelected"
     />
 
     <!-- BOM 검토 탭 (기존 뷰) -->

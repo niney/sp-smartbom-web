@@ -13,6 +13,7 @@ export interface PartnerRow {
   deliveryDate: string | null
   isLowestPrice: boolean
   isShortestDelivery: boolean
+  selectedPrice: import('../../types/bom').SelectedPrice | null
 }
 
 export interface ItemCard {

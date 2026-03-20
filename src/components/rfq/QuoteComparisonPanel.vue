@@ -20,6 +20,12 @@ const props = defineProps<{
 
 const emit = defineEmits<{
   saved: [status: string]
+  'partner-selected': [payload: {
+    estimateItemId: number
+    partnerEstimateItemId: number
+    selectedPrice: import('../../types/bom').SelectedPrice | null
+    partnerName: string
+  } | null]
 }>()
 
 const { showToast } = useToast()
@@ -121,6 +127,7 @@ const fetchData = async () => {
           deliveryDate: pItem.partnerDeliveryDate ?? null,
           isLowestPrice: false,
           isShortestDelivery: false,
+          selectedPrice: pItem.partnerSelectedPrice ?? null,
         })
       }
 
@@ -161,6 +168,21 @@ const fetchData = async () => {
         recommendation,
       }
     })
+    // 초기 선정을 BomReview에 반영
+    for (const [estimateItemId, partnerEstimateItemId] of initMap) {
+      for (const card of cards.value) {
+        const partner = card.partners.find(p => p.estimateItemId === estimateItemId && p.partnerEstimateItemId === partnerEstimateItemId)
+        if (partner) {
+          emit('partner-selected', {
+            estimateItemId: partner.estimateItemId,
+            partnerEstimateItemId: partner.partnerEstimateItemId,
+            selectedPrice: partner.selectedPrice,
+            partnerName: partner.partnerName,
+          })
+          break
+        }
+      }
+    }
   } catch (e) {
     console.error('Failed to fetch comparison data:', e)
   } finally {
@@ -170,6 +192,12 @@ const fetchData = async () => {
 
 const onSelectPartner = (_card: ItemCard, partner: PartnerRow) => {
   selectedPartners.value.set(partner.estimateItemId, partner.partnerEstimateItemId)
+  emit('partner-selected', {
+    estimateItemId: partner.estimateItemId,
+    partnerEstimateItemId: partner.partnerEstimateItemId,
+    selectedPrice: partner.selectedPrice,
+    partnerName: partner.partnerName,
+  })
 }
 
 const resetAllSelections = async () => {
@@ -202,6 +230,7 @@ const resetAllSelections = async () => {
       if (baseEstimate.value) {
         for (const item of baseEstimate.value.items) item.selectedPartnerEstimateItemId = null
       }
+      emit('partner-selected', null)
     }
   } catch (e) {
     console.error('Failed to reset selections:', e)
