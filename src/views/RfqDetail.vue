@@ -105,7 +105,7 @@ const handleStockUpdate = (index: number, value: number) => {
       unitPrice: 0,
       qty: 0,
       moq: 0,
-      stock: value,
+      stock: value || item.qty || 0,
     }
   } else {
     item.partnerSelectedPrice.stock = value

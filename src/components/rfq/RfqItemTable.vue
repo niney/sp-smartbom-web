@@ -15,7 +15,7 @@ const emit = defineEmits<{
 
 const getPrice = (item: ItemDTO) => {
   if (item.partnerSelectedPrice) return item.partnerSelectedPrice
-  return { pkg: item.selectedPrice?.pkg ?? null, breakQuantity: 0, unitPrice: 0, qty: 0, moq: 0, stock: 0 }
+  return { pkg: item.selectedPrice?.pkg ?? null, breakQuantity: 0, unitPrice: 0, qty: 0, moq: 0, stock: item.qty || 0 }
 }
 
 const onUnitPriceInput = (index: number, event: Event) => {
