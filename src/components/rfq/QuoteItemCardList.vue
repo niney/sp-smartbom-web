@@ -137,13 +137,16 @@ const formatDelivery = (value: string | null) => {
             <tr
               v-for="partner in card.partners"
               :key="partner.partnerEstimateItemId"
-              class="border-b border-gray-50 last:border-b-0 hover:bg-gray-50 transition-colors dark:border-gray-700/50 dark:hover:bg-gray-700/30"
-              :class="isSelected(partner) ? 'bg-indigo-50/50 dark:bg-indigo-900/10' : ''"
+              class="border-b border-gray-50 last:border-b-0 transition-colors dark:border-gray-700/50"
+              :class="[
+                isSelected(partner) ? 'bg-indigo-50/50 dark:bg-indigo-900/10' : '',
+                partner.unitPrice == null ? 'opacity-40' : 'hover:bg-gray-50 dark:hover:bg-gray-700/30',
+              ]"
             >
               <td class="px-5 py-2.5">
                 <button
                   @click="emit('select-partner', card, partner)"
-                  :disabled="isDisabled(card)"
+                  :disabled="isDisabled(card) || partner.unitPrice == null"
                   class="flex items-center justify-center disabled:cursor-not-allowed"
                 >
                   <span
