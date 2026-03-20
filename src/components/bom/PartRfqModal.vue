@@ -123,15 +123,10 @@ const handlePartnerRfqCancel = async (partner: Partner) => {
   s1.add(mbNo)
   requestingPartners.value = s1
   try {
-    const body: SpPartnerEstimateItemCreateDTO[] = [{
-      estimateItemId: props.item.id,
-      mbNo: Number(mbNo),
-      partnerEstimateItemId: null,
-    }]
-    const response = await authFetch(`${props.searchServerUrl}/api/spPartnerOrders/_batch`, {
+    const response = await authFetch(`${props.searchServerUrl}/api/spPartnerOrders/_batch/delete`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(body),
+      body: JSON.stringify([{ estimateItemId: props.item.id, mbNo: Number(mbNo) }]),
     })
     const result: CCResult<any> = await response.json()
     if (result.result) {
