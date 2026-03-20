@@ -20,6 +20,7 @@ const menuItems: MenuItem[] = [
       { name: 'RFQ 내역', path: '/rfq-history', icon: 'file-lines' },
     ],
   },
+  { name: '주문관리', path: '/shop-order', icon: 'truck' },
   { name: '발주', path: '/order', icon: 'cart-shopping' },
 ]
 

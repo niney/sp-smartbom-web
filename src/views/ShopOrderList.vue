@@ -1,0 +1,283 @@
+<script setup lang="ts">
+import { ref, onMounted, computed } from 'vue'
+import { useRouter } from 'vue-router'
+import moment from 'moment'
+import { authFetch } from '../services/fetchService'
+
+const router = useRouter()
+
+const searchServerUrl = import.meta.env.VITE_SEARCH_SERVER_URL
+
+interface G5ShopOrder {
+  odId: number
+  mbId: string
+  odName: string
+  odEmail: string
+  odTel: string
+  odHp: string
+  odStatus: string
+  odSettleCase: string
+  odCartPrice: number
+  odReceiptPrice: number
+  odCancelPrice: number
+  odRefundPrice: number
+  odSendCost: number
+  odDeliveryCompany: string
+  odInvoice: string
+  odInvoiceTime: string
+  odTime: string
+  memberNo: number
+  memberName: string
+  memberNick: string
+  memberEmail: string
+  memberTel: string
+  memberHp: string
+  itId: string
+}
+
+interface OrderSearchResponse {
+  result: boolean
+  data: G5ShopOrder[]
+  totalCount: number
+  currentPage: number
+  size: number
+  offset: number
+  message?: string
+}
+
+const orders = ref<G5ShopOrder[]>([])
+const currentPage = ref(1)
+const pageSize = ref(10)
+const totalCount = ref(0)
+const loading = ref(false)
+const searchQuery = ref('')
+const searchStatus = ref('')
+
+const totalPages = computed(() => Math.ceil(totalCount.value / pageSize.value))
+
+const statusOptions = [
+  { value: '', label: '전체' },
+  { value: '주문', label: '주문' },
+  { value: '입금', label: '입금' },
+  { value: '준비', label: '준비' },
+  { value: '배송', label: '배송' },
+  { value: '완료', label: '완료' },
+  { value: '취소', label: '취소' },
+]
+
+const fetchOrders = async () => {
+  loading.value = true
+  try {
+    const params = new URLSearchParams({
+      page: String(currentPage.value - 1),
+      size: String(pageSize.value),
+    })
+    if (searchQuery.value) {
+      params.set('q', searchQuery.value)
+    }
+    if (searchStatus.value) {
+      params.set('odStatus', searchStatus.value)
+    }
+    const res = await authFetch(`${searchServerUrl}/api/g5ShopOrders/_search?${params}`)
+    const json: OrderSearchResponse = await res.json()
+    orders.value = json.data ?? []
+    totalCount.value = json.totalCount ?? 0
+  } catch (e) {
+    console.error('Failed to fetch orders:', e)
+  } finally {
+    loading.value = false
+  }
+}
+
+const handleSearch = () => {
+  currentPage.value = 1
+  fetchOrders()
+}
+
+const goToPage = (page: number) => {
+  if (page < 1 || page > totalPages.value) return
+  currentPage.value = page
+  fetchOrders()
+}
+
+const formatDate = (dateStr: string) => {
+  if (!dateStr) return '-'
+  return moment(dateStr).format('YYYY-MM-DD HH:mm')
+}
+
+const formatPrice = (price: number) => {
+  if (price == null) return '0'
+  return price.toLocaleString('ko-KR')
+}
+
+const getStatusStyle = (status: string) => {
+  if (!status) return 'bg-gray-100 text-gray-600 dark:bg-gray-700 dark:text-gray-400'
+  if (status.includes('완료')) return 'bg-emerald-50 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-400'
+  if (status.includes('배송')) return 'bg-blue-50 text-blue-700 dark:bg-blue-900/30 dark:text-blue-400'
+  if (status.includes('입금')) return 'bg-indigo-50 text-indigo-700 dark:bg-indigo-900/30 dark:text-indigo-400'
+  if (status.includes('취소') || status.includes('환불')) return 'bg-red-50 text-red-700 dark:bg-red-900/30 dark:text-red-400'
+  if (status.includes('준비')) return 'bg-amber-50 text-amber-700 dark:bg-amber-900/30 dark:text-amber-400'
+  return 'bg-gray-100 text-gray-600 dark:bg-gray-700 dark:text-gray-400'
+}
+
+onMounted(() => {
+  fetchOrders()
+})
+</script>
+
+<template>
+  <div class="p-6">
+    <div class="flex items-center justify-between mb-6">
+      <h1 class="text-2xl font-bold text-gray-900 dark:text-white">주문 내역</h1>
+      <span class="text-sm text-gray-500 dark:text-gray-400">총 {{ totalCount.toLocaleString() }}건</span>
+    </div>
+
+    <!-- 검색 -->
+    <div class="flex items-center gap-3 mb-4">
+      <select
+        v-model="searchStatus"
+        @change="handleSearch"
+        class="rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm text-gray-700 dark:border-gray-600 dark:bg-gray-800 dark:text-gray-300"
+      >
+        <option v-for="opt in statusOptions" :key="opt.value" :value="opt.value">{{ opt.label }}</option>
+      </select>
+      <div class="relative flex-1 max-w-md">
+        <input
+          v-model="searchQuery"
+          @keyup.enter="handleSearch"
+          type="text"
+          placeholder="주문자명, 회원 ID 검색"
+          class="w-full rounded-lg border border-gray-200 bg-white px-3 py-2 pl-9 text-sm text-gray-700 placeholder-gray-400 dark:border-gray-600 dark:bg-gray-800 dark:text-gray-300 dark:placeholder-gray-500"
+        />
+        <font-awesome-icon icon="magnifying-glass" class="absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-gray-400" />
+      </div>
+      <button
+        @click="handleSearch"
+        class="rounded-lg bg-gray-900 px-4 py-2 text-sm font-medium text-white hover:bg-gray-800 dark:bg-white dark:text-gray-900 dark:hover:bg-gray-100"
+      >
+        검색
+      </button>
+    </div>
+
+    <!-- 테이블 -->
+    <div class="overflow-x-auto rounded-lg border border-gray-200 dark:border-gray-700">
+      <table class="w-full text-sm text-left">
+        <thead class="bg-gray-50 text-gray-600 border-b border-gray-200 dark:bg-gray-800 dark:text-gray-400 dark:border-gray-700">
+          <tr>
+            <th class="px-4 py-3 font-medium">주문번호</th>
+            <th class="px-4 py-3 font-medium">주문자 정보</th>
+            <th class="px-4 py-3 font-medium">상태</th>
+            <th class="px-4 py-3 font-medium">결제방법</th>
+            <th class="px-4 py-3 font-medium text-right">주문금액</th>
+            <th class="px-4 py-3 font-medium text-right">입금액</th>
+            <th class="px-4 py-3 font-medium text-right">배송비</th>
+            <th class="px-4 py-3 font-medium">배송정보</th>
+            <th class="px-4 py-3 font-medium">견적서</th>
+            <th class="px-4 py-3 font-medium">주문일시</th>
+          </tr>
+        </thead>
+        <tbody class="divide-y divide-gray-100 dark:divide-gray-700">
+          <tr v-if="loading">
+            <td colspan="10" class="px-4 py-12 text-center text-gray-400">불러오는 중...</td>
+          </tr>
+          <tr v-else-if="orders.length === 0">
+            <td colspan="10" class="px-4 py-12 text-center text-gray-400">데이터가 없습니다.</td>
+          </tr>
+          <tr
+            v-else
+            v-for="order in orders"
+            :key="order.odId"
+            class="hover:bg-gray-50 transition-colors dark:hover:bg-gray-800"
+          >
+            <td class="px-4 py-3 font-medium text-gray-900 dark:text-white">
+              {{ order.odId }}
+            </td>
+            <td class="px-4 py-3">
+              <div class="leading-snug">
+                <p class="font-medium text-gray-900 dark:text-white">{{ order.odName || order.memberName || '-' }}</p>
+                <p class="text-gray-500 dark:text-gray-500">{{ order.odHp || order.memberHp || '-' }}</p>
+                <p class="text-gray-500 dark:text-gray-500">{{ order.odEmail || order.memberEmail || '-' }}</p>
+              </div>
+            </td>
+            <td class="px-4 py-3">
+              <span
+                class="inline-block rounded-full px-2.5 py-0.5 text-xs font-medium"
+                :class="getStatusStyle(order.odStatus)"
+              >
+                {{ order.odStatus || '-' }}
+              </span>
+            </td>
+            <td class="px-4 py-3 text-gray-700 dark:text-gray-300">
+              {{ order.odSettleCase || '-' }}
+            </td>
+            <td class="px-4 py-3 text-right text-gray-900 dark:text-white">
+              {{ formatPrice(order.odCartPrice) }}원
+            </td>
+            <td class="px-4 py-3 text-right">
+              <span :class="order.odReceiptPrice > 0 ? 'text-gray-900 dark:text-white' : 'text-gray-400'">
+                {{ formatPrice(order.odReceiptPrice) }}원
+              </span>
+            </td>
+            <td class="px-4 py-3 text-right text-gray-700 dark:text-gray-300">
+              {{ formatPrice(order.odSendCost) }}원
+            </td>
+            <td class="px-4 py-3">
+              <div v-if="order.odDeliveryCompany || order.odInvoice" class="leading-snug">
+                <p class="text-gray-700 dark:text-gray-300">{{ order.odDeliveryCompany || '-' }}</p>
+                <p v-if="order.odInvoice" class="text-xs text-gray-500 dark:text-gray-400">{{ order.odInvoice }}</p>
+              </div>
+              <span v-else class="text-gray-400">-</span>
+            </td>
+            <td class="px-4 py-3">
+              <button
+                v-if="order.itId"
+                @click="router.push({ name: 'BomReview', params: { itId: order.itId } })"
+                class="cursor-pointer rounded-lg border border-gray-200 px-3 py-1 text-xs font-medium text-gray-600 hover:bg-gray-50 dark:border-gray-600 dark:text-gray-400 dark:hover:bg-gray-700"
+              >
+                상세보기
+              </button>
+              <span v-else class="text-gray-400">-</span>
+            </td>
+            <td class="px-4 py-3 text-gray-500 dark:text-gray-400 whitespace-nowrap">
+              {{ formatDate(order.odTime) }}
+            </td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <!-- 페이지네이션 -->
+    <div v-if="totalPages > 1" class="flex items-center justify-center gap-1 mt-6">
+      <button
+        @click="goToPage(currentPage - 1)"
+        :disabled="currentPage === 1"
+        class="px-3 py-1.5 rounded text-sm border border-gray-200 text-gray-600 hover:bg-gray-50 disabled:opacity-40 disabled:cursor-not-allowed dark:border-gray-600 dark:text-gray-400 dark:hover:bg-gray-700"
+      >
+        이전
+      </button>
+      <template v-for="page in totalPages" :key="page">
+        <button
+          v-if="page === 1 || page === totalPages || (page >= currentPage - 2 && page <= currentPage + 2)"
+          @click="goToPage(page)"
+          class="px-3 py-1.5 rounded text-sm border"
+          :class="page === currentPage
+            ? 'bg-gray-900 text-white border-gray-900 dark:bg-white dark:text-gray-900 dark:border-white'
+            : 'border-gray-200 text-gray-600 hover:bg-gray-50 dark:border-gray-600 dark:text-gray-400 dark:hover:bg-gray-700'"
+        >
+          {{ page }}
+        </button>
+        <span
+          v-else-if="page === currentPage - 3 || page === currentPage + 3"
+          class="px-1 text-gray-400"
+        >...</span>
+      </template>
+      <button
+        @click="goToPage(currentPage + 1)"
+        :disabled="currentPage === totalPages"
+        class="px-3 py-1.5 rounded text-sm border border-gray-200 text-gray-600 hover:bg-gray-50 disabled:opacity-40 disabled:cursor-not-allowed dark:border-gray-600 dark:text-gray-400 dark:hover:bg-gray-700"
+      >
+        다음
+      </button>
+    </div>
+  </div>
+</template>
