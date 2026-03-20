@@ -9,68 +9,6 @@ const router = useRouter()
 const samplepcbUrl = import.meta.env.VITE_SAMPLEPCB_URL
 const searchServerUrl = import.meta.env.VITE_SEARCH_SERVER_URL
 
-// --- 기존 spOrders 기반 타입/로직 (보존) ---
-interface Order {
-  ctId: number
-  ctOption: string
-  itemEstimateStatus: string
-  ctTime: string
-  ctQty: number
-  ctPrice: number
-  itId: string
-  itName: string
-  itemBrand: string
-  itemMaker: string
-  itemModel: string
-  mbId: string
-  memberName: string
-  memberEmail: string
-  memberHp: string
-  odId: number
-}
-
-interface SearchResponse {
-  currentPage: number
-  data: Order[]
-  totalCount: number
-  size: number
-  result: boolean
-}
-
-const fetchOrdersLegacy = async () => {
-  loading.value = true
-  try {
-    const params = new URLSearchParams({
-      caId: '41',
-      page: String(currentPage.value),
-      size: String(pageSize.value),
-    })
-    const res = await authFetch(`${searchServerUrl}/api/spOrders/_search?${params}`)
-    const json: SearchResponse = await res.json()
-    estimates.value = json.data.map((o) => ({
-      id: o.ctId,
-      itId: o.itId,
-      status: o.itemEstimateStatus,
-      expectedDelivery: '',
-      totalAmount: o.ctPrice,
-      finalAmount: o.ctPrice,
-      itemCount: 0,
-      writeDate: o.ctTime,
-      modifyDate: o.ctTime,
-      mbId: o.mbId,
-      mbName: o.memberName,
-      mbEmail: o.memberEmail,
-      mbHp: o.memberHp,
-    }))
-    totalCount.value = json.totalCount
-  } catch (e) {
-    console.error('Failed to fetch orders:', e)
-  } finally {
-    loading.value = false
-  }
-}
-// --- 기존 spOrders 기반 끝 ---
-
 // --- spEstimates 기반 타입/로직 ---
 interface Estimate {
   id: number

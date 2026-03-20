@@ -235,7 +235,7 @@ const selectedCount = computed(() => selectedPartners.value.size)
 const totalItemCount = computed(() => itemCards.value.filter((c) => c.partners.length > 0).length)
 
 // 라디오 변경 — 로컬 상태만 업데이트 (저장 안 함)
-const onSelectPartner = (card: ItemCard, partner: PartnerRow) => {
+const onSelectPartner = (_card: ItemCard, partner: PartnerRow) => {
   if (!partner.estimateItemId) return
   selectedPartners.value.set(partner.estimateItemId, partner.partnerEstimateItemId)
 }
