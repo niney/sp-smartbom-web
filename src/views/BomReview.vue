@@ -27,7 +27,6 @@ const searchServerUrl = import.meta.env.VITE_SEARCH_SERVER_URL
 const samplepcbUrl = import.meta.env.VITE_SAMPLEPCB_URL
 
 const itId = route.params.itId as string
-const estimateDocId = route.query.estimateDocId as string | undefined
 const loading = ref(false)
 const estimateId = ref<number | null>(null)
 const itName = ref('')
@@ -495,7 +494,7 @@ const fetchItem = async (silent = false) => {
 }
 
 // 견적 비교 탭
-const showComparisonTab = computed(() => !!estimateDocId)
+const showComparisonTab = computed(() => !!estimateId.value)
 const activeTab = ref<'bom' | 'comparison'>(route.query.tab === 'comparison' ? 'comparison' : 'bom')
 const comparisonPanelRef = ref<InstanceType<typeof QuoteComparisonPanel> | null>(null)
 
@@ -662,7 +661,7 @@ onMounted(() => {
       @save="handleSaveWithComparison"
     />
 
-    <!-- 탭: estimateDocId 있을 때만 표시 -->
+    <!-- 탭 -->
     <div v-if="showComparisonTab" class="flex gap-1 my-4">
       <div class="inline-flex rounded-lg border border-gray-200 dark:border-gray-600 overflow-hidden">
         <button
@@ -686,7 +685,7 @@ onMounted(() => {
     <QuoteComparisonPanel
       v-if="showComparisonTab && activeTab === 'comparison'"
       ref="comparisonPanelRef"
-      :estimate-doc-id="estimateDocId!"
+      :estimate-doc-id="String(estimateId)"
       :search-server-url="searchServerUrl"
       @saved="onComparisonSaved"
       @partner-selected="handleComparisonPartnerSelected"

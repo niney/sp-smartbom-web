@@ -97,12 +97,12 @@ const goToDetail = (partner: PartnerEstimate) => {
 }
 
 const goToBomReview = (doc: EstimateDoc) => {
-  router.push({ name: 'BomReview', params: { itId: doc.itId }, query: { estimateDocId: String(doc.id) } })
+  router.push({ name: 'BomReview', params: { itId: doc.itId } })
 }
 
 const goToComparison = (doc: EstimateDoc, event: Event) => {
   event.stopPropagation()
-  router.push({ name: 'BomReview', params: { itId: doc.itId }, query: { estimateDocId: String(doc.id), tab: 'comparison' } })
+  router.push({ name: 'BomReview', params: { itId: doc.itId }, query: { tab: 'comparison' } })
 }
 
 onMounted(() => {
