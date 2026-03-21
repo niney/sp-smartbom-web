@@ -25,6 +25,32 @@ const statusOptions: SelectOption[] = [
   { value: '협력사 견적완료', label: '협력사 견적완료' },
 ]
 
+const getDefaultSelectedPrice = (item: EstimateDetail['items'][number]) => ({
+  pkg: item.selectedPrice?.pkg ?? null,
+  breakQuantity: 0,
+  unitPrice: 0,
+  qty: 0,
+  moq: 0,
+  stock: item.qty || 0,
+})
+
+const getEffectiveSelectedPrice = (item: EstimateDetail['items'][number]) => {
+  const base = getDefaultSelectedPrice(item)
+  const selectedPrice = item.partnerSelectedPrice
+  if (!selectedPrice) return base
+
+  return {
+    ...base,
+    ...selectedPrice,
+    breakQuantity: selectedPrice.breakQuantity ?? base.breakQuantity,
+    unitPrice: selectedPrice.unitPrice ?? base.unitPrice,
+    qty: selectedPrice.qty ?? base.qty,
+    moq: selectedPrice.moq ?? base.moq,
+    stock: selectedPrice.stock ?? base.stock,
+    pkg: selectedPrice.pkg ?? base.pkg,
+  }
+}
+
 const handleStatusChange = async (newStatus: string) => {
   if (!detail.value) return
   try {
@@ -68,18 +94,9 @@ const handleUnitPriceUpdate = (index: number, value: number) => {
   if (!detail.value) return
   const item = detail.value.items[index]
   if (!item) return
-  if (!item.partnerSelectedPrice) {
-    item.partnerSelectedPrice = {
-      pkg: item.selectedPrice?.pkg ?? null,
-      breakQuantity: 0,
-      unitPrice: value,
-      qty: 0,
-      moq: 0,
-      stock: 0,
-    }
-  } else {
-    item.partnerSelectedPrice.unitPrice = value
-  }
+  const selectedPrice = getEffectiveSelectedPrice(item)
+  selectedPrice.unitPrice = value
+  item.partnerSelectedPrice = selectedPrice
 }
 
 const handleDateCodeUpdate = (index: number, value: string) => {
@@ -98,18 +115,9 @@ const handleStockUpdate = (index: number, value: number) => {
   if (!detail.value) return
   const item = detail.value.items[index]
   if (!item) return
-  if (!item.partnerSelectedPrice) {
-    item.partnerSelectedPrice = {
-      pkg: item.selectedPrice?.pkg ?? null,
-      breakQuantity: 0,
-      unitPrice: 0,
-      qty: 0,
-      moq: 0,
-      stock: value || item.qty || 0,
-    }
-  } else {
-    item.partnerSelectedPrice.stock = value
-  }
+  const selectedPrice = getEffectiveSelectedPrice(item)
+  selectedPrice.stock = value
+  item.partnerSelectedPrice = selectedPrice
 }
 
 const totalEstimatePrice = computed(() => {
@@ -126,7 +134,7 @@ const handleSave = async () => {
   try {
     const items = detail.value.items.map(item => ({
       estimateItemId: item.estimateItemId,
-      selectedPrice: item.partnerSelectedPrice ? JSON.stringify(item.partnerSelectedPrice) : undefined,
+      selectedPrice: JSON.stringify(getEffectiveSelectedPrice(item)),
       status: item.partnerStatus ?? undefined,
       memo: item.partnerMemo ?? undefined,
       dateCode: item.partnerDateCode ?? undefined,
