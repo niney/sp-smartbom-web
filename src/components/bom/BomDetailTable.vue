@@ -273,7 +273,6 @@ defineExpose({ scrollEl })
                 v-if="item.analysisMeta.isPcb && item.analysisMeta.parts"
                 :model-value="item.selectedPrice?.qty || item.analysisMeta.qty || 1"
                 :min="1"
-                :disabled="!!item.selectedPartnerEstimateItemDetail?.selectedPrice"
                 @update:model-value="handleQtyUpdate(item, index, $event)"
               />
               <span v-else class="text-gray-400">-</span>
