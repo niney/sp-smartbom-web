@@ -29,7 +29,7 @@ const getDefaultSelectedPrice = (item: EstimateDetail['items'][number]) => ({
   pkg: item.selectedPrice?.pkg ?? null,
   breakQuantity: 0,
   unitPrice: 0,
-  qty: 0,
+  qty: item.selectedPrice?.qty ?? item.qty ?? 0,
   moq: 0,
   stock: item.qty || 0,
 })
@@ -123,8 +123,8 @@ const handleStockUpdate = (index: number, value: number) => {
 const totalEstimatePrice = computed(() => {
   if (!detail.value) return 0
   return detail.value.items.reduce((sum, item) => {
-    const price = item.partnerSelectedPrice ?? { unitPrice: 0 }
-    return sum + (price.unitPrice || 0) * (item.qty || 0)
+    const price = item.partnerSelectedPrice ?? { unitPrice: 0, qty: 0 }
+    return sum + (price.unitPrice || 0) * (price.qty ?? item.qty ?? 0)
   }, 0)
 })
 

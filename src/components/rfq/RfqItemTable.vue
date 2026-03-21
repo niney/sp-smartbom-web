@@ -15,7 +15,7 @@ const emit = defineEmits<{
 
 const getPrice = (item: ItemDTO) => {
   if (item.partnerSelectedPrice) return item.partnerSelectedPrice
-  return { pkg: item.selectedPrice?.pkg ?? null, breakQuantity: 0, unitPrice: 0, qty: 0, moq: 0, stock: item.qty || 0 }
+  return { pkg: item.selectedPrice?.pkg ?? null, breakQuantity: 0, unitPrice: 0, qty: item.selectedPrice?.qty ?? item.qty ?? 0, moq: 0, stock: item.qty || 0 }
 }
 
 const onUnitPriceInput = (index: number, event: Event) => {
@@ -38,7 +38,7 @@ const toDateValue = (v: string | null | undefined) => {
 const totalEstimatePrice = computed(() => {
   return props.items.reduce((sum, item) => {
     const price = getPrice(item)
-    const sub = (price.unitPrice || 0) * (item.qty || 0)
+    const sub = (price.unitPrice || 0) * (price.qty ?? item.qty ?? 0)
     return sum + sub
   }, 0)
 })
@@ -93,7 +93,7 @@ const totalEstimatePrice = computed(() => {
             />
           </td>
           <td class="px-4 py-2 text-right text-gray-500 dark:text-gray-400">{{ getPrice(item)?.moq ?? '-' }}</td>
-          <td class="px-4 py-2 text-right text-gray-700 dark:text-gray-300">{{ item.qty }}</td>
+          <td class="px-4 py-2 text-right text-gray-700 dark:text-gray-300">{{ getPrice(item).qty ?? item.qty }}</td>
           <td class="px-4 py-2">
             <input
               type="text"
@@ -106,7 +106,7 @@ const totalEstimatePrice = computed(() => {
             />
           </td>
           <td class="px-4 py-2 text-right font-medium text-gray-900 dark:text-white">
-            {{ (getPrice(item).unitPrice && item.qty) ? (getPrice(item).unitPrice * item.qty).toLocaleString() : '-' }}
+            {{ (getPrice(item).unitPrice && (getPrice(item).qty ?? item.qty)) ? (getPrice(item).unitPrice * (getPrice(item).qty ?? item.qty)).toLocaleString() : '-' }}
           </td>
           <td class="px-4 py-2">
             <input
