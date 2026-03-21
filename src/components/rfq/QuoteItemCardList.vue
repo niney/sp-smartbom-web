@@ -8,6 +8,7 @@ export interface PartnerRow {
   unitPrice: number | null
   totalPrice: number | null
   stock: number | null
+  qty: number | null
   expectedDelivery: string | null
   dateCode: string | null
   deliveryDate: string | null
@@ -165,7 +166,7 @@ const formatDelivery = (value: string | null) => {
                 {{ partner.stock != null ? partner.stock.toLocaleString() : '-' }}
               </td>
               <td class="px-4 py-2.5 text-right text-gray-700 dark:text-gray-300">
-                {{ card.qty.toLocaleString() }}
+                {{ partner.qty != null ? partner.qty.toLocaleString() : '-' }}
               </td>
               <td class="px-4 py-2.5 text-right font-medium text-gray-900 dark:text-white">
                 {{ formatPrice(partner.unitPrice) }}
