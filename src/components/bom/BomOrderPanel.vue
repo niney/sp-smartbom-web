@@ -13,6 +13,7 @@ const props = defineProps<{
   finalAmount: number
   marginSummary: MarginSummary
   customerInfo: { mbName?: string; mbEmail?: string; mbTel?: string; mbHp?: string }
+  hasUnsavedComparison?: boolean
 }>()
 
 const emit = defineEmits<{
@@ -211,15 +212,27 @@ const handleGlobalMarginInput = (event: Event) => {
 
           <!-- 최종합계 + 저장 -->
           <div class="shrink-0 w-48 flex flex-col gap-2.5">
-            <div class="rounded-lg p-3 border bg-gradient-to-br from-blue-50 to-indigo-50/50 border-blue-200/60 dark:from-blue-500/[0.08] dark:to-indigo-500/[0.04] dark:border-blue-500/15">
+            <div
+              class="rounded-lg p-3 border bg-gradient-to-br transition-colors"
+              :class="hasUnsavedComparison
+                ? 'from-amber-50 to-orange-50/50 border-amber-300/60 dark:from-amber-500/[0.08] dark:to-orange-500/[0.04] dark:border-amber-500/15'
+                : 'from-blue-50 to-indigo-50/50 border-blue-200/60 dark:from-blue-500/[0.08] dark:to-indigo-500/[0.04] dark:border-blue-500/15'"
+            >
               <div class="text-[10px] font-medium mb-1 text-gray-500 dark:text-gray-400">
                 최종합계 <span class="text-gray-400 dark:text-gray-600">(VAT 별도)</span>
+                <span v-if="hasUnsavedComparison" class="ml-1 text-amber-600 dark:text-amber-400">· 저장 전</span>
               </div>
               <div class="text-right">
-                <span class="text-xl font-bold tabular-nums tracking-tight text-blue-600 dark:text-blue-400">
+                <span
+                  class="text-xl font-bold tabular-nums tracking-tight"
+                  :class="hasUnsavedComparison ? 'text-amber-600 dark:text-amber-400' : 'text-blue-600 dark:text-blue-400'"
+                >
                   {{ formatPrice(finalAmount) }}
                 </span>
-                <span class="text-xs font-medium ml-0.5 text-blue-500/60 dark:text-blue-400/60">원</span>
+                <span
+                  class="text-xs font-medium ml-0.5"
+                  :class="hasUnsavedComparison ? 'text-amber-500/60 dark:text-amber-400/60' : 'text-blue-500/60 dark:text-blue-400/60'"
+                >원</span>
               </div>
             </div>
             <button

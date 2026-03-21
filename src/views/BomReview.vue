@@ -271,6 +271,7 @@ const handleSave = async (): Promise<boolean> => {
           pcbItemList.value[idx]!.id = respItem.id
         }
       })
+      savedFinalAmount.value = finalAmount.value
       showToast('저장되었습니다.', 'success')
       return true
     } else {
@@ -339,6 +340,11 @@ const finalAmount = computed(() =>
 
 const marginSummary = computed(() =>
   calculateMarginSummary(pcbItemList.value, selectedRows.value, orderSummary.value.globalMarginRate)
+)
+
+const savedFinalAmount = ref<number | null>(null)
+const hasUnsavedChanges = computed(() =>
+  savedFinalAmount.value !== null && finalAmount.value !== savedFinalAmount.value
 )
 
 // 컴포넌트 refs
@@ -483,6 +489,8 @@ const fetchItem = async (silent = false) => {
     console.error('Failed to fetch item:', e)
   } finally {
     loading.value = false
+    await nextTick()
+    savedFinalAmount.value = finalAmount.value
   }
 }
 
@@ -645,6 +653,7 @@ onMounted(() => {
       :final-amount="finalAmount"
       :margin-summary="marginSummary"
       :customer-info="customerInfo"
+      :has-unsaved-comparison="hasUnsavedChanges"
       @update:shipping-fee="orderSummary.shippingFee = $event"
       @update:management-fee="orderSummary.managementFee = $event"
       @update:expected-delivery="orderSummary.expectedDelivery = $event"
