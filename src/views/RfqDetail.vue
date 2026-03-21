@@ -99,6 +99,15 @@ const handleUnitPriceUpdate = (index: number, value: number) => {
   item.partnerSelectedPrice = selectedPrice
 }
 
+const handleQtyUpdate = (index: number, value: number) => {
+  if (!detail.value) return
+  const item = detail.value.items[index]
+  if (!item) return
+  const selectedPrice = getEffectiveSelectedPrice(item)
+  selectedPrice.qty = value
+  item.partnerSelectedPrice = selectedPrice
+}
+
 const handleDateCodeUpdate = (index: number, value: string) => {
   if (!detail.value) return
   const item = detail.value.items[index]
@@ -227,6 +236,7 @@ onMounted(() => {
         v-if="detail.items?.length"
         :items="detail.items"
         @update-unit-price="handleUnitPriceUpdate"
+        @update-qty="handleQtyUpdate"
         @update-stock="handleStockUpdate"
         @update-date-code="handleDateCodeUpdate"
         @update-delivery-date="handleDeliveryDateUpdate"

@@ -8,6 +8,7 @@ const props = defineProps<{
 
 const emit = defineEmits<{
   'update-unit-price': [index: number, value: number]
+  'update-qty': [index: number, value: number]
   'update-stock': [index: number, value: number]
   'update-date-code': [index: number, value: string]
   'update-delivery-date': [index: number, value: string]
@@ -22,6 +23,12 @@ const onUnitPriceInput = (index: number, event: Event) => {
   const raw = (event.target as HTMLInputElement).value.replace(/[^0-9]/g, '')
   const value = Number(raw) || 0
   emit('update-unit-price', index, value)
+}
+
+const onQtyInput = (index: number, event: Event) => {
+  const raw = (event.target as HTMLInputElement).value.replace(/[^0-9]/g, '')
+  const value = Number(raw) || 0
+  emit('update-qty', index, value)
 }
 
 const onStockInput = (index: number, event: Event) => {
@@ -93,7 +100,17 @@ const totalEstimatePrice = computed(() => {
             />
           </td>
           <td class="px-4 py-2 text-right text-gray-500 dark:text-gray-400">{{ getPrice(item)?.moq ?? '-' }}</td>
-          <td class="px-4 py-2 text-right text-gray-700 dark:text-gray-300">{{ getPrice(item).qty ?? item.qty }}</td>
+          <td class="px-4 py-2">
+            <input
+              type="text"
+              inputmode="numeric"
+              :value="getPrice(item).qty ?? item.qty ?? ''"
+              @keydown="!$event.ctrlKey && !$event.metaKey && $event.key.length === 1 && !/[0-9]/.test($event.key) && $event.preventDefault()"
+              @input="onQtyInput(index, $event)"
+              placeholder="-"
+              class="w-full rounded border border-gray-200 px-2 py-1 text-sm text-right text-gray-900 placeholder-gray-300 outline-none focus:border-indigo-500 dark:border-gray-600 dark:bg-gray-800 dark:text-white dark:placeholder-gray-600"
+            />
+          </td>
           <td class="px-4 py-2">
             <input
               type="text"
