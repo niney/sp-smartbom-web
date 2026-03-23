@@ -31,7 +31,7 @@ const fetchOrders = async () => {
     if (searchQuery.value) params.set('q', searchQuery.value)
     if (searchStatus.value) params.set('status', searchStatus.value)
 
-    const res = await authFetch(`${searchServerUrl}/api/spOrders/_searchWithEstimate?${params}`)
+    const res = await authFetch(`${searchServerUrl}/api/spEstimates/_searchWithPartners?${params}`)
     const json: EstimateDocSearchResponse = await res.json()
     orders.value = json.data || []
     totalCount.value = json.totalCount || 0
