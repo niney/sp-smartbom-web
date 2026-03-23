@@ -205,7 +205,7 @@ const handlePartnerQuoteSubmit = async (partners: { mb_no: string }[]) => {
       }
     }
 
-    const response = await authFetch(`${searchServerUrl}/api/spPartnerOrders/_batch`, {
+    const response = await authFetch(`${searchServerUrl}/api/spPartnerEstimates/_batch`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(batchBody),
@@ -570,7 +570,7 @@ const confirmPartnerRelease = async () => {
 
   try {
     const url = partnerReleaseMode.value === 'delete'
-      ? `${searchServerUrl}/api/spPartnerOrders/_batch/delete`
+      ? `${searchServerUrl}/api/spPartnerEstimates/_batch/delete`
       : `${searchServerUrl}/api/spEstimates/items/_batch/selectPartner`
     const payload = partnerReleaseMode.value === 'delete'
       ? [{ estimateItemId: item.id, mbNo: detail.mbNo }]

@@ -68,7 +68,7 @@ const fetchData = async () => {
   try {
     const [baseRes, partnerRes] = await Promise.all([
       authFetch(`${props.searchServerUrl}/api/spEstimates/${props.estimateDocId}`),
-      authFetch(`${props.searchServerUrl}/api/spPartnerOrders/estimateDocuments/${props.estimateDocId}`),
+      authFetch(`${props.searchServerUrl}/api/spPartnerEstimates/estimateDocuments/${props.estimateDocId}`),
     ])
     const baseJson: BaseEstimateDetailResponse = await baseRes.json()
     const partnerJson: EstimateDetailListResponse = await partnerRes.json()

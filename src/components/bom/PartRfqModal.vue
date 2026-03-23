@@ -92,7 +92,7 @@ const handlePartnerRfq = async (partner: Partner) => {
       estimateItemId: props.item.id,
       mbNo: Number(mbNo),
     }]
-    const response = await authFetch(`${props.searchServerUrl}/api/spPartnerOrders/_batch`, {
+    const response = await authFetch(`${props.searchServerUrl}/api/spPartnerEstimates/_batch`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(body),
@@ -123,7 +123,7 @@ const handlePartnerRfqCancel = async (partner: Partner) => {
   s1.add(mbNo)
   requestingPartners.value = s1
   try {
-    const response = await authFetch(`${props.searchServerUrl}/api/spPartnerOrders/_batch/delete`, {
+    const response = await authFetch(`${props.searchServerUrl}/api/spPartnerEstimates/_batch/delete`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify([{ estimateItemId: props.item.id, mbNo: Number(mbNo) }]),

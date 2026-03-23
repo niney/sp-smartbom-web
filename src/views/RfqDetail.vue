@@ -54,7 +54,7 @@ const getEffectiveSelectedPrice = (item: EstimateDetail['items'][number]) => {
 const handleStatusChange = async (newStatus: string) => {
   if (!detail.value) return
   try {
-    const res = await authFetch(`${searchServerUrl}/api/spPartnerOrders/partnerEstimateDocuments/${id}`, {
+    const res = await authFetch(`${searchServerUrl}/api/spPartnerEstimates/partnerEstimateDocuments/${id}`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -78,7 +78,7 @@ const handleStatusChange = async (newStatus: string) => {
 const fetchDetail = async () => {
   loading.value = true
   try {
-    const res = await authFetch(`${searchServerUrl}/api/spPartnerOrders/partnerEstimateDocuments/${id}`)
+    const res = await authFetch(`${searchServerUrl}/api/spPartnerEstimates/partnerEstimateDocuments/${id}`)
     const json: EstimateDetailResponse = await res.json()
     if (json.result) {
       detail.value = json.data
@@ -156,7 +156,7 @@ const handleSave = async () => {
       .sort()
       .pop() ?? undefined
 
-    const res = await authFetch(`${searchServerUrl}/api/spPartnerOrders/partnerEstimateDocuments/${id}`, {
+    const res = await authFetch(`${searchServerUrl}/api/spPartnerEstimates/partnerEstimateDocuments/${id}`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
