@@ -4,7 +4,7 @@ import { useRoute, useRouter } from 'vue-router'
 import type { SpEstimateItemDTO, CCResult, OrderSummary, SpPartnerEstimateItemCreateDTO, SpEstimateDetailDTO, PartnerEstimateItemDetail, SelectedPrice } from '../types/bom'
 import { useResizePanel } from '../composables/useResizePanel'
 import { useScrollSync } from '../composables/useScrollSync'
-import { getSalePrice } from '../services/priceService'
+import { getCostPrice } from '../services/priceService'
 import { getCookie, setCookie } from '../services/cookieService'
 import { authFetch } from '../services/fetchService'
 import BomOriginTable from '../components/bom/BomOriginTable.vue'
@@ -21,20 +21,11 @@ import SelectBox from '../components/ui/SelectBox.vue'
 import type { SelectOption } from '../components/ui/SelectBox.vue'
 import { useToast } from '../composables/useToast'
 
-interface G5ShopOrder {
-  odId: number
-  itId: string
-  odName: string
-  odStatus: string
-  memberName: string
-}
-
 const route = useRoute()
 const router = useRouter()
 const searchServerUrl = import.meta.env.VITE_SEARCH_SERVER_URL
 const samplepcbUrl = import.meta.env.VITE_SAMPLEPCB_URL
 
-const odId = route.params.odId as string
 const itId = route.params.itId as string
 const loading = ref(false)
 const estimateId = ref<number | null>(null)
@@ -233,6 +224,43 @@ const handlePartnerQuoteSubmit = async (partners: { mb_no: string }[]) => {
   }
 }
 
+// 발주
+const handlePurchaseOrder = async () => {
+  const targetItems = pcbItemList.value.filter(
+    item => item.analysisMeta.isPcb && !item.analysisMeta.deleted && item.selectedPartnerEstimateItemDetail?.mbNo
+  )
+
+  if (targetItems.length === 0) {
+    showToast('협력사가 선정된 항목이 없습니다.', 'error')
+    return
+  }
+
+  if (!confirm(`${targetItems.length}건의 발주서를 생성하시겠습니까?`)) return
+
+  try {
+    const batchBody = targetItems.map(item => ({
+      estimateItemId: item.id,
+      mbNo: item.selectedPartnerEstimateItemDetail!.mbNo,
+      selectedPrice: item.selectedPrice ? JSON.stringify(item.selectedPrice) : undefined,
+    }))
+
+    const res = await authFetch(`${searchServerUrl}/api/spPartnerOrders/_batch`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(batchBody),
+    })
+    const json: CCResult<any> = await res.json()
+    if (json.result) {
+      showToast(`${targetItems.length}건 발주서가 생성되었습니다.`, 'success')
+    } else {
+      showToast('발주서 생성에 실패하였습니다.', 'error')
+    }
+  } catch (e) {
+    console.error('Failed to create purchase orders:', e)
+    showToast('발주서 생성에 실패하였습니다.', 'error')
+  }
+}
+
 // 저장
 const saving = ref(false)
 
@@ -332,7 +360,7 @@ const totalAmount = computed(() =>
       .filter((_, idx) => selectedRows.value.has(idx))
       .filter(item => item.selectedPrice)
       .reduce((sum, item) => {
-        const cost = getSalePrice(item)
+        const cost = getCostPrice(item)
         const qty = item.selectedPrice!.qty
         return sum + cost * qty
       }, 0)
@@ -396,23 +424,6 @@ watch(resultTableComp, (comp) => {
 watch(expandedTableComp, (comp) => {
   resultScrollRef.value = comp?.scrollEl ?? null
 }, { flush: 'post' })
-
-// 주문 조회 (주문 존재 여부 확인)
-const fetchOrder = async (): Promise<boolean> => {
-  try {
-    const res = await authFetch(`${searchServerUrl}/api/g5ShopOrders/${odId}`)
-    const json: CCResult<G5ShopOrder> = await res.json()
-    if (!json.result || !json.data) {
-      router.replace({ name: 'ShopOrderList' })
-      return false
-    }
-    return true
-  } catch (e) {
-    console.error('Failed to fetch order:', e)
-    router.replace({ name: 'ShopOrderList' })
-    return false
-  }
-}
 
 // 데이터 조회
 const fetchItem = async (silent = false) => {
@@ -615,11 +626,8 @@ watch(activeTab, (tab) => {
   if (tab === 'bom') fetchItem(true)
 })
 
-onMounted(async () => {
-  const orderExists = await fetchOrder()
-  if (orderExists) {
-    fetchItem()
-  }
+onMounted(() => {
+  fetchItem()
 })
 </script>
 
@@ -651,6 +659,17 @@ onMounted(async () => {
         @update:model-value="handleStatusChange"
       />
       <div class="ml-auto flex items-center gap-2">
+        <button
+          @click="handlePurchaseOrder"
+          class="cursor-pointer rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors
+            border-blue-200 bg-blue-50 text-blue-600 hover:bg-blue-100
+            dark:border-blue-500/30 dark:bg-blue-500/10 dark:text-blue-400 dark:hover:bg-blue-500/20"
+        >
+          <svg class="inline w-3.5 h-3.5 mr-1 -mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="1.5">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M9 12h3.75M9 15h3.75M9 18h3.75m3 .75H18a2.25 2.25 0 0 0 2.25-2.25V6.108c0-1.135-.845-2.098-1.976-2.192a48.424 48.424 0 0 0-1.123-.08m-5.801 0c-.065.21-.1.433-.1.664 0 .414.336.75.75.75h4.5a.75.75 0 0 0 .75-.75 2.25 2.25 0 0 0-.1-.664m-5.8 0A2.251 2.251 0 0 1 13.5 2.25H15c1.012 0 1.867.668 2.15 1.586m-5.8 0c-.376.023-.75.05-1.124.08C9.095 4.01 8.25 4.973 8.25 6.108V8.25m0 0H4.875c-.621 0-1.125.504-1.125 1.125v11.25c0 .621.504 1.125 1.125 1.125h9.75c.621 0 1.125-.504 1.125-1.125V9.375c0-.621-.504-1.125-1.125-1.125H8.25Z" />
+          </svg>
+          발주
+        </button>
         <button
           @click="partnerQuoteOpen = true"
           class="cursor-pointer rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors
