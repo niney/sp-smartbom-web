@@ -39,6 +39,11 @@ const router = createRouter({
           component: () => import('../views/ShopOrderList.vue'),
         },
         {
+          path: 'bom-order/:odId/:itId',
+          name: 'BomOrder',
+          component: () => import('../views/BomOrder.vue'),
+        },
+        {
           path: 'rfq-history',
           name: 'RfqHistory',
           component: () => import('../views/RfqHistory.vue'),

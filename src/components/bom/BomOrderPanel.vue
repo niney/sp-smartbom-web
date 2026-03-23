@@ -3,7 +3,7 @@ import { ref } from 'vue'
 import type { OrderSummary, MarginSummary } from '../../types/bom'
 import { formatPrice } from '../../services/priceService'
 
-const props = defineProps<{
+const props = withDefaults(defineProps<{
   pcbItemCount: number
   matchedCount: number
   matchedPercent: number
@@ -11,10 +11,13 @@ const props = defineProps<{
   orderSummary: OrderSummary
   totalAmount: number
   finalAmount: number
-  marginSummary: MarginSummary
+  marginSummary?: MarginSummary
   customerInfo: { mbName?: string; mbEmail?: string; mbTel?: string; mbHp?: string }
   hasUnsavedComparison?: boolean
-}>()
+  mode?: 'estimate' | 'purchase'
+}>(), {
+  mode: 'estimate',
+})
 
 const emit = defineEmits<{
   save: []
@@ -43,7 +46,7 @@ const handleGlobalMarginInput = (event: Event) => {
 <template>
   <div class="rounded-xl border mb-5 bg-white/95 border-gray-200 shadow-sm dark:bg-[#0d1017]/70 dark:border-white/[0.06] dark:shadow-none">
     <!-- 상단: Customer + Analysis + Margin + Estimate -->
-    <div class="grid grid-cols-[1fr_1fr_1fr_2fr] gap-0">
+    <div :class="mode === 'purchase' ? 'grid grid-cols-[1fr_1fr_2fr] gap-0' : 'grid grid-cols-[1fr_1fr_1fr_2fr] gap-0'">
 
       <!-- Customer -->
       <div class="p-4 border-r border-gray-200 dark:border-white/[0.06]">
@@ -99,7 +102,7 @@ const handleGlobalMarginInput = (event: Event) => {
       </div>
 
       <!-- Margin -->
-      <div class="p-4 border-r border-gray-200 dark:border-white/[0.06]">
+      <div v-if="mode !== 'purchase'" class="p-4 border-r border-gray-200 dark:border-white/[0.06]">
         <div class="flex items-center gap-2 mb-3">
           <div class="w-1.5 h-4 rounded-full bg-emerald-500"></div>
           <span class="text-[10px] font-bold tracking-[0.15em] uppercase text-gray-500 dark:text-gray-400">Margin</span>
@@ -108,19 +111,19 @@ const handleGlobalMarginInput = (event: Event) => {
           <div class="flex-1 rounded-lg px-3 py-2 text-center border bg-gray-50 border-gray-100 dark:bg-white/[0.03] dark:border-white/[0.04]">
             <div class="text-[10px] font-semibold tracking-wider uppercase mb-0.5 text-gray-400 dark:text-gray-500">원가</div>
             <div class="text-sm font-bold tabular-nums text-gray-700 dark:text-gray-200">
-              {{ formatPrice(marginSummary.totalCost) }}<span class="text-[10px] font-normal ml-0.5 text-gray-400 dark:text-gray-500">원</span>
+              {{ formatPrice(marginSummary!.totalCost) }}<span class="text-[10px] font-normal ml-0.5 text-gray-400 dark:text-gray-500">원</span>
             </div>
           </div>
           <div class="flex-1 rounded-lg px-3 py-2 text-center border bg-emerald-50/30 border-emerald-100 dark:bg-emerald-500/[0.04] dark:border-emerald-500/10">
             <div class="text-[10px] font-semibold tracking-wider uppercase mb-0.5 text-gray-400 dark:text-gray-500">마진액</div>
-            <div class="text-sm font-bold tabular-nums" :class="marginSummary.totalMargin >= 0 ? 'text-emerald-400' : 'text-red-400'">
-              {{ marginSummary.totalMargin >= 0 ? '+' : '' }}{{ formatPrice(marginSummary.totalMargin) }}<span class="text-[10px] font-normal ml-0.5 text-gray-400 dark:text-gray-500">원</span>
+            <div class="text-sm font-bold tabular-nums" :class="marginSummary!.totalMargin >= 0 ? 'text-emerald-400' : 'text-red-400'">
+              {{ marginSummary!.totalMargin >= 0 ? '+' : '' }}{{ formatPrice(marginSummary!.totalMargin) }}<span class="text-[10px] font-normal ml-0.5 text-gray-400 dark:text-gray-500">원</span>
             </div>
           </div>
           <div class="flex-1 rounded-lg px-3 py-2 text-center border bg-gray-50 border-gray-100 dark:bg-white/[0.03] dark:border-white/[0.04]">
             <div class="text-[10px] font-semibold tracking-wider uppercase mb-0.5 text-gray-400 dark:text-gray-500">마진율</div>
-            <div class="text-sm font-bold tabular-nums" :class="getMarginColorClass(marginSummary.marginPercent)">
-              {{ marginSummary.marginPercent.toFixed(1) }}%
+            <div class="text-sm font-bold tabular-nums" :class="getMarginColorClass(marginSummary!.marginPercent)">
+              {{ marginSummary!.marginPercent.toFixed(1) }}%
             </div>
           </div>
         </div>
@@ -155,7 +158,7 @@ const handleGlobalMarginInput = (event: Event) => {
               />
             </div>
             <!-- 운송료 -->
-            <div class="flex justify-between items-center">
+            <div v-if="mode !== 'purchase'" class="flex justify-between items-center">
               <span class="text-gray-400 dark:text-gray-500">운송료</span>
               <div class="flex items-center gap-1">
                 <input
@@ -172,7 +175,7 @@ const handleGlobalMarginInput = (event: Event) => {
               </div>
             </div>
             <!-- 전체 마진율 -->
-            <div class="flex justify-between items-center">
+            <div v-if="mode !== 'purchase'" class="flex justify-between items-center">
               <span class="text-gray-400 dark:text-gray-500">전체 마진율</span>
               <div class="flex items-center gap-1">
                 <input
@@ -189,7 +192,7 @@ const handleGlobalMarginInput = (event: Event) => {
               </div>
             </div>
             <!-- 관리비 -->
-            <div class="flex justify-between items-center">
+            <div v-if="mode !== 'purchase'" class="flex justify-between items-center">
               <span class="text-gray-400 dark:text-gray-500">관리비</span>
               <div class="flex items-center gap-1">
                 <input

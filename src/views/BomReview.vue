@@ -523,11 +523,7 @@ const handleComparisonPartnerSelected = (payload: {
 } | null) => {
   if (!payload) {
     pcbItemList.value.forEach(item => {
-      if (item.savedPrice) {
-        item.selectedPrice = { ...item.savedPrice }
-        item.selectedPartnerEstimateItemDetail = null
-        item.analysisMeta.partnerName = null
-      }
+      if (item.savedPrice) clearPartnerFromItem(item)
     })
     return
   }
@@ -544,6 +540,61 @@ const handleComparisonPartnerSelected = (payload: {
     partnerName,
   } as PartnerEstimateItemDetail
   item.analysisMeta.partnerName = partnerName
+}
+
+const clearPartnerFromItem = (item: SpEstimateItemDTO) => {
+  if (item.savedPrice) {
+    item.selectedPrice = { ...item.savedPrice }
+  }
+  item.selectedPartnerEstimateItemDetail = null
+  item.analysisMeta.partnerName = null
+}
+
+// 협력사 해제 모달
+const showPartnerReleaseModal = ref(false)
+const partnerReleaseTarget = ref<SpEstimateItemDTO | null>(null)
+const partnerReleaseMode = ref<'deselect' | 'delete'>('deselect')
+
+const openPartnerReleaseModal = (item: SpEstimateItemDTO) => {
+  partnerReleaseTarget.value = item
+  partnerReleaseMode.value = 'deselect'
+  showPartnerReleaseModal.value = true
+}
+
+const confirmPartnerRelease = async () => {
+  const item = partnerReleaseTarget.value
+  if (!item) return
+
+  const detail = item.selectedPartnerEstimateItemDetail
+  if (!detail || !item.id) return
+
+  try {
+    const url = partnerReleaseMode.value === 'delete'
+      ? `${searchServerUrl}/api/spPartnerOrders/_batch/delete`
+      : `${searchServerUrl}/api/spEstimates/items/_batch/selectPartner`
+    const payload = partnerReleaseMode.value === 'delete'
+      ? [{ estimateItemId: item.id, mbNo: detail.mbNo }]
+      : [{ estimateItemId: item.id, partnerEstimateItemId: null }]
+
+    const res = await authFetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    })
+    const json = await res.json()
+    if (json.result) {
+      clearPartnerFromItem(item)
+      showPartnerReleaseModal.value = false
+      showToast(partnerReleaseMode.value === 'delete' ? '협력사 견적이 삭제되었습니다.' : '협력사 선정이 해제되었습니다.', 'success')
+    } else {
+      showToast('처리에 실패하였습니다.', 'error')
+    }
+  } catch (e) {
+    console.error('Failed to release partner:', e)
+    showToast('처리에 실패하였습니다.', 'error')
+  } finally {
+    partnerReleaseTarget.value = null
+  }
 }
 
 watch(activeTab, (tab) => {
@@ -842,6 +893,7 @@ onMounted(() => {
         @restore-all="restoreAll"
         @open-part-swap="openPartSwap"
         @open-part-rfq="openPartRfq"
+        @request-partner-release="openPartnerReleaseModal"
       />
     </div>
     </template>
@@ -873,5 +925,73 @@ onMounted(() => {
       @close="partRfqOpen = false; partRfqTarget = null"
     />
     <ToastMessage />
+
+    <!-- 협력사 해제 모달 -->
+    <div
+      v-if="showPartnerReleaseModal"
+      class="fixed inset-0 z-50 flex items-center justify-center"
+      style="background: rgba(0, 0, 0, 0.6)"
+      @click.self="showPartnerReleaseModal = false"
+    >
+      <div class="flex flex-col rounded-xl shadow-2xl bg-white dark:bg-[#1a1d23]" style="width: 460px; max-width: 90vw">
+        <div class="flex items-center justify-between px-6 py-4 border-b border-gray-200 dark:border-gray-700">
+          <h3 class="text-base font-bold text-gray-900 dark:text-white">협력사 선정 해제</h3>
+          <button
+            @click="showPartnerReleaseModal = false"
+            class="rounded-lg p-1 text-gray-400 hover:text-gray-600 hover:bg-gray-100 transition-colors cursor-pointer dark:hover:text-gray-300 dark:hover:bg-gray-700"
+          >
+            <svg class="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="1.5">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+            </svg>
+          </button>
+        </div>
+        <div class="px-6 py-5">
+          <p class="text-sm text-gray-700 dark:text-gray-300 mb-4">
+            협력사가 선정된 항목입니다. 수정하려면 협력사 선정을 해제해야 합니다.
+          </p>
+          <div class="space-y-3">
+            <label
+              v-for="option in [
+                { value: 'deselect', label: '선정 해제', desc: '협력사 견적 데이터는 유지하고 선정만 해제합니다.' },
+                { value: 'delete', label: '견적 삭제', desc: '협력사 견적 데이터를 삭제합니다.' },
+              ]"
+              :key="option.value"
+              class="flex items-center gap-3 rounded-lg border px-4 py-3 cursor-pointer transition-colors"
+              :class="partnerReleaseMode === option.value
+                ? 'border-indigo-200 bg-indigo-50/50 dark:border-indigo-800 dark:bg-indigo-900/20'
+                : 'border-gray-200 bg-white dark:border-gray-600 dark:bg-gray-800'"
+            >
+              <span
+                class="inline-flex items-center justify-center w-5 h-5 rounded-full border-2 transition-colors"
+                :class="partnerReleaseMode === option.value
+                  ? 'border-indigo-600 bg-indigo-600 dark:border-indigo-400 dark:bg-indigo-400'
+                  : 'border-gray-300 dark:border-gray-500'"
+              >
+                <span v-if="partnerReleaseMode === option.value" class="w-2 h-2 rounded-full bg-white"></span>
+              </span>
+              <input type="radio" v-model="partnerReleaseMode" :value="option.value" class="sr-only" />
+              <div>
+                <span class="text-sm font-medium text-gray-900 dark:text-white">{{ option.label }}</span>
+                <p class="text-xs text-gray-500 dark:text-gray-400 mt-0.5">{{ option.desc }}</p>
+              </div>
+            </label>
+          </div>
+        </div>
+        <div class="flex items-center justify-end gap-2 px-6 py-4 border-t border-gray-200 dark:border-gray-700">
+          <button
+            @click="showPartnerReleaseModal = false"
+            class="rounded-lg border border-gray-200 px-4 py-2 text-sm font-medium text-gray-600 hover:bg-gray-50 transition-colors cursor-pointer dark:border-gray-600 dark:text-gray-400 dark:hover:bg-gray-700"
+          >
+            취소
+          </button>
+          <button
+            @click="confirmPartnerRelease"
+            class="rounded-lg bg-indigo-600 px-4 py-2 text-sm font-medium text-white hover:bg-indigo-700 transition-colors cursor-pointer"
+          >
+            확인
+          </button>
+        </div>
+      </div>
+    </div>
   </div>
 </template>

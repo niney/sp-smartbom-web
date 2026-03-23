@@ -17,13 +17,16 @@ import {
   applyItemMarginRate,
 } from '../../services/priceService'
 
-const props = defineProps<{
+const props = withDefaults(defineProps<{
   pcbItemList: SpEstimateItemDTO[]
   selectedRows: Set<number>
   rfqSelectedRows: Set<number>
   globalMarginRate?: number
   deletedCount: number
-}>()
+  mode?: 'estimate' | 'purchase'
+}>(), {
+  mode: 'estimate',
+})
 
 const emit = defineEmits<{
   'toggle-select': [index: number]
@@ -40,6 +43,7 @@ const emit = defineEmits<{
   'restore-all': []
   'open-part-swap': [item: SpEstimateItemDTO, index: number]
   'open-part-rfq': [item: SpEstimateItemDTO, index: number]
+  'request-partner-release': [item: SpEstimateItemDTO]
   'item-changed': []
 }>()
 
@@ -110,7 +114,16 @@ const getFormattedRowTotal = (item: SpEstimateItemDTO): string => {
 }
 
 // 핸들러
+const isPartnerLocked = (item: SpEstimateItemDTO): boolean => {
+  if (item.selectedPartnerEstimateItemDetail) {
+    emit('request-partner-release', item)
+    return true
+  }
+  return false
+}
+
 const handleQtyUpdate = (item: SpEstimateItemDTO, index: number, qty: number | string) => {
+  if (isPartnerLocked(item)) return
   const numQty = typeof qty === 'string' ? parseInt(qty) : qty
   if (numQty > 0) {
     updateItemQty(item, numQty)
@@ -120,6 +133,7 @@ const handleQtyUpdate = (item: SpEstimateItemDTO, index: number, qty: number | s
 }
 
 const handlePkgSelect = (item: SpEstimateItemDTO, index: number, value: string) => {
+  if (isPartnerLocked(item)) return
   if (!value || !item.analysisMeta.parts?.prices) return
   const prices = getPriceOptions(item)
   const pIdx = parseInt(value)
@@ -131,6 +145,10 @@ const handlePkgSelect = (item: SpEstimateItemDTO, index: number, value: string) 
 }
 
 const confirmPriceEdit = (item: SpEstimateItemDTO, index: number, event: Event) => {
+  if (isPartnerLocked(item)) {
+    editingPriceIndex.value = null
+    return
+  }
   const value = Number((event.target as HTMLInputElement).value)
   const cost = getCostPrice(item)
   if (value > 0 && value !== cost) {
@@ -227,8 +245,8 @@ defineExpose({ scrollEl })
             <th class="px-3 text-xs font-medium text-gray-400 uppercase w-36">PKG</th>
             <th class="px-3 text-xs font-medium text-gray-400 uppercase w-14">MOQ</th>
             <th class="px-3 text-xs font-medium text-gray-400 uppercase text-right w-20">원가</th>
-            <th class="px-3 text-xs font-medium text-gray-400 uppercase text-right w-20">마진율</th>
-            <th class="px-3 text-xs font-medium text-gray-400 uppercase text-right w-24">판매가</th>
+            <th v-if="mode !== 'purchase'" class="px-3 text-xs font-medium text-gray-400 uppercase text-right w-20">마진율</th>
+            <th v-if="mode !== 'purchase'" class="px-3 text-xs font-medium text-gray-400 uppercase text-right w-24">판매가</th>
             <th class="px-3 text-xs font-medium text-gray-400 uppercase text-right w-24">소계</th>
             <th class="px-3 text-xs font-medium text-gray-400 uppercase w-24">MATCH</th>
             <th class="px-1 text-center w-10">
@@ -335,7 +353,7 @@ defineExpose({ scrollEl })
             </td>
 
             <!-- 마진율 -->
-            <td class="px-3 text-right tabular-nums" @click.stop>
+            <td v-if="mode !== 'purchase'" class="px-3 text-right tabular-nums" @click.stop>
               <template v-if="item.analysisMeta.isPcb && getCostPrice(item) > 0">
                 <!-- 편집 모드 -->
                 <div v-if="editingMarginIndex === index" class="flex items-center justify-end gap-1">
@@ -399,7 +417,7 @@ defineExpose({ scrollEl })
             </td>
 
             <!-- 판매가 -->
-            <td class="px-3 text-right" @click.stop>
+            <td v-if="mode !== 'purchase'" class="px-3 text-right" @click.stop>
               <template v-if="item.analysisMeta.isPcb && getCostPrice(item) > 0">
                 <!-- 편집 모드 -->
                 <div v-if="editingPriceIndex === index" class="flex items-center justify-end gap-1">

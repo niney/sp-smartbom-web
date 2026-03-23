@@ -20,7 +20,14 @@ const menuItems: MenuItem[] = [
       { name: 'RFQ 내역', path: '/rfq-history', icon: 'file-lines' },
     ],
   },
-  { name: '주문관리', path: '/shop-order', icon: 'truck' },
+  {
+    name: '주문관리',
+    path: '/shop-order',
+    icon: 'truck',
+    children: [
+      { name: 'BOM 발주', path: '/shop-order', icon: 'file-invoice' },
+    ],
+  },
   { name: '발주', path: '/order', icon: 'cart-shopping' },
 ]
 
@@ -33,6 +40,9 @@ const isActive = (item: { name: string; path: string }) => {
   }
   if (item.name === '견적관리') {
     return route.path === '/quote'
+  }
+  if (item.name === 'BOM 발주') {
+    return route.path.startsWith('/shop-order') || route.path.startsWith('/bom-order')
   }
   return route.path.startsWith(item.path)
 }
