@@ -271,6 +271,11 @@ const handleSave = async (): Promise<boolean> => {
         }
       })
       savedFinalAmount.value = finalAmount.value
+      pcbItemList.value.forEach(item => {
+        if (item.selectedPrice) {
+          item.savedPrice = { ...item.selectedPrice }
+        }
+      })
       showToast('저장되었습니다.', 'success')
       return true
     } else {
