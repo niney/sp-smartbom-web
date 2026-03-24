@@ -78,7 +78,7 @@ interface Value {
 }
 
 export interface SelectedPrice {
-  pkg: string
+  pkg: string | null
   breakQuantity: number
   unitPrice: number
   qty: number
