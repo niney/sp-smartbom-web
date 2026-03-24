@@ -157,8 +157,8 @@ export const getSalePrice = (item: SpEstimateItemDTO, globalMarginRate?: number)
     return item.analysisMeta.priceOverride.unitPrice
   }
   const cost = getCostPrice(item)
-  if (item.analysisMeta.itemMarginRate != null && cost > 0) {
-    return cost * (1 + item.analysisMeta.itemMarginRate / 100)
+  if (item.itemMarginRate != null && cost > 0) {
+    return cost * (1 + item.itemMarginRate / 100)
   }
   if (globalMarginRate && cost > 0) {
     return cost * (1 + globalMarginRate / 100)
@@ -181,14 +181,14 @@ export const getMarginRate = (item: SpEstimateItemDTO, globalMarginRate?: number
  */
 export const applyPriceOverride = (item: SpEstimateItemDTO, unitPrice: number): void => {
   item.analysisMeta.priceOverride = { unitPrice, appliedAt: new Date().toISOString() }
-  item.analysisMeta.itemMarginRate = undefined
+  item.itemMarginRate = undefined
 }
 
 /**
  * 개별 마진율 적용 (priceOverride 클리어)
  */
 export const applyItemMarginRate = (item: SpEstimateItemDTO, rate: number): void => {
-  item.analysisMeta.itemMarginRate = rate
+  item.itemMarginRate = rate
   item.analysisMeta.priceOverride = undefined
 }
 

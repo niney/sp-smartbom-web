@@ -278,6 +278,7 @@ const handleSave = async (): Promise<boolean> => {
       selectedPartnerEstimateItemId: item.selectedPartnerEstimateItemDetail?.id ?? null,
       analysisMeta: JSON.stringify(item.analysisMeta),
       selectedPrice: JSON.stringify(item.selectedPrice),
+      itemMarginRate: item.itemMarginRate ?? null,
     }))
 
     const res = await authFetch(`${searchServerUrl}/api/spEstimates`, {
@@ -480,6 +481,7 @@ const fetchItem = async (silent = false) => {
         analysisMeta: meta,
         selectedPrice: price || null,
         savedPrice: item.selectedPrice,
+        itemMarginRate: item.itemMarginRate ?? meta.itemMarginRate ?? null,
         confirmedPrice: item.confirmedPrice || null,
         selectedPartnerEstimateItemDetail: item.selectedPartnerEstimateItemDetail,
         writeDate: item.writeDate,

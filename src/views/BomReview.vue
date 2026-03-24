@@ -240,6 +240,7 @@ const handleSave = async (): Promise<boolean> => {
       selectedPartnerEstimateItemId: item.selectedPartnerEstimateItemDetail?.id ?? null,
       analysisMeta: JSON.stringify(item.analysisMeta),
       selectedPrice: JSON.stringify(item.selectedPrice),
+      itemMarginRate: item.itemMarginRate ?? null,
     }))
 
     const res = await authFetch(`${searchServerUrl}/api/spEstimates`, {
@@ -455,6 +456,7 @@ const fetchItem = async (silent = false) => {
         analysisMeta: meta,
         selectedPrice: price || null,
         savedPrice: item.selectedPrice, // 서버에 마지막으로 저장된 원본 가격 (협력사 가격 미저장 여부 비교용, 서버에 전송하지 않음)
+        itemMarginRate: item.itemMarginRate ?? meta.itemMarginRate ?? null,
         selectedPartnerEstimateItemDetail: item.selectedPartnerEstimateItemDetail,
         writeDate: item.writeDate,
         modifyDate: item.modifyDate,

@@ -183,7 +183,7 @@ const handleResetPriceOverride = (item: SpEstimateItemDTO, index: number) => {
 }
 
 const handleResetMarginRate = (item: SpEstimateItemDTO, index: number) => {
-  item.analysisMeta.itemMarginRate = undefined
+  item.itemMarginRate = undefined
   emit('reset-margin-rate', index)
   emit('item-changed')
 }
@@ -365,7 +365,7 @@ defineExpose({ scrollEl })
                     class="w-16 px-1.5 py-0.5 text-sm text-right rounded border outline-none
                       bg-amber-50 border-amber-300 text-gray-800 focus:border-amber-500
                       dark:bg-amber-500/10 dark:border-amber-500/40 dark:text-gray-200 dark:focus:border-amber-400"
-                    :value="item.analysisMeta.itemMarginRate ?? (globalMarginRate || 0)"
+                    :value="item.itemMarginRate ?? (globalMarginRate || 0)"
                     step="0.1"
                     @keyup.enter="confirmMarginEdit(item, index, $event)"
                     @keyup.escape="editingMarginIndex = null"
@@ -374,7 +374,7 @@ defineExpose({ scrollEl })
                   <span class="text-[10px] text-gray-400 dark:text-gray-500">%</span>
                 </div>
                 <!-- 개별 마진율 적용 -->
-                <div v-else-if="item.analysisMeta.itemMarginRate != null" class="flex items-center justify-end gap-1.5">
+                <div v-else-if="item.itemMarginRate != null" class="flex items-center justify-end gap-1.5">
                   <button
                     class="p-0 border-0 bg-transparent cursor-pointer opacity-40 hover:opacity-100 transition-opacity text-gray-500 dark:text-gray-400"
                     title="마진율 되돌리기"

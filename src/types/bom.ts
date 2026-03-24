@@ -114,7 +114,6 @@ export interface AnalysisMeta {
   rfqChecked?: boolean
   deleted?: boolean
   parts?: Part
-  itemMarginRate?: number
   priceOverride?: {
     unitPrice: number
     appliedAt: string
@@ -160,6 +159,7 @@ export interface SpEstimateItemDTO {
   selectedPrice: SelectedPrice | null
   savedPrice?: SelectedPrice | null // 서버 원본 가격 (프론트 비교용, 서버 전송 안 함)
   confirmedPrice?: SelectedPrice | null // 주문 확정 가격
+  itemMarginRate?: number | null
   selectedPartnerEstimateItemDetail?: PartnerEstimateItemDetail | null
   writeDate?: string
   modifyDate?: string
@@ -275,7 +275,6 @@ export interface PcbItem {
     unitPrice: number
     appliedAt: string
   }
-  itemMarginRate?: number
   checked?: boolean
   rfqChecked?: boolean
   deleted?: boolean
