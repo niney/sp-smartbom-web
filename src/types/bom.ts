@@ -159,6 +159,7 @@ export interface SpEstimateItemDTO {
   analysisMeta: AnalysisMeta
   selectedPrice: SelectedPrice | null
   savedPrice?: SelectedPrice | null // 서버 원본 가격 (프론트 비교용, 서버 전송 안 함)
+  confirmedPrice?: SelectedPrice | null // 주문 확정 가격
   selectedPartnerEstimateItemDetail?: PartnerEstimateItemDetail | null
   writeDate?: string
   modifyDate?: string
@@ -182,6 +183,7 @@ export interface SpEstimateDetailDTO {
   mbEmail?: string
   mbTel?: string
   mbHp?: string
+  ordered?: boolean
   items: SpEstimateItemDTO[]
   files?: SpEstimateFile[]
 }

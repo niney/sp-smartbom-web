@@ -24,8 +24,10 @@ const props = withDefaults(defineProps<{
   globalMarginRate?: number
   deletedCount: number
   mode?: 'estimate' | 'purchase'
+  ordered?: boolean
 }>(), {
   mode: 'estimate',
+  ordered: false,
 })
 
 const emit = defineEmits<{
@@ -248,6 +250,7 @@ defineExpose({ scrollEl })
             <th v-if="mode !== 'purchase'" class="px-3 text-xs font-medium text-gray-400 uppercase text-right w-20">마진율</th>
             <th v-if="mode !== 'purchase'" class="px-3 text-xs font-medium text-gray-400 uppercase text-right w-24">판매가</th>
             <th class="px-3 text-xs font-medium text-gray-400 uppercase text-right w-24">소계</th>
+            <th v-if="ordered" class="px-3 text-xs font-medium text-gray-400 uppercase text-right w-24">견적 주문가</th>
             <th class="px-3 text-xs font-medium text-gray-400 uppercase w-24">MATCH</th>
             <th class="px-1 text-center w-10">
               <input
@@ -488,6 +491,16 @@ defineExpose({ scrollEl })
               <template v-if="item.analysisMeta.isPcb && item.selectedPrice">
                 <span class="font-medium text-gray-800 dark:text-gray-200">
                   {{ getFormattedRowTotal(item) }}
+                </span>
+              </template>
+              <template v-else>-</template>
+            </td>
+
+            <!-- 견적 주문가 -->
+            <td v-if="ordered" class="px-3 text-right tabular-nums">
+              <template v-if="item.confirmedPrice">
+                <span class="font-medium text-indigo-600 dark:text-indigo-400">
+                  {{ formatPrice(item.confirmedPrice.unitPrice) }}
                 </span>
               </template>
               <template v-else>-</template>

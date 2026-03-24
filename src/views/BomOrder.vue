@@ -30,6 +30,7 @@ const itId = route.params.itId as string
 const loading = ref(false)
 const estimateId = ref<number | null>(null)
 const itName = ref('')
+const ordered = ref(false)
 const pcbItemList = ref<SpEstimateItemDTO[]>([])
 
 // 상태
@@ -435,6 +436,7 @@ const fetchItem = async (silent = false) => {
 
     estimateId.value = estimate.id
     itName.value = estimate.itName
+    ordered.value = estimate.ordered ?? false
 
     // items를 그대로 사용하되, analysisMeta가 string이면 파싱
     pcbItemList.value = estimate.items.map(item => {
@@ -478,6 +480,7 @@ const fetchItem = async (silent = false) => {
         analysisMeta: meta,
         selectedPrice: price || null,
         savedPrice: item.selectedPrice,
+        confirmedPrice: item.confirmedPrice || null,
         selectedPartnerEstimateItemDetail: item.selectedPartnerEstimateItemDetail,
         writeDate: item.writeDate,
         modifyDate: item.modifyDate,
@@ -918,6 +921,7 @@ onMounted(() => {
         :selected-rows="selectedRows"
         :rfq-selected-rows="rfqSelectedRows"
         :deleted-count="deletedCount"
+        :ordered="ordered"
         @toggle-select="toggleSelect"
         @toggle-select-all="toggleSelectAll"
         @toggle-rfq-select="toggleRfqSelect"
