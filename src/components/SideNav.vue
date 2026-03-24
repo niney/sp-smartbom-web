@@ -26,6 +26,7 @@ const menuItems: MenuItem[] = [
     icon: 'truck',
     children: [
       { name: 'BOM 발주', path: '/shop-order', icon: 'file-invoice' },
+      { name: '발주 내역', path: '/purchase-order-history', icon: 'clipboard-list' },
     ],
   },
   { name: '발주', path: '/order', icon: 'cart-shopping' },
@@ -43,6 +44,9 @@ const isActive = (item: { name: string; path: string }) => {
   }
   if (item.name === 'BOM 발주') {
     return route.path.startsWith('/shop-order') || route.path.startsWith('/bom-order')
+  }
+  if (item.name === '발주 내역') {
+    return route.path.startsWith('/purchase-order-history')
   }
   return route.path.startsWith(item.path)
 }
