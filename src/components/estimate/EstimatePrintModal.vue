@@ -61,8 +61,7 @@ const checkedItems = computed(() => {
 })
 
 const getImageUrl = (item: SpEstimateItemDTO): string | null => {
-  const meta = typeof item.analysisMeta === 'string' ? JSON.parse(item.analysisMeta) : item.analysisMeta
-  const parts = meta.parts
+  const parts = item.pcbPart || item.analysisMeta.parts
   if (!parts) return null
   if (parts.serviceType === 'samplepcb' && (parts.size === 'AXIAL' || parts.size === 'DIP')) {
     return `${samplepcbUrl}/img/pcb/${parts.size.toLowerCase()}.jpg`
@@ -71,8 +70,7 @@ const getImageUrl = (item: SpEstimateItemDTO): string | null => {
 }
 
 const getPartName = (item: SpEstimateItemDTO): string => {
-  const meta = typeof item.analysisMeta === 'string' ? JSON.parse(item.analysisMeta) : item.analysisMeta
-  return meta.parts?.partName || meta.partNumber || '-'
+  return item.pcbPart?.partName || item.analysisMeta.parts?.partName || item.analysisMeta.partNumber || '-'
 }
 
 const getSelectedPrice = (item: SpEstimateItemDTO) => {
