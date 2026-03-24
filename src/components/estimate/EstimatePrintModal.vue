@@ -41,6 +41,11 @@ watch(() => props.isOpen, async (open) => {
     ])
     const json: CCResult<SpEstimateDetailDTO> = await estimateRes.json()
     if (json.result) {
+      // analysisMeta, selectedPrice가 문자열일 수 있으므로 정규화
+      json.data.items.forEach(item => {
+        if (typeof item.analysisMeta === 'string') item.analysisMeta = JSON.parse(item.analysisMeta)
+        if (typeof item.selectedPrice === 'string') item.selectedPrice = JSON.parse(item.selectedPrice)
+      })
       estimate.value = json.data
     }
     configSendCostLimit.value = Number(limitVal) || 0
@@ -54,10 +59,9 @@ watch(() => props.isOpen, async (open) => {
 
 const checkedItems = computed(() => {
   if (!estimate.value) return []
-  return estimate.value.items.filter(item => {
-    const meta = typeof item.analysisMeta === 'string' ? JSON.parse(item.analysisMeta) : item.analysisMeta
-    return meta.isPcb && !meta.deleted && meta.checked !== false
-  })
+  return estimate.value.items.filter(item =>
+    item.analysisMeta.isPcb && !item.analysisMeta.deleted && item.analysisMeta.checked !== false
+  )
 })
 
 const getImageUrl = (item: SpEstimateItemDTO): string | null => {
@@ -73,18 +77,15 @@ const getPartName = (item: SpEstimateItemDTO): string => {
   return item.pcbPart?.partName || item.analysisMeta.parts?.partName || item.analysisMeta.partNumber || '-'
 }
 
-const getSelectedPrice = (item: SpEstimateItemDTO) => {
-  if (!item.selectedPrice) return null
-  return typeof item.selectedPrice === 'string' ? JSON.parse(item.selectedPrice) : item.selectedPrice
-}
-
 const supplyTotal = computed(() => {
-  return Math.round(checkedItems.value.reduce((sum, item) => {
-    const sale = getSalePrice(item, estimate.value?.globalMarginRate)
-    const sp = getSelectedPrice(item)
-    const qty = sp?.qty || 0
-    return sum + sale * qty
-  }, 0))
+  return Math.round(
+    checkedItems.value
+      .filter(item => item.selectedPrice)
+      .reduce((sum, item) => {
+        const sale = getSalePrice(item, estimate.value?.globalMarginRate)
+        return sum + sale * item.selectedPrice!.qty
+      }, 0)
+  )
 })
 
 const shippingFee = computed(() => estimate.value?.shippingFee ?? 0)
@@ -214,12 +215,12 @@ const handlePrint = () => {
                 </div>
               </td>
               <td class="border border-gray-300 px-1.5 font-medium align-middle">{{ getPartName(item) }}</td>
-              <td class="border border-gray-300 px-1.5 text-center align-middle">{{ getSelectedPrice(item)?.moq ?? '-' }}</td>
-              <td class="border border-gray-300 px-1.5 text-center align-middle">{{ getSelectedPrice(item)?.qty ?? '-' }}</td>
-              <td class="border border-gray-300 px-1.5 text-center align-middle">{{ getSelectedPrice(item)?.stock ?? '-' }}</td>
-              <td class="border border-gray-300 px-1.5 text-right tabular-nums align-middle">{{ formatPrice(getSalePrice(item, estimate.globalMarginRate)) }}</td>
+              <td class="border border-gray-300 px-1.5 text-center align-middle">{{ item.selectedPrice?.moq ?? '-' }}</td>
+              <td class="border border-gray-300 px-1.5 text-center align-middle">{{ item.selectedPrice?.qty ?? '-' }}</td>
+              <td class="border border-gray-300 px-1.5 text-center align-middle">{{ item.selectedPrice?.stock ?? '-' }}</td>
+              <td class="border border-gray-300 px-1.5 text-right tabular-nums align-middle">{{ formatPrice(Math.round(getSalePrice(item, estimate.globalMarginRate))) }}</td>
               <td class="border border-gray-300 px-1.5 text-right tabular-nums font-medium align-middle">
-                {{ formatPrice(Math.round(getSalePrice(item, estimate.globalMarginRate) * (getSelectedPrice(item)?.qty || 0))) }}
+                {{ formatPrice(Math.round(getSalePrice(item, estimate.globalMarginRate) * (item.selectedPrice?.qty || 0))) }}
               </td>
             </tr>
           </tbody>
