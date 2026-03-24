@@ -75,6 +75,18 @@ const formatPrice = (price: number | null | undefined) => {
   return price.toLocaleString() + '원'
 }
 
+const getOrderUnitPrice = (item: OrderItem): number | null => {
+  if (!item.orderSelectedPrice) return null
+  const sp = typeof item.orderSelectedPrice === 'string' ? JSON.parse(item.orderSelectedPrice) : item.orderSelectedPrice
+  return sp?.unitPrice ?? null
+}
+
+const getOrderQty = (item: OrderItem): number => {
+  if (!item.orderSelectedPrice) return item.qty
+  const sp = typeof item.orderSelectedPrice === 'string' ? JSON.parse(item.orderSelectedPrice) : item.orderSelectedPrice
+  return sp?.qty ?? item.qty
+}
+
 const statusStyle = (status: string | null) => {
   if (!status) return 'bg-gray-100 text-gray-600 dark:bg-gray-700 dark:text-gray-400'
   const s = status.toLowerCase()
@@ -114,6 +126,22 @@ onMounted(() => {
       >
         {{ estimateStatus() }}
       </span>
+
+      <!-- 뷰 전환 -->
+      <div class="ml-auto inline-flex rounded-lg border border-gray-200 dark:border-gray-600 overflow-hidden">
+        <router-link
+          :to="{ name: 'PurchaseOrderDetail', params: { itId } }"
+          class="px-3 py-1.5 text-xs font-medium transition-colors bg-indigo-500 text-white"
+        >
+          상세
+        </router-link>
+        <router-link
+          :to="{ name: 'PurchaseOrderComparison', params: { itId } }"
+          class="px-3 py-1.5 text-xs font-medium transition-colors border-l border-gray-200 dark:border-gray-600 bg-transparent text-gray-600 hover:bg-gray-50 dark:text-gray-400 dark:hover:bg-gray-700"
+        >
+          비교
+        </router-link>
+      </div>
     </div>
 
     <!-- 로딩 -->
@@ -172,7 +200,7 @@ onMounted(() => {
               <th class="px-3 py-2.5 font-medium">설명</th>
               <th class="px-3 py-2.5 font-medium">제조사</th>
               <th class="px-3 py-2.5 font-medium text-center w-16">수량</th>
-              <th class="px-3 py-2.5 font-medium text-right w-24">단가</th>
+              <th class="px-3 py-2.5 font-medium text-right w-24">발주 단가</th>
               <th class="px-3 py-2.5 font-medium w-24">상태</th>
               <th class="px-3 py-2.5 font-medium w-28">납기일</th>
             </tr>
@@ -190,8 +218,8 @@ onMounted(() => {
               <td class="px-5 py-2.5 font-medium text-gray-900 dark:text-white">{{ item.partName || '-' }}</td>
               <td class="px-3 py-2.5 text-gray-600 dark:text-gray-400">{{ item.description || '-' }}</td>
               <td class="px-3 py-2.5 text-gray-600 dark:text-gray-400">{{ item.manufacturerName || '-' }}</td>
-              <td class="px-3 py-2.5 text-center text-gray-700 dark:text-gray-300">{{ item.qty }}</td>
-              <td class="px-3 py-2.5 text-right text-gray-900 dark:text-white">{{ formatPrice(item.price) }}</td>
+              <td class="px-3 py-2.5 text-center text-gray-700 dark:text-gray-300">{{ getOrderQty(item) }}</td>
+              <td class="px-3 py-2.5 text-right text-gray-900 dark:text-white">{{ formatPrice(getOrderUnitPrice(item)) }}</td>
               <td class="px-3 py-2.5">
                 <span
                   v-if="item.orderStatus"

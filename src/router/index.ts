@@ -54,6 +54,11 @@ const router = createRouter({
           component: () => import('../views/PurchaseOrderDetail.vue'),
         },
         {
+          path: 'purchase-order-history/:itId/comparison',
+          name: 'PurchaseOrderComparison',
+          component: () => import('../views/PurchaseOrderComparison.vue'),
+        },
+        {
           path: 'rfq-history',
           name: 'RfqHistory',
           component: () => import('../views/RfqHistory.vue'),
