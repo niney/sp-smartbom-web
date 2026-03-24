@@ -150,25 +150,29 @@ const handlePrint = () => {
           <div class="border border-gray-300 rounded-md p-3">
             <div class="font-bold text-gray-500 tracking-wider mb-2 border-b border-gray-200 pb-1" style="font-size: 10px">수 신</div>
             <table class="w-full" style="font-size: 10px">
-              <tr><td class="text-gray-500 w-14 py-px">회사명</td><td class="font-medium">{{ estimate.mbName || '-' }}</td></tr>
-              <tr><td class="text-gray-500 py-px">부서</td><td>-</td></tr>
-              <tr><td class="text-gray-500 py-px">이름</td><td>{{ estimate.mbName || '-' }}</td></tr>
-              <tr><td class="text-gray-500 py-px">연락처</td><td>{{ estimate.mbHp || estimate.mbTel || '-' }}</td></tr>
-              <tr><td class="text-gray-500 py-px">이메일</td><td>{{ estimate.mbEmail || '-' }}</td></tr>
-              <tr><td class="py-px" colspan="2">&nbsp;</td></tr>
-              <tr><td class="py-px" colspan="2">&nbsp;</td></tr>
+              <tbody>
+                <tr><td class="text-gray-500 w-14 py-px">회사명</td><td class="font-medium">{{ estimate.mbName || '-' }}</td></tr>
+                <tr><td class="text-gray-500 py-px">부서</td><td>-</td></tr>
+                <tr><td class="text-gray-500 py-px">이름</td><td>{{ estimate.mbName || '-' }}</td></tr>
+                <tr><td class="text-gray-500 py-px">연락처</td><td>{{ estimate.mbHp || estimate.mbTel || '-' }}</td></tr>
+                <tr><td class="text-gray-500 py-px">이메일</td><td>{{ estimate.mbEmail || '-' }}</td></tr>
+                <tr><td class="py-px" colspan="2">&nbsp;</td></tr>
+                <tr><td class="py-px" colspan="2">&nbsp;</td></tr>
+              </tbody>
             </table>
           </div>
           <!-- 발신 -->
           <div class="border border-gray-300 rounded-md p-3">
             <div class="font-bold text-gray-500 tracking-wider mb-2 border-b border-gray-200 pb-1" style="font-size: 10px">발 신</div>
             <table class="w-full" style="font-size: 10px">
-              <tr><td class="text-gray-500 w-14 py-px">회사명</td><td class="font-medium">(주)샘플피씨비</td></tr>
-              <tr><td class="text-gray-500 py-px">대표</td><td>오혜영</td></tr>
-              <tr><td class="text-gray-500 py-px align-top">주소</td><td>경기도 광명시 하안로 60<br/>광명SK테크노파크 A-1303,1407</td></tr>
-              <tr><td class="text-gray-500 py-px">연락처</td><td>010-1234-5678</td></tr>
-              <tr><td class="text-gray-500 py-px">담당자</td><td>오혜영 대표</td></tr>
-              <tr><td class="text-gray-500 py-px">이메일</td><td>info@samplepcb.co.kr</td></tr>
+              <tbody>
+                <tr><td class="text-gray-500 w-14 py-px">회사명</td><td class="font-medium">(주)샘플피씨비</td></tr>
+                <tr><td class="text-gray-500 py-px">대표</td><td>오혜영</td></tr>
+                <tr><td class="text-gray-500 py-px align-top">주소</td><td>경기도 광명시 하안로 60<br/>광명SK테크노파크 A-1303,1407</td></tr>
+                <tr><td class="text-gray-500 py-px">연락처</td><td>010-1234-5678</td></tr>
+                <tr><td class="text-gray-500 py-px">담당자</td><td>오혜영 대표</td></tr>
+                <tr><td class="text-gray-500 py-px">이메일</td><td>info@samplepcb.co.kr</td></tr>
+              </tbody>
             </table>
           </div>
         </div>
@@ -226,39 +230,41 @@ const handlePrint = () => {
         <!-- 금액 요약 -->
         <div class="flex justify-end">
           <table class="border-collapse" style="width: 260px; font-size: 10px">
-            <tr>
-              <td class="text-gray-500 py-0.5 pr-3">운송료</td>
-              <td class="text-right tabular-nums py-0.5">{{ formatPrice(shippingFee) }}원</td>
-            </tr>
-            <tr>
-              <td class="text-gray-500 py-0.5 pr-3">구매대행 관리비</td>
-              <td class="text-right tabular-nums py-0.5">{{ formatPrice(managementFee) }}원</td>
-            </tr>
-            <tr>
-              <td class="text-gray-500 py-0.5 pr-3">공급가</td>
-              <td class="text-right tabular-nums py-0.5">{{ formatPrice(supplyTotal) }}원</td>
-            </tr>
-            <tr class="border-t-2 border-gray-800">
-              <td class="font-bold py-1 pr-3">공급가 합계</td>
-              <td class="text-right tabular-nums font-bold py-1">{{ formatPrice(supplySubtotal) }}원</td>
-            </tr>
-            <tr>
-              <td class="text-gray-500 py-0.5 pr-3">부가가치세(10%)</td>
-              <td class="text-right tabular-nums py-0.5">{{ formatPrice(vat) }}원</td>
-            </tr>
-            <tr>
-              <td class="text-gray-500 py-0.5 pr-3">
-                배송비
-                <span v-if="configSendCostLimit > 0" class="text-gray-400" style="font-size: 9px">
-                  ({{ formatPrice(configSendCostLimit) }}원 이상 무료)
-                </span>
-              </td>
-              <td class="text-right tabular-nums py-0.5">{{ formatPrice(deliveryFee) }}원</td>
-            </tr>
-            <tr class="border-t-2 border-gray-800">
-              <td class="font-bold py-1 pr-3" style="font-size: 12px">총합계</td>
-              <td class="text-right tabular-nums font-bold py-1" style="font-size: 12px">{{ formatPrice(grandTotal) }}원</td>
-            </tr>
+            <tbody>
+              <tr>
+                <td class="text-gray-500 py-0.5 pr-3">운송료</td>
+                <td class="text-right tabular-nums py-0.5">{{ formatPrice(shippingFee) }}원</td>
+              </tr>
+              <tr>
+                <td class="text-gray-500 py-0.5 pr-3">구매대행 관리비</td>
+                <td class="text-right tabular-nums py-0.5">{{ formatPrice(managementFee) }}원</td>
+              </tr>
+              <tr>
+                <td class="text-gray-500 py-0.5 pr-3">공급가</td>
+                <td class="text-right tabular-nums py-0.5">{{ formatPrice(supplyTotal) }}원</td>
+              </tr>
+              <tr class="border-t-2 border-gray-800">
+                <td class="font-bold py-1 pr-3">공급가 합계</td>
+                <td class="text-right tabular-nums font-bold py-1">{{ formatPrice(supplySubtotal) }}원</td>
+              </tr>
+              <tr>
+                <td class="text-gray-500 py-0.5 pr-3">부가가치세(10%)</td>
+                <td class="text-right tabular-nums py-0.5">{{ formatPrice(vat) }}원</td>
+              </tr>
+              <tr>
+                <td class="text-gray-500 py-0.5 pr-3">
+                  배송비
+                  <span v-if="configSendCostLimit > 0" class="text-gray-400" style="font-size: 9px">
+                    ({{ formatPrice(configSendCostLimit) }}원 이상 무료)
+                  </span>
+                </td>
+                <td class="text-right tabular-nums py-0.5">{{ formatPrice(deliveryFee) }}원</td>
+              </tr>
+              <tr class="border-t-2 border-gray-800">
+                <td class="font-bold py-1 pr-3" style="font-size: 12px">총합계</td>
+                <td class="text-right tabular-nums font-bold py-1" style="font-size: 12px">{{ formatPrice(grandTotal) }}원</td>
+              </tr>
+            </tbody>
           </table>
         </div>
       </div>
