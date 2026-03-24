@@ -3,6 +3,7 @@ import { ref, onMounted, computed } from 'vue'
 import { useRouter } from 'vue-router'
 import moment from 'moment'
 import { authFetch } from '../services/fetchService'
+import EstimatePrintModal from '../components/estimate/EstimatePrintModal.vue'
 
 const router = useRouter()
 
@@ -86,6 +87,14 @@ const openEstimate = (itId: string) => {
   window.open(`${samplepcbUrl}/shop/estimate_form.php?it_id=${itId}`, '_blank', `width=${width},height=${height},left=${left},top=${top}`)
 }
 
+const estimateV2Open = ref(false)
+const estimateV2ItId = ref('')
+
+const openEstimateV2 = (itId: string) => {
+  estimateV2ItId.value = itId
+  estimateV2Open.value = true
+}
+
 onMounted(() => {
   fetchEstimates()
 })
@@ -147,6 +156,12 @@ onMounted(() => {
                 >
                   견적서
                 </button>
+                <button
+                  @click="openEstimateV2(est.itId)"
+                  class="cursor-pointer rounded-lg border border-indigo-200 bg-indigo-50 px-3 py-1 text-xs font-medium text-indigo-600 hover:bg-indigo-100 dark:border-indigo-500/30 dark:bg-indigo-500/10 dark:text-indigo-400 dark:hover:bg-indigo-500/20"
+                >
+                  견적서(v2)
+                </button>
               </div>
             </td>
             <td class="px-4 py-3 text-center text-gray-700 dark:text-gray-300">{{ est.itemCount ?? 0 }}</td>
@@ -200,5 +215,11 @@ onMounted(() => {
         다음
       </button>
     </div>
+
+    <EstimatePrintModal
+      :is-open="estimateV2Open"
+      :it-id="estimateV2ItId"
+      @close="estimateV2Open = false"
+    />
   </div>
 </template>
