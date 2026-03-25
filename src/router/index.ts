@@ -18,10 +18,7 @@ const router = createRouter({
       children: [
         {
           path: '',
-          redirect: () => {
-            const { role } = useCurrentUser()
-            return ROLE_DEFAULT_ROUTE[role.value]
-          },
+          redirect: '/quote',
         },
         {
           path: 'quote',
@@ -116,7 +113,9 @@ router.beforeEach(async (to) => {
   const { role, loadUser } = useCurrentUser()
   loadUser()
 
-  if (to.name === 'AccessDenied') return true
+  if (to.name === 'AccessDenied') {
+    return role.value === 'GENERAL' ? true : { path: ROLE_DEFAULT_ROUTE[role.value], replace: true }
+  }
 
   const requiredRoles = to.meta.requiredRoles
   if (!requiredRoles || requiredRoles.length === 0) return true
