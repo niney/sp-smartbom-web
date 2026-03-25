@@ -246,12 +246,12 @@ defineExpose({ scrollEl })
             <th class="px-3 text-xs font-medium text-gray-400 uppercase w-20">SUPPLIER</th>
             <th class="px-3 text-xs font-medium text-gray-400 uppercase w-36">PKG</th>
             <th class="px-3 text-xs font-medium text-gray-400 uppercase w-14">MOQ</th>
-            <th class="px-3 text-xs font-medium text-gray-400 uppercase text-right w-20">발주단가</th>
+            <th class="px-3 text-xs font-medium text-gray-400 uppercase text-right w-20">공급가</th>
             <th v-if="mode !== 'purchase'" class="px-3 text-xs font-medium text-gray-400 uppercase text-right w-20">마진율</th>
             <th v-if="mode !== 'purchase'" class="px-3 text-xs font-medium text-gray-400 uppercase text-right w-24">판매가</th>
             <th class="px-3 text-xs font-medium text-gray-400 uppercase text-right w-24">소계</th>
-            <th v-if="ordered" class="px-3 text-xs font-medium text-gray-400 uppercase text-right w-24">견적단가</th>
-            <th v-if="ordered" class="px-3 text-xs font-medium text-gray-400 uppercase text-right w-24">주문단가</th>
+            <th v-if="ordered" class="px-3 text-xs font-medium text-gray-400 uppercase text-right w-24">참고단가</th>
+            <th v-if="ordered" class="px-3 text-xs font-medium text-gray-400 uppercase text-right w-24">고객단가</th>
             <th class="px-3 text-xs font-medium text-gray-400 uppercase w-24">MATCH</th>
             <th class="px-1 text-center w-10">
               <input
@@ -341,7 +341,7 @@ defineExpose({ scrollEl })
               <template v-else>-</template>
             </td>
 
-            <!-- 발주단가 -->
+            <!-- 공급가 -->
             <td class="px-3 text-right tabular-nums" :class="item.selectedPartnerEstimateItemDetail?.selectedPrice
               ? (item.savedPrice?.unitPrice !== item.selectedPartnerEstimateItemDetail.selectedPrice.unitPrice ? 'text-amber-600 dark:text-amber-400' : 'text-teal-600 dark:text-teal-400')
               : 'text-gray-700 dark:text-gray-300'">
@@ -441,7 +441,7 @@ defineExpose({ scrollEl })
                 <div v-else-if="item.analysisMeta.priceOverride" class="flex items-center justify-end gap-1.5">
                   <button
                     class="p-0 border-0 bg-transparent cursor-pointer opacity-40 hover:opacity-100 transition-opacity text-gray-500 dark:text-gray-400"
-                    title="발주단가로 되돌리기"
+                    title="공급가로 되돌리기"
                     @click="handleResetPriceOverride(item, index)"
                   >
                     <svg class="w-2.5 h-2.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2">
@@ -468,7 +468,7 @@ defineExpose({ scrollEl })
                     {{ formatPrice(Math.round(getSalePrice(item, globalMarginRate))) }}
                   </span>
                 </div>
-                <!-- 기본 (발주단가 동일) -->
+                <!-- 기본 (공급가 동일) -->
                 <div v-else class="flex items-center justify-end gap-1.5">
                   <button
                     class="p-0 border-0 bg-transparent cursor-pointer opacity-0 group-hover:opacity-40 hover:!opacity-100 transition-opacity text-gray-500 dark:text-gray-400"
@@ -497,7 +497,7 @@ defineExpose({ scrollEl })
               <template v-else>-</template>
             </td>
 
-            <!-- 견적단가 -->
+            <!-- 참고단가 -->
             <td v-if="ordered" class="px-3 text-right tabular-nums">
               <template v-if="item.confirmedPrice">
                 <span class="font-medium text-indigo-600 dark:text-indigo-400">
@@ -507,7 +507,7 @@ defineExpose({ scrollEl })
               <template v-else>-</template>
             </td>
 
-            <!-- 주문단가 (마진 적용) -->
+            <!-- 고객단가 (마진 적용) -->
             <td v-if="ordered" class="px-3 text-right tabular-nums">
               <template v-if="item.confirmedPrice && item.confirmedPrice.unitPrice > 0">
                 <span class="font-medium text-emerald-600 dark:text-emerald-400">
