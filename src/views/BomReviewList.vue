@@ -4,6 +4,7 @@ import { useRouter } from 'vue-router'
 import moment from 'moment'
 import { authFetch } from '../services/fetchService'
 import EstimatePrintModal from '../components/estimate/EstimatePrintModal.vue'
+import EstimateMailModal from '../components/estimate/EstimateMailModal.vue'
 
 const router = useRouter()
 
@@ -95,6 +96,18 @@ const openEstimateV2 = (itId: string) => {
   estimateV2Open.value = true
 }
 
+const mailModalOpen = ref(false)
+const mailModalItId = ref('')
+const mailModalEmail = ref('')
+const mailModalName = ref('')
+
+const openMailModal = (est: Estimate) => {
+  mailModalItId.value = est.itId
+  mailModalEmail.value = est.mbEmail || ''
+  mailModalName.value = est.mbName || ''
+  mailModalOpen.value = true
+}
+
 onMounted(() => {
   fetchEstimates()
 })
@@ -162,6 +175,12 @@ onMounted(() => {
                 >
                   견적서(v2)
                 </button>
+                <button
+                  @click="openMailModal(est)"
+                  class="cursor-pointer rounded-lg border border-green-200 bg-green-50 px-3 py-1 text-xs font-medium text-green-600 hover:bg-green-100 dark:border-green-500/30 dark:bg-green-500/10 dark:text-green-400 dark:hover:bg-green-500/20"
+                >
+                  메일
+                </button>
               </div>
             </td>
             <td class="px-4 py-3 text-center text-gray-700 dark:text-gray-300">{{ est.itemCount ?? 0 }}</td>
@@ -220,6 +239,14 @@ onMounted(() => {
       :is-open="estimateV2Open"
       :it-id="estimateV2ItId"
       @close="estimateV2Open = false"
+    />
+
+    <EstimateMailModal
+      :is-open="mailModalOpen"
+      :it-id="mailModalItId"
+      :email="mailModalEmail"
+      :name="mailModalName"
+      @close="mailModalOpen = false"
     />
   </div>
 </template>
