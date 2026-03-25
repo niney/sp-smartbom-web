@@ -27,6 +27,10 @@ function storeToken(token: string, expiresIn: number): void {
   sessionStorage.setItem(EXPIRY_KEY, String(Date.now() + expiresIn * 1000 - EXPIRY_BUFFER))
 }
 
+export function getToken(): string | null {
+  return getStoredToken()
+}
+
 export function clearToken(): void {
   sessionStorage.removeItem(TOKEN_KEY)
   sessionStorage.removeItem(EXPIRY_KEY)
