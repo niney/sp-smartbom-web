@@ -74,7 +74,7 @@ const getImageUrl = (item: SpEstimateItemDTO): string | null => {
 }
 
 const getPartName = (item: SpEstimateItemDTO): string => {
-  return item.pcbPart?.partName || item.analysisMeta.parts?.partName || item.analysisMeta.partNumber || '-'
+  return item.pcbPart?.partName || item.analysisMeta.parts?.partName || item.analysisMeta.partNumber?.[0] || '-'
 }
 
 const supplyTotal = computed(() => {

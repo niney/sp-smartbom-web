@@ -132,7 +132,10 @@ export interface PcbPart {
   offerName: string | null
   partName: string
   partsPackaging: string | null
+  photoUrl?: string | null
   price: number
+  serviceType?: string | null
+  size?: string | null
   smallCategory: string | null
 }
 

@@ -495,7 +495,7 @@ const fetchItem = async (silent = false) => {
         analysisMeta: meta,
         selectedPrice: price || null,
         savedPrice: item.selectedPrice,
-        itemMarginRate: item.itemMarginRate ?? meta.itemMarginRate ?? null,
+        itemMarginRate: item.itemMarginRate ?? null,
         confirmedPrice: item.confirmedPrice || null,
         selectedPartnerEstimateItemDetail: item.selectedPartnerEstimateItemDetail,
         writeDate: item.writeDate,
