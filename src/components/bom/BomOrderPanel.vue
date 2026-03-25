@@ -11,6 +11,7 @@ const props = withDefaults(defineProps<{
   orderSummary: OrderSummary
   totalAmount: number
   finalAmount: number
+  orderSaleTotal?: number
   marginSummary?: MarginSummary
   customerInfo: { mbName?: string; mbEmail?: string; mbTel?: string; mbHp?: string }
   hasUnsavedComparison?: boolean
@@ -236,6 +237,21 @@ const handleGlobalMarginInput = (event: Event) => {
                   class="text-xs font-medium ml-0.5"
                   :class="hasUnsavedComparison ? 'text-amber-500/60 dark:text-amber-400/60' : 'text-blue-500/60 dark:text-blue-400/60'"
                 >원</span>
+              </div>
+            </div>
+            <!-- 주문단가 합계 -->
+            <div
+              v-if="orderSaleTotal != null"
+              class="rounded-lg p-3 border bg-gradient-to-br from-emerald-50 to-teal-50/50 border-emerald-200/60 dark:from-emerald-500/[0.08] dark:to-teal-500/[0.04] dark:border-emerald-500/15"
+            >
+              <div class="text-[10px] font-medium mb-1 text-gray-500 dark:text-gray-400">
+                주문단가 합계 <span class="text-gray-400 dark:text-gray-600">(VAT 별도)</span>
+              </div>
+              <div class="text-right">
+                <span class="text-xl font-bold tabular-nums tracking-tight text-emerald-600 dark:text-emerald-400">
+                  {{ formatPrice(orderSaleTotal) }}
+                </span>
+                <span class="text-xs font-medium ml-0.5 text-emerald-500/60 dark:text-emerald-400/60">원</span>
               </div>
             </div>
             <button

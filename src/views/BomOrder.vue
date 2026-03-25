@@ -371,6 +371,20 @@ const totalAmount = computed(() =>
 
 const finalAmount = computed(() => totalAmount.value)
 
+// 주문단가 합계 (confirmedPrice에 마진율 적용)
+const orderSaleTotal = computed(() =>
+  Math.round(
+    pcbItemList.value
+      .filter((_, idx) => selectedRows.value.has(idx))
+      .filter(item => item.confirmedPrice && item.confirmedPrice.unitPrice > 0)
+      .reduce((sum, item) => {
+        const rate = item.itemMarginRate ?? orderSummary.value.globalMarginRate ?? 0
+        const salePrice = item.confirmedPrice!.unitPrice * (1 + rate / 100)
+        return sum + salePrice * item.confirmedPrice!.qty
+      }, 0)
+  )
+)
+
 const savedFinalAmount = ref<number | null>(null)
 const hasUnsavedChanges = computed(() =>
   savedFinalAmount.value !== null && finalAmount.value !== savedFinalAmount.value
@@ -512,6 +526,7 @@ const fetchItem = async (silent = false) => {
     // 주문 요약 복원
     orderSummary.value.expectedDelivery = estimate.expectedDelivery ?? '2주'
     if (estimate.memo != null) orderSummary.value.memo = estimate.memo
+    if (estimate.globalMarginRate != null) orderSummary.value.globalMarginRate = estimate.globalMarginRate
 
     nextTick(syncRowHeights)
   } catch (e) {
@@ -743,6 +758,7 @@ onMounted(() => {
       :order-summary="orderSummary"
       :total-amount="totalAmount"
       :final-amount="finalAmount"
+      :order-sale-total="orderSaleTotal"
       :customer-info="customerInfo"
       :has-unsaved-comparison="hasUnsavedChanges"
       @update:expected-delivery="orderSummary.expectedDelivery = $event"
