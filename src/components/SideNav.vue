@@ -1,35 +1,51 @@
 <script setup lang="ts">
+import { computed } from 'vue'
 import { useRoute } from 'vue-router'
+import { useCurrentUser } from '../composables/useCurrentUser'
+import type { UserRole } from '../types/auth'
 
 const route = useRoute()
+const { role } = useCurrentUser()
 
 interface MenuItem {
   name: string
   path: string
   icon: string
-  children?: { name: string; path: string; icon: string }[]
+  roles: UserRole[]
+  children?: { name: string; path: string; icon: string; roles: UserRole[] }[]
 }
 
-const menuItems: MenuItem[] = [
+const allMenuItems: MenuItem[] = [
   {
     name: '견적관리',
     path: '/quote',
     icon: 'file-invoice-dollar',
+    roles: ['ADMIN'],
     children: [
-      { name: 'BOM 검토', path: '/bom-review', icon: 'list-check' },
-      { name: 'RFQ 내역', path: '/rfq-history', icon: 'file-lines' },
+      { name: 'BOM 검토', path: '/bom-review', icon: 'list-check', roles: ['ADMIN'] },
+      { name: 'RFQ 내역', path: '/rfq-history', icon: 'file-lines', roles: ['ADMIN', 'PARTNER'] },
     ],
   },
   {
     name: '주문관리',
     path: '/shop-order',
     icon: 'truck',
+    roles: ['ADMIN'],
     children: [
-      { name: 'BOM 발주', path: '/shop-order', icon: 'file-invoice' },
-      { name: '발주 내역', path: '/purchase-order-history', icon: 'clipboard-list' },
+      { name: 'BOM 발주', path: '/shop-order', icon: 'file-invoice', roles: ['ADMIN'] },
+      { name: '발주 내역', path: '/purchase-order-history', icon: 'clipboard-list', roles: ['ADMIN', 'PARTNER'] },
     ],
   },
 ]
+
+const menuItems = computed(() => {
+  return allMenuItems
+    .map(item => {
+      const visibleChildren = item.children?.filter(c => c.roles.includes(role.value))
+      return { ...item, children: visibleChildren }
+    })
+    .filter(item => item.children && item.children.length > 0)
+})
 
 const isActive = (item: { name: string; path: string }) => {
   if (item.name === 'BOM 검토') {
@@ -69,7 +85,7 @@ const isParentActive = (item: MenuItem) => {
           <!-- 하위 메뉴가 있는 항목 -->
           <template v-if="item.children">
             <router-link
-              :to="item.path"
+              :to="item.children?.[0]?.path ?? item.path"
               class="flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-colors"
               :class="isParentActive(item)
                 ? 'bg-gray-100 text-gray-900 dark:bg-gray-700 dark:text-white'

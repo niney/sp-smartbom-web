@@ -1,85 +1,118 @@
 import { createRouter, createWebHistory } from 'vue-router'
 import DefaultLayout from '../layouts/DefaultLayout.vue'
 import { ensureAuth } from '../services/authService'
+import { useCurrentUser } from '../composables/useCurrentUser'
+import { ROLE_DEFAULT_ROUTE } from '../types/auth'
 
 const router = createRouter({
   history: createWebHistory('/smartbom/'),
   routes: [
+    {
+      path: '/access-denied',
+      name: 'AccessDenied',
+      component: () => import('../views/AccessDenied.vue'),
+    },
     {
       path: '/',
       component: DefaultLayout,
       children: [
         {
           path: '',
-          redirect: '/quote',
+          redirect: () => {
+            const { role } = useCurrentUser()
+            return ROLE_DEFAULT_ROUTE[role.value]
+          },
         },
         {
           path: 'quote',
           name: 'QuoteManagement',
           component: () => import('../views/QuoteManagement.vue'),
+          meta: { requiredRoles: ['ADMIN'] },
         },
         {
           path: 'bom-review',
           name: 'BomReviewList',
           component: () => import('../views/BomReviewList.vue'),
+          meta: { requiredRoles: ['ADMIN'] },
         },
         {
           path: 'bom-review/:itId',
           name: 'BomReview',
           component: () => import('../views/BomReview.vue'),
+          meta: { requiredRoles: ['ADMIN'] },
         },
         {
           path: 'order',
           name: 'OrderManagement',
           component: () => import('../views/OrderManagement.vue'),
+          meta: { requiredRoles: ['ADMIN'] },
         },
         {
           path: 'shop-order',
           name: 'ShopOrderList',
           component: () => import('../views/ShopOrderList.vue'),
+          meta: { requiredRoles: ['ADMIN'] },
         },
         {
           path: 'bom-order/:odId/:itId',
           name: 'BomOrder',
           component: () => import('../views/BomOrder.vue'),
+          meta: { requiredRoles: ['ADMIN'] },
         },
         {
           path: 'purchase-order-history',
           name: 'PurchaseOrderHistory',
           component: () => import('../views/PurchaseOrderHistory.vue'),
+          meta: { requiredRoles: ['ADMIN', 'PARTNER'] },
         },
         {
           path: 'purchase-order-history/:itId',
           name: 'PurchaseOrderDetail',
           component: () => import('../views/PurchaseOrderDetail.vue'),
+          meta: { requiredRoles: ['ADMIN', 'PARTNER'] },
         },
         {
           path: 'purchase-order-history/:itId/comparison',
           name: 'PurchaseOrderComparison',
           component: () => import('../views/PurchaseOrderComparison.vue'),
+          meta: { requiredRoles: ['ADMIN', 'PARTNER'] },
         },
         {
           path: 'rfq-history',
           name: 'RfqHistory',
           component: () => import('../views/RfqHistory.vue'),
+          meta: { requiredRoles: ['ADMIN', 'PARTNER'] },
         },
         {
           path: 'rfq-history/:id',
           name: 'RfqDetail',
           component: () => import('../views/RfqDetail.vue'),
+          meta: { requiredRoles: ['ADMIN', 'PARTNER'] },
         },
         {
           path: 'rfq-history/:id/comparison',
           name: 'QuoteComparison',
           component: () => import('../views/QuoteComparison.vue'),
+          meta: { requiredRoles: ['ADMIN', 'PARTNER'] },
         },
       ],
     },
   ],
 })
 
-router.beforeEach(async () => {
+router.beforeEach(async (to) => {
   await ensureAuth()
+
+  const { role, loadUser } = useCurrentUser()
+  loadUser()
+
+  if (to.name === 'AccessDenied') return true
+
+  const requiredRoles = to.meta.requiredRoles
+  if (!requiredRoles || requiredRoles.length === 0) return true
+  if (requiredRoles.includes(role.value)) return true
+
+  return { path: ROLE_DEFAULT_ROUTE[role.value], replace: true }
 })
 
 export default router

@@ -1,11 +1,6 @@
-import { ref } from 'vue'
+import { ref, computed } from 'vue'
 import { getToken, clearToken } from '../services/authService'
-
-interface UserInfo {
-  mbId: string | null
-  mbName: string | null
-  mbEmail: string | null
-}
+import { deriveRole, type MemberType, type UserRole, type UserInfo } from '../types/auth'
 
 const user = ref<UserInfo | null>(null)
 
@@ -27,6 +22,13 @@ function pick(payload: Record<string, unknown>, ...keys: string[]): string | nul
   return null
 }
 
+function pickNumber(payload: Record<string, unknown>, ...keys: string[]): number | null {
+  for (const key of keys) {
+    if (typeof payload[key] === 'number') return payload[key] as number
+  }
+  return null
+}
+
 function loadUser(): void {
   const token = getToken()
   if (!token) {
@@ -38,10 +40,17 @@ function loadUser(): void {
     user.value = null
     return
   }
+
+  const memberType = (pick(payload, 'member_type', 'memberType') ?? '') as MemberType
+  const mbLevel = pickNumber(payload, 'mb_level', 'mbLevel') ?? 1
+
   user.value = {
     mbId: pick(payload, 'mb_id', 'mbId', 'sub'),
     mbName: pick(payload, 'mb_name', 'mbName', 'name'),
     mbEmail: pick(payload, 'mb_email', 'mbEmail', 'email'),
+    memberType,
+    mbLevel,
+    role: deriveRole(memberType, mbLevel),
   }
 }
 
@@ -50,9 +59,11 @@ function logout(): void {
   window.location.href = `${import.meta.env.VITE_SAMPLEPCB_URL}/bbs/logout.php`
 }
 
+const role = computed<UserRole>(() => user.value?.role ?? 'GENERAL')
+
 // 초기 로드
 loadUser()
 
 export function useCurrentUser() {
-  return { user, loadUser, logout }
+  return { user, role, loadUser, logout }
 }
