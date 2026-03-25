@@ -5,6 +5,7 @@ import moment from 'moment'
 import { authFetch } from '../services/fetchService'
 import EstimatePrintModal from '../components/estimate/EstimatePrintModal.vue'
 import EstimateMailModal from '../components/estimate/EstimateMailModal.vue'
+import { statusStyle } from '../utils/statusStyle'
 
 const router = useRouter()
 
@@ -191,7 +192,7 @@ onMounted(() => {
               </div>
             </td>
             <td class="px-4 py-3">
-              <span class="inline-block rounded-full bg-blue-50 px-2.5 py-0.5 text-xs font-medium text-blue-700 dark:bg-blue-900/30 dark:text-blue-400">
+              <span class="inline-block rounded-full px-2.5 py-0.5 text-xs font-medium" :class="statusStyle(est.status)">
                 {{ est.status?.toUpperCase() }}
               </span>
             </td>

@@ -3,6 +3,7 @@ import { ref, onMounted, computed } from 'vue'
 import { useRouter } from 'vue-router'
 import moment from 'moment'
 import { authFetch } from '../services/fetchService'
+import { statusStyle } from '../utils/statusStyle'
 
 const router = useRouter()
 
@@ -158,7 +159,7 @@ onMounted(() => {
               </div>
             </td>
             <td class="px-4 py-3">
-              <span class="inline-block rounded-full bg-emerald-50 px-2.5 py-0.5 text-xs font-medium text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-400">
+              <span class="inline-block rounded-full px-2.5 py-0.5 text-xs font-medium" :class="statusStyle(est.status)">
                 {{ est.status }}
               </span>
             </td>

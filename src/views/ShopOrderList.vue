@@ -3,6 +3,7 @@ import { ref, onMounted, computed } from 'vue'
 import { useRouter } from 'vue-router'
 import moment from 'moment'
 import { authFetch } from '../services/fetchService'
+import { statusStyle } from '../utils/statusStyle'
 
 const router = useRouter()
 
@@ -110,16 +111,6 @@ const formatPrice = (price: number) => {
   return price.toLocaleString('ko-KR')
 }
 
-const getStatusStyle = (status: string) => {
-  if (!status) return 'bg-gray-100 text-gray-600 dark:bg-gray-700 dark:text-gray-400'
-  if (status.includes('완료')) return 'bg-emerald-50 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-400'
-  if (status.includes('배송')) return 'bg-blue-50 text-blue-700 dark:bg-blue-900/30 dark:text-blue-400'
-  if (status.includes('입금')) return 'bg-indigo-50 text-indigo-700 dark:bg-indigo-900/30 dark:text-indigo-400'
-  if (status.includes('취소') || status.includes('환불')) return 'bg-red-50 text-red-700 dark:bg-red-900/30 dark:text-red-400'
-  if (status.includes('준비')) return 'bg-amber-50 text-amber-700 dark:bg-amber-900/30 dark:text-amber-400'
-  return 'bg-gray-100 text-gray-600 dark:bg-gray-700 dark:text-gray-400'
-}
-
 onMounted(() => {
   fetchOrders()
 })
@@ -202,7 +193,7 @@ onMounted(() => {
             <td class="px-4 py-3">
               <span
                 class="inline-block rounded-full px-2.5 py-0.5 text-xs font-medium"
-                :class="getStatusStyle(order.odStatus)"
+                :class="statusStyle(order.odStatus)"
               >
                 {{ order.odStatus || '-' }}
               </span>

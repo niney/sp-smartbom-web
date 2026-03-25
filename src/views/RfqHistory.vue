@@ -3,6 +3,7 @@ import { ref, onMounted, computed, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import moment from 'moment'
 import { authFetch } from '../services/fetchService'
+import { statusStyle } from '../utils/statusStyle'
 import type { EstimateDoc, EstimateDocSearchResponse, PartnerEstimate } from './RfqHistory.types'
 
 const router = useRouter()
@@ -78,18 +79,6 @@ const formatDate = (dateStr: string | null) => {
 const formatPrice = (price: number | null | undefined) => {
   if (price == null || price === 0) return '-'
   return price.toLocaleString() + '원'
-}
-
-const statusStyle = (status: string) => {
-  if (!status) return 'bg-gray-100 text-gray-600 dark:bg-gray-700 dark:text-gray-400'
-  const s = status.toLowerCase()
-  if (s.includes('완료') || s.includes('확정'))
-    return 'bg-emerald-50 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-400'
-  if (s.includes('진행') || s.includes('요청'))
-    return 'bg-blue-50 text-blue-700 dark:bg-blue-900/30 dark:text-blue-400'
-  if (s.includes('취소') || s.includes('반려'))
-    return 'bg-red-50 text-red-700 dark:bg-red-900/30 dark:text-red-400'
-  return 'bg-gray-100 text-gray-600 dark:bg-gray-700 dark:text-gray-400'
 }
 
 const goToDetail = (partner: PartnerEstimate) => {
