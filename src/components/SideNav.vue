@@ -29,7 +29,6 @@ const menuItems: MenuItem[] = [
       { name: '발주 내역', path: '/purchase-order-history', icon: 'clipboard-list' },
     ],
   },
-  { name: '발주', path: '/order', icon: 'cart-shopping' },
 ]
 
 const isActive = (item: { name: string; path: string }) => {
