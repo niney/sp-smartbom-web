@@ -104,6 +104,11 @@ const router = createRouter({
         },
       ],
     },
+    {
+      path: '/:pathMatch(.*)*',
+      name: 'NotFound',
+      redirect: '/',
+    },
   ],
 })
 
@@ -118,7 +123,9 @@ router.beforeEach(async (to) => {
   }
 
   const requiredRoles = to.meta.requiredRoles
-  if (!requiredRoles || requiredRoles.length === 0) return true
+  if (!requiredRoles || requiredRoles.length === 0) {
+    return { path: ROLE_DEFAULT_ROUTE[role.value], replace: true }
+  }
   if (requiredRoles.includes(role.value)) return true
 
   return { path: ROLE_DEFAULT_ROUTE[role.value], replace: true }
