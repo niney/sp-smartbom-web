@@ -134,6 +134,7 @@ export interface PcbPart {
   partsPackaging: string | null
   photoUrl?: string | null
   price: number
+  prices?: Price[]
   serviceType?: string | null
   size?: string | null
   smallCategory: string | null
@@ -180,6 +181,8 @@ export interface SpEstimateDetailDTO {
   finalAmount: number
   memo?: string
   globalMarginRate?: number
+  setQuantity?: number
+  spareQuantity?: number
   writeDate: string
   modifyDate: string
   mbName?: string
@@ -208,6 +211,8 @@ export interface OrderSummary {
   finalAmount: number
   memo?: string
   globalMarginRate?: number
+  setQuantity?: number
+  spareQuantity?: number
 }
 
 export interface MarginSummary {

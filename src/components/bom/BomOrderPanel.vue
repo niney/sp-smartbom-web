@@ -27,6 +27,8 @@ const emit = defineEmits<{
   'update:expected-delivery': [value: string]
   'update:memo': [value: string]
   'update:global-margin-rate': [value: number | undefined]
+  'update:set-quantity': [value: number | undefined]
+  'update:spare-quantity': [value: number | undefined]
 }>()
 
 const memoOpen = ref(false)
@@ -41,6 +43,16 @@ const getMarginColorClass = (percent: number): string => {
 const handleGlobalMarginInput = (event: Event) => {
   const val = (event.target as HTMLInputElement).value
   emit('update:global-margin-rate', val === '' ? undefined : Number(val))
+}
+
+const handleSetQuantityInput = (event: Event) => {
+  const val = (event.target as HTMLInputElement).value
+  emit('update:set-quantity', val === '' ? undefined : Math.max(1, Math.floor(Number(val))))
+}
+
+const handleSpareQuantityInput = (event: Event) => {
+  const val = (event.target as HTMLInputElement).value
+  emit('update:spare-quantity', val === '' ? undefined : Math.max(0, Math.floor(Number(val))))
 }
 </script>
 
@@ -157,6 +169,42 @@ const handleGlobalMarginInput = (event: Event) => {
                   dark:bg-white/[0.06] dark:border-white/10 dark:text-cyan-400 dark:focus:border-cyan-500/50"
                 @input="emit('update:expected-delivery', ($event.target as HTMLInputElement).value)"
               />
+            </div>
+            <!-- 세트수량 -->
+            <div v-if="mode !== 'purchase'" class="flex justify-between items-center">
+              <span class="text-gray-400 dark:text-gray-500">세트수량</span>
+              <div class="flex items-center gap-1">
+                <input
+                  type="number"
+                  :value="orderSummary.setQuantity ?? ''"
+                  placeholder="1"
+                  min="1"
+                  class="w-16 px-2 py-0.5 rounded text-right text-[13px] tabular-nums outline-none transition-colors
+                    bg-white border border-gray-200 text-indigo-600 focus:border-indigo-400
+                    dark:bg-white/[0.06] dark:border-white/10 dark:text-indigo-400 dark:focus:border-indigo-500/50
+                    [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+                  @input="handleSetQuantityInput($event)"
+                />
+                <span class="text-[10px] text-gray-400 dark:text-gray-500">세트</span>
+              </div>
+            </div>
+            <!-- 예비수량 -->
+            <div v-if="mode !== 'purchase'" class="flex justify-between items-center">
+              <span class="text-gray-400 dark:text-gray-500">예비수량</span>
+              <div class="flex items-center gap-1">
+                <input
+                  type="number"
+                  :value="orderSummary.spareQuantity ?? ''"
+                  placeholder="0"
+                  min="0"
+                  class="w-16 px-2 py-0.5 rounded text-right text-[13px] tabular-nums outline-none transition-colors
+                    bg-white border border-gray-200 text-indigo-600 focus:border-indigo-400
+                    dark:bg-white/[0.06] dark:border-white/10 dark:text-indigo-400 dark:focus:border-indigo-500/50
+                    [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+                  @input="handleSpareQuantityInput($event)"
+                />
+                <span class="text-[10px] text-gray-400 dark:text-gray-500">세트</span>
+              </div>
             </div>
             <!-- 운송료 -->
             <div v-if="mode !== 'purchase'" class="flex justify-between items-center">

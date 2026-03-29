@@ -4,7 +4,7 @@ import { useRoute, useRouter } from 'vue-router'
 import type { SpEstimateItemDTO, CCResult, OrderSummary, SpPartnerEstimateItemCreateDTO, SpEstimateDetailDTO, PartnerEstimateItemDetail, SelectedPrice } from '../types/bom'
 import { useResizePanel } from '../composables/useResizePanel'
 import { useScrollSync } from '../composables/useScrollSync'
-import { getSalePrice, calculateMarginSummary } from '../services/priceService'
+import { getSetAwareCostTotal, getSetAwareSalePrice, getSetAwarePrice, calculateMarginSummary } from '../services/priceService'
 import { getCookie, setCookie } from '../services/cookieService'
 import { authFetch } from '../services/fetchService'
 import BomOriginTable from '../components/bom/BomOriginTable.vue'
@@ -56,6 +56,8 @@ const orderSummary = ref<OrderSummary>({
   shippingFee: 30000,
   managementFee: 25000,
   finalAmount: 0,
+  setQuantity: undefined,
+  spareQuantity: undefined,
 })
 
 // Analysis 카운트
@@ -258,6 +260,8 @@ const handleSave = async (): Promise<boolean> => {
         finalAmount: finalAmount.value,
         memo: orderSummary.value.memo,
         globalMarginRate: orderSummary.value.globalMarginRate,
+        setQuantity: orderSummary.value.setQuantity,
+        spareQuantity: orderSummary.value.spareQuantity,
         items,
       }),
     })
@@ -325,18 +329,12 @@ const handleStatusChange = async (newStatus: string) => {
   }
 }
 
-// 금액 계산 (판매가 기준, 소수점 반올림)
+// 금액 계산 (원가 기준, vueline 동일 로직: getSetAwareCostTotal)
 const totalAmount = computed(() =>
-  Math.round(
-    pcbItemList.value
-      .filter((_, idx) => selectedRows.value.has(idx))
-      .filter(item => item.selectedPrice)
-      .reduce((sum, item) => {
-        const sale = getSalePrice(item, orderSummary.value.globalMarginRate)
-        const qty = item.selectedPrice!.qty
-        return sum + sale * qty
-      }, 0)
-  )
+  pcbItemList.value
+    .filter((_, idx) => selectedRows.value.has(idx))
+    .filter(item => item.selectedPrice)
+    .reduce((sum, item) => sum + getSetAwareCostTotal(item, orderSummary.value.setQuantity, orderSummary.value.spareQuantity), 0)
 )
 
 const finalAmount = computed(() =>
@@ -344,7 +342,7 @@ const finalAmount = computed(() =>
 )
 
 const marginSummary = computed(() =>
-  calculateMarginSummary(pcbItemList.value, selectedRows.value, orderSummary.value.globalMarginRate)
+  calculateMarginSummary(pcbItemList.value, selectedRows.value, orderSummary.value.globalMarginRate, orderSummary.value.setQuantity, orderSummary.value.spareQuantity)
 )
 
 const savedFinalAmount = ref<number | null>(null)
@@ -426,24 +424,17 @@ const fetchItem = async (silent = false) => {
         meta.partnerName = partnerDetail.partnerName
       }
 
-      // pcbPart → parts 매핑 (서버에서 조회한 최신 데이터 우선)
+      // analysisMeta.qty 복원 (vueline은 qty를 analysisMeta 밖에 저장하므로 여기서 보정)
+      if (meta.qty == null && item.qty) {
+        meta.qty = item.qty
+      }
+
+      // pcbPart → parts 매핑 (서버 API가 prices/priceSteps 포함하여 반환)
       if (item.pcbPart) {
         const parts = { ...item.pcbPart, id: item.pcbPart.docId || item.pcbPartDocId } as any
-        // 기존 analysisMeta.parts의 prices 보존
+        // pcbPart.prices가 없으면 기존 analysisMeta.parts의 prices 보존
         if (!parts.prices?.length && meta.parts?.prices?.length) {
           parts.prices = meta.parts.prices
-        }
-        // prices가 없고 selectedPrice가 있으면 fallback prices 생성
-        if (!parts.prices?.length && price) {
-          parts.prices = [{
-            pkg: price.pkg,
-            moq: price.moq,
-            stock: price.stock,
-            sku: '',
-            distributor: null,
-            updatedDate: null,
-            priceSteps: [{ breakQuantity: price.breakQuantity, unitPrice: price.unitPrice }],
-          }]
         }
         meta.parts = parts
       }
@@ -489,6 +480,8 @@ const fetchItem = async (silent = false) => {
     orderSummary.value.expectedDelivery = estimate.expectedDelivery ?? '2주'
     if (estimate.memo != null) orderSummary.value.memo = estimate.memo
     if (estimate.globalMarginRate != null) orderSummary.value.globalMarginRate = estimate.globalMarginRate
+    if (estimate.setQuantity != null) orderSummary.value.setQuantity = estimate.setQuantity
+    if (estimate.spareQuantity != null) orderSummary.value.spareQuantity = estimate.spareQuantity
 
     nextTick(syncRowHeights)
   } catch (e) {
@@ -716,6 +709,8 @@ onMounted(() => {
       @update:expected-delivery="orderSummary.expectedDelivery = $event"
       @update:memo="orderSummary.memo = $event"
       @update:global-margin-rate="orderSummary.globalMarginRate = $event"
+      @update:set-quantity="orderSummary.setQuantity = $event"
+      @update:spare-quantity="orderSummary.spareQuantity = $event"
       @save="handleSaveWithComparison"
     />
 

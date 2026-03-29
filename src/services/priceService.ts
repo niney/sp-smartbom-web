@@ -193,17 +193,112 @@ export const applyItemMarginRate = (item: SpEstimateItemDTO, rate: number): void
 }
 
 /**
+ * 총 수량 배수 계산 (세트수량 + 예비수량)
+ */
+export const getQuantityMultiplier = (setQuantity?: number, spareQuantity?: number): number => {
+  return (setQuantity ?? 1) + (spareQuantity ?? 0)
+}
+
+/**
+ * 아이템의 BOM 수량 (1세트당 필요 수량)
+ * analysisMeta.qty가 없으면 1로 fallback
+ */
+const getBomQty = (item: SpEstimateItemDTO): number => {
+  return item.analysisMeta.qty || 1
+}
+
+/**
+ * 수량 배수 반영 실제 구매수량 계산
+ * - 필요 수량 = bomQty × multiplier
+ * - 실제 구매수량 = max(필요 수량, 현재 주문 수량)
+ */
+export const getEffectiveQty = (item: SpEstimateItemDTO, setQuantity?: number, spareQuantity?: number): number => {
+  if (!item.selectedPrice) return 0
+  const multiplier = getQuantityMultiplier(setQuantity, spareQuantity)
+  const neededQty = getBomQty(item) * multiplier
+  return Math.max(neededQty, item.selectedPrice.qty)
+}
+
+/**
+ * 세트수량 고려 아이템 원가 총액 (vueline getSetAwarePrice 동일 로직)
+ * - 필요 수량 <= 현재 주문 수량: unitPrice × currentQty
+ * - 필요 수량 > 현재 주문 수량: 가격 단계 재계산 후 newUnitPrice × neededQty
+ */
+export const getSetAwareCostTotal = (item: SpEstimateItemDTO, setQuantity?: number, spareQuantity?: number): number => {
+  if (!item.selectedPrice) return 0
+
+  const multiplier = getQuantityMultiplier(setQuantity, spareQuantity)
+  const neededQty = getBomQty(item) * multiplier
+  const currentQty = item.selectedPrice.qty
+
+  if (neededQty <= currentQty) {
+    return item.selectedPrice.unitPrice * currentQty
+  }
+
+  const match = item.selectedPrice.pkg
+    ? findStepInSelectedPkg(item, neededQty)
+    : findMatchingPriceStep(item, neededQty)
+
+  if (match) {
+    return match.step.unitPrice * neededQty
+  }
+  return item.selectedPrice.unitPrice * neededQty
+}
+
+/**
+ * 세트수량 고려 가격 (unitPrice, qty 분리 반환)
+ */
+export const getSetAwarePrice = (item: SpEstimateItemDTO, setQuantity?: number, spareQuantity?: number): { unitPrice: number; qty: number } => {
+  if (!item.selectedPrice) return { unitPrice: 0, qty: 0 }
+
+  const multiplier = getQuantityMultiplier(setQuantity, spareQuantity)
+  const neededQty = getBomQty(item) * multiplier
+  const currentQty = item.selectedPrice.qty
+
+  if (neededQty <= currentQty) {
+    return { unitPrice: item.selectedPrice.unitPrice, qty: currentQty }
+  }
+
+  const match = item.selectedPrice.pkg
+    ? findStepInSelectedPkg(item, neededQty)
+    : findMatchingPriceStep(item, neededQty)
+
+  if (match) {
+    return { unitPrice: match.step.unitPrice, qty: neededQty }
+  }
+  return { unitPrice: item.selectedPrice.unitPrice, qty: neededQty }
+}
+
+/**
+ * 수량 배수 고려 판매 단가 (마진 적용)
+ */
+export const getSetAwareSalePrice = (item: SpEstimateItemDTO, setQuantity?: number, spareQuantity?: number, globalMarginRate?: number): number => {
+  const { unitPrice: cost } = getSetAwarePrice(item, setQuantity, spareQuantity)
+  if (item.analysisMeta.priceOverride?.unitPrice != null) {
+    return item.analysisMeta.priceOverride.unitPrice
+  }
+  if (item.itemMarginRate != null && cost > 0) {
+    return cost * (1 + item.itemMarginRate / 100)
+  }
+  if (globalMarginRate && cost > 0) {
+    return cost * (1 + globalMarginRate / 100)
+  }
+  return cost
+}
+
+/**
  * 선택 항목의 마진 요약
  */
-export const calculateMarginSummary = (items: SpEstimateItemDTO[], selectedIndices: Set<number>, globalMarginRate?: number): MarginSummary => {
+export const calculateMarginSummary = (items: SpEstimateItemDTO[], selectedIndices: Set<number>, globalMarginRate?: number, setQuantity?: number, spareQuantity?: number): MarginSummary => {
   let totalCost = 0
   let totalSale = 0
 
   items.forEach((item, idx) => {
     if (!selectedIndices.has(idx) || !item.selectedPrice) return
-    const qty = item.selectedPrice.qty
-    totalCost += getCostPrice(item) * qty
-    totalSale += getSalePrice(item, globalMarginRate) * qty
+    const { unitPrice: cost, qty } = getSetAwarePrice(item, setQuantity, spareQuantity)
+    const sale = getSetAwareSalePrice(item, setQuantity, spareQuantity, globalMarginRate)
+    totalCost += cost * qty
+    totalSale += sale * qty
   })
 
   const totalMargin = totalSale - totalCost
