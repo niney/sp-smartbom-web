@@ -82,7 +82,14 @@ const search = async () => {
 
     if (response.result && searchCandidates.length > 0) {
       results.value = searchCandidates.map((candidate): SpEstimateItemDTO => {
-        const firstPrice = candidate.part.prices?.[0]
+        const sortedPrices = [...(candidate.part.prices || [])].sort((a: any, b: any) => {
+          const aIsCT = a.pkg?.toLowerCase().includes('cut tape') || a.pkg?.toUpperCase() === 'CT'
+          const bIsCT = b.pkg?.toLowerCase().includes('cut tape') || b.pkg?.toUpperCase() === 'CT'
+          if (aIsCT && !bIsCT) return -1
+          if (!aIsCT && bIsCT) return 1
+          return 0
+        })
+        const firstPrice = sortedPrices[0]
         const firstStep = firstPrice?.priceSteps?.[0]
         return {
           pcbPartDocId: candidate.part.docId || candidate.part.id || candidate.part._id || '',
