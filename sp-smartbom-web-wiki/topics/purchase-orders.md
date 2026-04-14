@@ -1,0 +1,62 @@
+# 발주 관리
+
+## Purpose
+
+발주 모듈은 견적/RFQ 과정이 완료된 후 확정된 주문을 추적한다. 협력사 이행 상태가 포함된 발주 내역을 보여주고, 협력사 간 가격 비교를 가능하게 하며, 개별 주문의 상세 화면을 제공한다. ADMIN과 PARTNER 역할 모두 각자에 맞는 화면으로 이 모듈에 접근한다.
+
+## Architecture
+
+**주요 파일:**
+- `src/views/PurchaseOrderHistory.vue` — 관리자 화면: 협력사 발주 요약이 포함된 견적 목록 (라우트: `/purchase-order-history`)
+- `src/views/PurchaseOrderHistoryPartner.vue` — 협력사 화면: 같은 라우트, 역할에 따라 전환
+- `src/views/PurchaseOrderDetail.vue` — 특정 `itId`의 모든 협력사 발주 상세 (라우트: `/purchase-order-history/:itId`)
+- `src/views/PurchaseOrderComparison.vue` — 협력사별 발주 항목 비교 (라우트: `/purchase-order-history/:itId/comparison`)
+
+**역할 기반 라우팅:** RFQ와 동일하게 `useCurrentUser().role` 기반으로 관리자/협력사 버전을 동적 import한다.
+
+## Talks To
+
+- **검색 서버 API:**
+  - `GET /api/spPartnerOrders/_searchWithPartnerOrders` — 협력사 발주 포함 견적 목록 (관리자)
+  - `GET /api/spPartnerOrders/byItId/{itId}` — 특정 견적의 모든 협력사 발주 조회
+
+## API Surface
+
+**PurchaseOrderHistory (관리자):**
+- 검색 및 상태 필터가 있는 페이지네이션 목록
+- 견적별 협력사 발주를 펼치는 확장 그룹
+- 상태 옵션: 주문, 입금, 준비, 배송, 완료, 취소
+
+**PurchaseOrderDetail:**
+- 특정 `itId`의 모든 `PartnerOrderDetail` 표시
+- 항목별 이행 상태: 상태, 가격, 납기일, 메모
+
+**PurchaseOrderComparison:**
+- `PartRow` 구조로 데이터 피벗: 부품별 한 행, 협력사별 열
+- 협력사 간 가격/상태 비교 가능
+
+## Data
+
+**주요 타입:**
+- `EstimateWithOrders` — `PartnerOrder[]` 배열이 포함된 견적 요약
+- `PartnerOrderDetail` — `OrderItem[]` 항목이 포함된 전체 협력사 발주
+- `OrderItem` — 부품별 발주 데이터 (가격, 상태, 메모, 납기일)
+- `PartRow` — 피벗 뷰 타입: `estimateItemId` → `Map<partnerId, OrderItem>`
+
+## Key Decisions
+
+- **RFQ와 동일한 역할 전환 패턴:** 관리자와 협력사 화면을 라우터 레벨에서 깔끔하게 분리.
+- **확장 그룹 패턴:** 주문이 견적별로 그룹화되어 기본적으로 펼쳐진 상태이며, `Set<number>`로 접힘 상태를 관리.
+- **비교 화면 피벗 테이블:** 협력사별 데이터를 부품별 행 + 협력사 열로 변환하여 직관적인 가격 비교 제공.
+
+## Gotchas
+
+- 비교 화면 타입(`PartRow`)이 공유 타입 파일이 아닌 컴포넌트 내부에 정의되어 있다.
+- `PurchaseOrderDetail`과 `PurchaseOrderComparison`이 같은 `PartnerOrderDetail` / `OrderItem` 인터페이스를 각각 독립적으로 정의한다.
+
+## Sources
+
+- `src/views/PurchaseOrderHistory.vue`
+- `src/views/PurchaseOrderHistoryPartner.vue`
+- `src/views/PurchaseOrderDetail.vue`
+- `src/views/PurchaseOrderComparison.vue`

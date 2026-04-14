@@ -1,0 +1,95 @@
+# 라우팅 & 인증
+
+## Purpose
+
+애플리케이션의 라우트 구조, 역할 기반 접근 제어, 사용자 신원 관리를 정의하는 모듈이다. 각 사용자 역할이 접근할 수 있는 페이지를 결정하고, 모든 네비게이션 전에 인증 게이트를 처리한다.
+
+## Architecture
+
+**주요 파일:**
+- `src/router/index.ts` — Vue Router 설정 (라우트 정의, 가드, 역할 기반 접근)
+- `src/composables/useCurrentUser.ts` — JWT에서 현재 사용자 상태를 관리하는 싱글톤 컴포저블
+- `src/types/auth.ts` — 역할 타입, 역할 파생 로직, 라우트 메타 타입 확장
+- `src/views/AccessDenied.vue` — 접근 권한이 없는 GENERAL 사용자의 폴백 페이지
+
+**라우트 구조:**
+```
+/access-denied          → AccessDenied (인증 불필요)
+/                       → DefaultLayout 래퍼
+  /quote                → QuoteManagement (ADMIN)
+  /bom-review           → BomReviewList (ADMIN)
+  /bom-review/:itId     → BomReview (ADMIN)
+  /order                → OrderManagement (ADMIN)
+  /shop-order           → ShopOrderList (ADMIN)
+  /bom-order/:odId/:itId → BomOrder (ADMIN)
+  /purchase-order-history → PurchaseOrderHistory/Partner (ADMIN, PARTNER)
+  /purchase-order-history/:itId → PurchaseOrderDetail (ADMIN, PARTNER)
+  /purchase-order-history/:itId/comparison → PurchaseOrderComparison (ADMIN, PARTNER)
+  /rfq-history          → RfqHistory/Partner (ADMIN, PARTNER)
+  /rfq-history/:id      → RfqDetail (ADMIN, PARTNER)
+  /rfq-history/:id/comparison → QuoteComparison (ADMIN, PARTNER)
+/:pathMatch(.*)*        → /로 리다이렉트
+```
+
+## Talks To
+
+- **authService** — 전역 `beforeEach` 가드에서 `ensureAuth()` 호출
+- **useCurrentUser** — 접근 결정을 위한 `role`과 `loadUser()` 제공
+- 모든 뷰 컴포넌트 — 동적 `import()`로 지연 로드
+
+## API Surface
+
+### useCurrentUser 컴포저블
+- `user: Ref<UserInfo | null>` — 현재 사용자 정보 (mbId, mbName, mbEmail, memberType, mbLevel, role)
+- `role: ComputedRef<UserRole>` — 파생된 역할: `ADMIN` | `PARTNER` | `GENERAL`
+- `loadUser(): void` — JWT 디코드 후 사용자 상태 채움
+- `logout(): void` — 토큰 삭제 후 SamplePCB 로그아웃으로 리다이렉트
+
+### 역할 파생 (`deriveRole`)
+- `mbLevel === 10` → `ADMIN`
+- `memberType === '파트너'` 또는 `'기업'` → `PARTNER`
+- 그 외 → `GENERAL`
+
+### 라우트 메타
+- `requiredRoles?: UserRole[]` — 해당 라우트에 접근 가능한 역할 목록
+
+## Data
+
+**UserInfo:**
+```typescript
+interface UserInfo {
+  mbId: string | null
+  mbName: string | null
+  mbEmail: string | null
+  memberType: MemberType  // '' | '기업' | '파트너' | '일반'
+  mbLevel: number
+  role: UserRole
+}
+```
+
+**역할별 기본 라우트:**
+- `ADMIN` → `/quote`
+- `PARTNER` → `/rfq-history`
+- `GENERAL` → `/access-denied`
+
+## Key Decisions
+
+- **기본 거부(deny-by-default) 가드:** `requiredRoles` 메타가 없는 라우트는 접근 허용이 아닌 역할별 기본 라우트로 리다이렉트.
+- **클라이언트 측 JWT 디코드:** JWT 페이로드에서 직접 사용자 정보를 추출(`atob` base64 디코드)하여 별도 프로필 API 호출 불필요.
+- **싱글톤 사용자 상태:** `useCurrentUser`가 모듈 레벨 `ref`(컴포넌트별 아님)를 사용하여 모든 컴포넌트가 사용자 상태를 공유.
+- **역할별 동적 컴포넌트 import:** `/rfq-history`, `/purchase-order-history` 등의 라우트가 역할에 따라 다른 Vue 컴포넌트를 로드하여 각 역할의 화면을 독립적으로 유지.
+- **캐치올 리다이렉트:** 매칭되지 않는 모든 라우트는 `/`로 리다이렉트되고, 이후 역할별 기본 라우트로 재리다이렉트.
+
+## Gotchas
+
+- `loadUser()`가 모듈 초기화 시(`useCurrentUser.ts` 하단)와 라우터 가드에서 두 번 호출된다 — 타이밍 문제 때문에 의도적.
+- JWT 페이로드의 필드명이 표준화되지 않았다 — `pick()`이 여러 키 변형(`mb_id`/`mbId`/`sub`, `mb_name`/`mbName`/`name` 등)을 시도.
+- `GENERAL` 사용자는 사실상 차단 — AccessDenied 페이지만 볼 수 있다.
+- 기본 경로가 `/smartbom/`이다 (`vite.config.ts`와 라우터의 `createWebHistory` 양쪽에 설정).
+
+## Sources
+
+- `src/router/index.ts`
+- `src/composables/useCurrentUser.ts`
+- `src/types/auth.ts`
+- `src/views/AccessDenied.vue`

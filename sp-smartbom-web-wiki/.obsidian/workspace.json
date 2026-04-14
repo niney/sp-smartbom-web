@@ -1,0 +1,213 @@
+{
+  "main": {
+    "id": "02870824b4b23c9c",
+    "type": "split",
+    "children": [
+      {
+        "id": "631cd1ccf68d7da0",
+        "type": "tabs",
+        "children": [
+          {
+            "id": "0e53f953d8ab6f71",
+            "type": "leaf",
+            "state": {
+              "type": "markdown",
+              "state": {
+                "file": "concepts/price-hierarchy.md",
+                "mode": "source",
+                "source": false
+              },
+              "icon": "lucide-file",
+              "title": "price-hierarchy"
+            }
+          }
+        ]
+      }
+    ],
+    "direction": "vertical"
+  },
+  "left": {
+    "id": "32613d10a7f7859d",
+    "type": "split",
+    "children": [
+      {
+        "id": "58cc8d6e9de86a50",
+        "type": "tabs",
+        "children": [
+          {
+            "id": "9263ef0928bf1a17",
+            "type": "leaf",
+            "state": {
+              "type": "file-explorer",
+              "state": {
+                "sortOrder": "alphabetical",
+                "autoReveal": false
+              },
+              "icon": "lucide-folder-closed",
+              "title": "파일 탐색기"
+            }
+          },
+          {
+            "id": "364d9baa978cb084",
+            "type": "leaf",
+            "state": {
+              "type": "search",
+              "state": {
+                "query": "",
+                "matchingCase": false,
+                "explainSearch": false,
+                "collapseAll": false,
+                "extraContext": false,
+                "sortOrder": "alphabetical"
+              },
+              "icon": "lucide-search",
+              "title": "검색"
+            }
+          },
+          {
+            "id": "f6493e65df613848",
+            "type": "leaf",
+            "state": {
+              "type": "bookmarks",
+              "state": {},
+              "icon": "lucide-bookmark",
+              "title": "북마크"
+            }
+          }
+        ]
+      }
+    ],
+    "direction": "horizontal",
+    "width": 300
+  },
+  "right": {
+    "id": "96af06a533ec34cd",
+    "type": "split",
+    "children": [
+      {
+        "id": "cc05b5f67bf60f9a",
+        "type": "tabs",
+        "children": [
+          {
+            "id": "0c3a50231bbf9264",
+            "type": "leaf",
+            "state": {
+              "type": "backlink",
+              "state": {
+                "file": "topics/services-api.md",
+                "collapseAll": false,
+                "extraContext": false,
+                "sortOrder": "alphabetical",
+                "showSearch": false,
+                "searchQuery": "",
+                "backlinkCollapsed": false,
+                "unlinkedCollapsed": true
+              },
+              "icon": "links-coming-in",
+              "title": "services-api 의 백링크"
+            }
+          },
+          {
+            "id": "6708305e753680c0",
+            "type": "leaf",
+            "state": {
+              "type": "outgoing-link",
+              "state": {
+                "file": "topics/services-api.md",
+                "linksCollapsed": false,
+                "unlinkedCollapsed": true
+              },
+              "icon": "links-going-out",
+              "title": "services-api 의 나가는 링크"
+            }
+          },
+          {
+            "id": "dcdf396d0d6ab139",
+            "type": "leaf",
+            "state": {
+              "type": "tag",
+              "state": {
+                "sortOrder": "frequency",
+                "useHierarchy": true,
+                "showSearch": false,
+                "searchQuery": ""
+              },
+              "icon": "lucide-tags",
+              "title": "태그"
+            }
+          },
+          {
+            "id": "3fc3d071e60f0ee9",
+            "type": "leaf",
+            "state": {
+              "type": "all-properties",
+              "state": {
+                "sortOrder": "frequency",
+                "showSearch": false,
+                "searchQuery": ""
+              },
+              "icon": "lucide-archive",
+              "title": "모든 속성"
+            }
+          },
+          {
+            "id": "38ddad6e183f7c2c",
+            "type": "leaf",
+            "state": {
+              "type": "outline",
+              "state": {
+                "file": "topics/services-api.md",
+                "followCursor": false,
+                "showSearch": false,
+                "searchQuery": ""
+              },
+              "icon": "lucide-list",
+              "title": "services-api 의 개요"
+            }
+          }
+        ]
+      }
+    ],
+    "direction": "horizontal",
+    "width": 300,
+    "collapsed": true
+  },
+  "left-ribbon": {
+    "hiddenItems": {
+      "switcher:빠른 전환기 열기": false,
+      "graph:그래프 뷰 열기": false,
+      "canvas:새 캔버스 만들기": false,
+      "daily-notes:오늘의 일일 노트 열기": false,
+      "templates:템플릿 삽입": false,
+      "command-palette:명령어 팔레트 열기": false,
+      "bases:새 베이스 생성하기": false
+    }
+  },
+  "active": "0e53f953d8ab6f71",
+  "lastOpenFiles": [
+    "topics/services-api.md",
+    "무제.md",
+    "topics/ui-foundation.md",
+    "INDEX.md",
+    "log.md",
+    "CONTEXT.md",
+    "topics/routing-auth.md",
+    "topics/rfq.md",
+    "topics/quote-management.md",
+    "topics/purchase-orders.md",
+    "topics/estimate.md",
+    "topics/bom.md",
+    "concepts/role-based-access.md",
+    "concepts/sso-auth.md",
+    "concepts/price-hierarchy.md",
+    "CONTEXT.md.tmp.39004.1776161964258",
+    "concepts/sso-auth.md.tmp.39004.1776161944569",
+    "INDEX.md.tmp.39004.1776161904495",
+    "topics/ui-foundation.md.tmp.39004.1776161873541",
+    "topics/routing-auth.md.tmp.39004.1776161831451",
+    "topics/quote-management.md.tmp.39004.1776161763029",
+    "topics/estimate.md.tmp.39004.1776161718556",
+    "topics/rfq.md.tmp.39004.1776161703862",
+    "log.md.tmp.39004.1776161566802"
+  ]
+}

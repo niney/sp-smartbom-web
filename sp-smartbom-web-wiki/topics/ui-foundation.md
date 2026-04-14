@@ -1,0 +1,117 @@
+# UI 기반
+
+## Purpose
+
+UI 기반은 모든 기능 모듈에서 사용되는 공유 레이아웃 컴포넌트, 재사용 가능한 UI 프리미티브, 컴포저블 유틸리티, 스타일링 인프라를 제공한다. 애플리케이션 전체의 시각적 프레임워크와 인터랙션 패턴을 구축한다.
+
+## Architecture
+
+**주요 파일:**
+
+레이아웃:
+- `src/layouts/DefaultLayout.vue` — 메인 레이아웃: 고정 사이드바 (240px) + 상단바 + 콘텐츠 영역
+- `src/components/SideNav.vue` — 역할 필터링된 메뉴 항목이 있는 좌측 사이드바 네비게이션
+- `src/components/TopBar.vue` — 사용자 메뉴와 다크모드 토글이 있는 상단 헤더바
+
+UI 컴포넌트:
+- `src/components/ui/ToastMessage.vue` — 글로벌 토스트 알림 컴포넌트
+- `src/components/ui/SelectBox.vue` — 커스텀 드롭다운 셀렉트 컴포넌트
+- `src/components/ui/NumberInput.vue` — 숫자 입력 컴포넌트
+
+컴포저블:
+- `src/composables/useDarkMode.ts` — localStorage 저장 방식의 다크모드 토글
+- `src/composables/useResizePanel.ts` — 포인터 이벤트 기반 드래그 가능한 분할 패널 리사이저
+- `src/composables/useScrollSync.ts` — 이중 테이블 레이아웃용 스크롤 동기화 + 행 높이 매칭
+- `src/composables/useToast.ts` — 글로벌 토스트 상태 관리 (3초 자동 해제)
+
+스타일링:
+- `src/utils/statusStyle.ts` — 상태 문자열 → Tailwind 뱃지 클래스 매핑
+- `src/style.css` — 글로벌 스타일 (`main.ts`에서 import)
+- Tailwind CSS v4 (`@tailwindcss/vite` 플러그인 사용)
+
+## Talks To
+
+- **모든 뷰 컴포넌트**가 이 레이아웃과 유틸리티를 사용
+- **useCurrentUser** — SideNav와 TopBar가 메뉴 필터링과 표시를 위해 사용자 상태 읽기
+- **cookieService** — BOM 화면들이 패널 상태 저장에 쿠키 사용 (UI 컴포넌트 자체는 아님)
+
+## API Surface
+
+### SideNav
+- 역할 필터링 메뉴 구조:
+  - 견적관리 그룹: 견적관리, BOM 검토, RFQ 내역
+  - 주문관리 그룹: BOM 발주, 발주 내역
+- 라우트 경로별 활성 상태 감지
+
+### TopBar
+- 사용자 정보 표시 (이름 드롭다운)
+- 로그아웃 액션
+- 다크모드 토글
+
+### useDarkMode
+- `isDark: Ref<boolean>` — 현재 테마 상태
+- `toggleDark(): void` — 테마 전환
+- `localStorage.theme`에 저장, `<html>`에 `.dark` 클래스 적용
+
+### useResizePanel
+- `originWidthPercent: Ref<number>` — 좌측 패널 너비 (18-80%)
+- `isResizing: Ref<boolean>` — 드래그 상태
+- `containerRef: Ref<HTMLElement>` — 측정 대상 컨테이너
+- `onDividerPointerDown(e)` — 리사이즈 시작 핸들러
+
+### useScrollSync
+- 원본/결과 패널 간 스크롤 동기화
+- DOM 측정 + `nextTick`을 활용한 행 높이 매칭 (`syncRowHeights`)
+- 확장/축소가 연동되는 펼침 가능한 행
+
+### useToast
+- `toast: Ref<Toast | null>` — 현재 토스트 (메시지 + 타입)
+- `showToast(message, type)` — 토스트 표시, 3초 후 자동 해제
+
+### statusStyle
+- 한국어 상태 문자열을 정규식으로 Tailwind 뱃지 클래스에 매핑:
+  - 빨강: 취소/반려/환불
+  - 초록: 완료, 발주 확정
+  - 보라: 견적완료
+  - 파랑: 발주, 견적요청, 진행
+  - 하늘: 견적접수
+  - 노랑: 준비
+  - 남색: 배송, 입금
+
+## Data
+
+- 다크모드: `localStorage.theme` (`'dark'` | `'light'`)
+- 토스트: 모듈 레벨 싱글톤 `ref<Toast | null>`
+- 리사이즈 패널: 기본 좌측 42%, 최소 18%, 최대 80%
+
+## Key Decisions
+
+- **Tailwind CSS v4 + Vite 플러그인:** PostCSS 설정 없이 최신 Tailwind와 Vite 퍼스트클래스 통합 사용.
+- **공유 상태용 모듈 레벨 싱글톤:** `useDarkMode`, `useToast`, `useCurrentUser` 모두 모듈 스코프 ref 사용 — Pinia/Vuex 없이 사실상 글로벌 스토어.
+- **리사이즈에 포인터 이벤트 사용:** 마우스 이벤트 대신 `pointerdown/pointermove/pointerup` 사용으로 터치 입력 지원.
+- **한국어 상태 정규식 매칭:** 정규식 패턴으로 한국어 상태 문자열을 매칭하며, 우선순위 순서 적용 (취소가 발주보다 먼저 매칭).
+- **FontAwesome 아이콘:** `@fortawesome/vue-fontawesome`으로 트리쉐이킹된 솔리드 아이콘 사용, `main.ts`에서 전역 등록.
+
+## Gotchas
+
+- `useScrollSync`가 `offsetHeight`로 DOM 높이를 측정한다 — 빈번한 호출 시 레이아웃 스래싱이 발생할 수 있음. `nextTick`으로 읽기/쓰기를 배치.
+- 리사이즈 패널의 정리(`onBeforeUnmount`)가 전역 이벤트 리스너를 제거한다 — `v-if`로 조건부 렌더링 시 unmount가 트리거되지 않으면 리스너가 누수될 수 있음.
+- `statusStyle`의 정규식 순서가 중요 — `발주 확정`이 `발주`보다 먼저, `견적완료`가 일반 패턴보다 먼저 매칭되어야 함.
+- Pinia/Vuex 없음 — 모든 상태 관리가 컴포저블 싱글톤과 컴포넌트 로컬 ref로 처리됨.
+
+## Sources
+
+- `src/layouts/DefaultLayout.vue`
+- `src/components/SideNav.vue`
+- `src/components/TopBar.vue`
+- `src/components/ui/ToastMessage.vue`
+- `src/components/ui/SelectBox.vue`
+- `src/components/ui/NumberInput.vue`
+- `src/composables/useDarkMode.ts`
+- `src/composables/useResizePanel.ts`
+- `src/composables/useScrollSync.ts`
+- `src/composables/useToast.ts`
+- `src/utils/statusStyle.ts`
+- `src/main.ts`
+- `src/App.vue`
+- `src/style.css`
