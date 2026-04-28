@@ -123,6 +123,7 @@ export interface AnalysisMeta {
 }
 
 export interface PcbPart {
+  dateCode?: string | null
   description: string
   docId: string
   largeCategory: string

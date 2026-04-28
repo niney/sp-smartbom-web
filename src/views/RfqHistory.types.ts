@@ -221,3 +221,21 @@ export interface BaseEstimateDetailResponse {
   errorCode: number
   data: BaseEstimateDetail
 }
+
+// 외부 공급사 일괄 검색 (POST /api/pcbParts/_searchExternalBatch)
+export interface ExternalSourceResult {
+  searchType: string | null
+  items: PcbPart[]
+}
+
+export interface ExternalBatchData {
+  digikey: ExternalSourceResult | null
+  unikeyic: ExternalSourceResult | null
+}
+
+export interface ExternalBatchResponse {
+  result: boolean
+  message: string
+  errorCode: number
+  data: ExternalBatchData
+}

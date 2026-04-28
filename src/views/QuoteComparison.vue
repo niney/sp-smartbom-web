@@ -3,6 +3,7 @@ import { ref, onMounted, computed } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import moment from 'moment'
 import { authFetch } from '../services/fetchService'
+import { deliveryToDays } from '../services/deliveryService'
 import { statusStyle } from '../utils/statusStyle'
 import type {
   BaseEstimateDetail,
@@ -90,25 +91,6 @@ const fetchData = async () => {
   } finally {
     loading.value = false
   }
-}
-
-// 납기 값을 일수로 변환 (날짜/텍스트 모두 지원)
-const deliveryToDays = (value: string | null): number => {
-  if (!value) return Infinity
-  // 날짜 형식: 2025-04-01
-  if (/^\d{4}-\d{2}-\d{2}/.test(value)) {
-    return Math.max(0, moment(value).diff(moment(), 'days'))
-  }
-  // 텍스트 형식: "2주", "1개월", "3일" 등
-  const match = value.match(/(\d+)\s*(일|주|개월|달|월)/)
-  if (match) {
-    const num = parseInt(match[1])
-    const unit = match[2]
-    if (unit === '일') return num
-    if (unit === '주') return num * 7
-    return num * 30 // 개월, 달, 월
-  }
-  return Infinity
 }
 
 const parseSelectedPrice = (json: string | null): SelectedPrice | null => {

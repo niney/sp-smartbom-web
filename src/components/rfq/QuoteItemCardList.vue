@@ -1,7 +1,10 @@
 <script setup lang="ts">
 import moment from 'moment'
 
+export type PartnerSource = 'partner' | 'digikey' | 'unikeyic'
+
 export interface PartnerRow {
+  source: PartnerSource
   partnerName: string
   partnerEstimateItemId: number
   estimateItemId: number
@@ -12,6 +15,7 @@ export interface PartnerRow {
   expectedDelivery: string | null
   dateCode: string | null
   deliveryDate: string | null
+  pkg: string | null
   isLowestPrice: boolean
   isShortestDelivery: boolean
   selectedPrice: import('../../types/bom').SelectedPrice | null
@@ -161,7 +165,18 @@ const formatDelivery = (value: string | null) => {
                   </span>
                 </button>
               </td>
-              <td class="px-4 py-2.5 font-medium text-gray-900 dark:text-white">{{ partner.partnerName }}</td>
+              <td class="px-4 py-2.5 font-medium text-gray-900 dark:text-white">
+                <div class="flex items-center gap-1.5">
+                  <span>{{ partner.partnerName }}</span>
+                  <span
+                    v-if="partner.source !== 'partner'"
+                    class="inline-flex items-center rounded px-1.5 py-0.5 text-[10px] font-medium"
+                    :class="partner.source === 'digikey'
+                      ? 'bg-red-50 text-red-600 dark:bg-red-900/30 dark:text-red-300'
+                      : 'bg-purple-50 text-purple-600 dark:bg-purple-900/30 dark:text-purple-300'"
+                  >외부</span>
+                </div>
+              </td>
               <td class="px-4 py-2.5 text-right text-gray-700 dark:text-gray-300">
                 {{ partner.stock != null ? partner.stock.toLocaleString() : '-' }}
               </td>

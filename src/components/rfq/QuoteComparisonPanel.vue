@@ -1,16 +1,19 @@
 <script setup lang="ts">
 import { ref, computed, watch } from 'vue'
 import { authFetch } from '../../services/fetchService'
+import { deliveryToDays } from '../../services/deliveryService'
 import type {
   BaseEstimateDetail,
   BaseEstimateDetailResponse,
   EstimateDetail,
   EstimateDetailListResponse,
+  ExternalBatchResponse,
   ItemDTO,
   SelectedPrice,
 } from '../../views/RfqHistory.types'
+import type { PcbPart, Price, PriceStep } from '../../types/bom'
 import QuoteItemCardList from './QuoteItemCardList.vue'
-import type { ItemCard, PartnerRow } from './QuoteItemCardList.vue'
+import type { ItemCard, PartnerRow, PartnerSource } from './QuoteItemCardList.vue'
 import { useToast } from '../../composables/useToast'
 
 const props = defineProps<{
@@ -41,27 +44,59 @@ const partnerDocs = ref<EstimateDetail[]>([])
 const selectedCount = computed(() => selectedPartners.value.size)
 const totalItemCount = computed(() => cards.value.filter((c) => c.partners.length > 0).length)
 
-const deliveryToDays = (value: string | null): number => {
-  if (!value) return Infinity
-  if (/^\d{4}-\d{2}-\d{2}/.test(value)) {
-    const diff = new Date(value).getTime() - Date.now()
-    return Math.max(0, Math.round(diff / 86400000))
-  }
-  const match = value.match(/(\d+)\s*(일|주|개월|달|월)/)
-  if (match) {
-    const num = parseInt(match[1])
-    const unit = match[2]
-    if (unit === '일') return num
-    if (unit === '주') return num * 7
-    return num * 30
-  }
-  return Infinity
-}
-
 const parseSelectedPrice = (json: string | null): SelectedPrice | null => {
   if (!json) return null
   try { return JSON.parse(json) } catch { return null }
 }
+
+// mbNo 6035/6036 = 서버에 시드된 외부 공급사 가상 회원
+const EXTERNAL_MB_NO: Record<number, Exclude<PartnerSource, 'partner'>> = {
+  6035: 'digikey',
+  6036: 'unikeyic',
+}
+
+const pickPriceStep = (price: Price, qty: number): PriceStep | null => {
+  const steps = price.priceSteps || []
+  let chosen: PriceStep | null = null
+  let smallest: PriceStep | null = null
+  for (const step of steps) {
+    if (step.breakQuantity <= qty && (!chosen || step.breakQuantity > chosen.breakQuantity)) {
+      chosen = step
+    }
+    if (!smallest || step.breakQuantity < smallest.breakQuantity) smallest = step
+  }
+  return chosen ?? smallest
+}
+
+interface ExternalOverride {
+  unitPrice: number
+  breakQuantity: number
+  pkg: string | null
+  stock: number
+  moq: number
+  dateCode: string | null
+}
+
+const pickBestExternalOverride = (part: PcbPart, qty: number): ExternalOverride | null => {
+  let best: ExternalOverride | null = null
+  for (const p of part.prices || []) {
+    const step = pickPriceStep(p, qty)
+    if (!step) continue
+    if (!best || step.unitPrice < best.unitPrice) {
+      best = {
+        unitPrice: step.unitPrice,
+        breakQuantity: step.breakQuantity,
+        pkg: p.pkg ?? null,
+        stock: p.stock ?? 0,
+        moq: p.moq ?? 0,
+        dateCode: part.dateCode ?? null,
+      }
+    }
+  }
+  return best
+}
+
+type ExternalIndex = Record<Exclude<PartnerSource, 'partner'>, Map<string, PcbPart>>
 
 const fetchData = async () => {
   loading.value = true
@@ -78,6 +113,35 @@ const fetchData = async () => {
     baseEstimate.value = base
     const partners = partnerJson.result ? (partnerJson.data || []) : []
     partnerDocs.value = partners
+
+    const externalIndex: ExternalIndex = { digikey: new Map(), unikeyic: new Map() }
+    const partNames = Array.from(
+      new Set(
+        base.items
+          .map((i) => i.pcbPart?.partName?.trim())
+          .filter((n): n is string => !!n),
+      ),
+    )
+    if (partNames.length > 0) {
+      try {
+        const extRes = await authFetch(`${props.searchServerUrl}/api/pcbParts/_searchExternalBatch`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(partNames),
+        })
+        const extJson: ExternalBatchResponse = await extRes.json()
+        if (extJson.result) {
+          for (const key of ['digikey', 'unikeyic'] as const) {
+            for (const it of extJson.data[key]?.items || []) {
+              const name = it.partName?.trim()
+              if (name) externalIndex[key].set(name, it)
+            }
+          }
+        }
+      } catch (e) {
+        console.error('Failed to fetch external batch:', e)
+      }
+    }
 
     // 선정 초기화
     const initMap = new Map<number, number>()
@@ -110,25 +174,47 @@ const fetchData = async () => {
       const rows: PartnerRow[] = []
       let firstPartnerItem: ItemDTO | null = null
 
+      const baseName = baseItem.pcbPart?.partName?.trim() || null
       for (const doc of partners) {
         const pItem = doc.items.find((i) => i.pcbPartDocId === baseItem.pcbPartDocId)
         if (!pItem || !pItem.partnerEstimateItemId) continue
         if (!firstPartnerItem) firstPartnerItem = pItem
-        const up = pItem.partnerSelectedPrice?.unitPrice ?? null
+
+        const externalSource = EXTERNAL_MB_NO[doc.mbNo]
+        const source: PartnerSource = externalSource ?? 'partner'
+        const externalPart = externalSource && baseName ? externalIndex[externalSource].get(baseName) : undefined
+        const override = externalPart ? pickBestExternalOverride(externalPart, baseItem.qty) : null
+
+        const partnerPrice = pItem.partnerSelectedPrice
+        const unitPrice = override?.unitPrice ?? partnerPrice?.unitPrice ?? null
+        const qty = override ? baseItem.qty : (partnerPrice?.qty ?? null)
+        const stock = override?.stock ?? partnerPrice?.stock ?? null
+        const pkg = override?.pkg ?? partnerPrice?.pkg ?? null
+        const moq = override?.moq ?? partnerPrice?.moq ?? 0
+        const breakQuantity = override?.breakQuantity ?? partnerPrice?.breakQuantity ?? 0
+        const dateCode = override?.dateCode ?? pItem.partnerDateCode ?? null
+        const totalPrice = unitPrice != null && qty != null ? unitPrice * qty : null
+
+        const selectedPrice: SelectedPrice | null = override
+          ? { pkg, breakQuantity, unitPrice: override.unitPrice, qty: baseItem.qty, moq, stock: override.stock }
+          : (partnerPrice ?? null)
+
         rows.push({
+          source,
           partnerName: doc.partnerName || '-',
           partnerEstimateItemId: pItem.partnerEstimateItemId,
           estimateItemId: pItem.estimateItemId,
-          unitPrice: up,
-          qty: pItem.partnerSelectedPrice?.qty ?? null,
-          totalPrice: up != null && pItem.partnerSelectedPrice?.qty != null ? up * pItem.partnerSelectedPrice.qty : null,
-          stock: pItem.partnerSelectedPrice?.stock ?? null,
+          unitPrice,
+          qty,
+          totalPrice,
+          stock,
           expectedDelivery: doc.expectedDelivery,
-          dateCode: pItem.partnerDateCode ?? null,
+          dateCode,
           deliveryDate: pItem.partnerDeliveryDate ?? null,
+          pkg,
           isLowestPrice: false,
           isShortestDelivery: false,
-          selectedPrice: pItem.partnerSelectedPrice ?? null,
+          selectedPrice,
         })
       }
 
@@ -143,7 +229,11 @@ const fetchData = async () => {
         }
         if (!allSameDelivery) {
           const minDays = Math.min(...dDays)
-          if (minDays < Infinity) { for (const p of rows) { if (deliveryToDays(p.expectedDelivery) === minDays) p.isShortestDelivery = true } }
+          if (minDays < Infinity) {
+            for (const p of rows) {
+              if (deliveryToDays(p.expectedDelivery) === minDays) p.isShortestDelivery = true
+            }
+          }
         }
       }
 
