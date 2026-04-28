@@ -7,11 +7,9 @@ import type {
   BaseEstimateDetailResponse,
   EstimateDetail,
   EstimateDetailListResponse,
-  ExternalBatchResponse,
   ItemDTO,
   SelectedPrice,
 } from '../../views/RfqHistory.types'
-import type { PcbPart, Price, PriceStep } from '../../types/bom'
 import QuoteItemCardList from './QuoteItemCardList.vue'
 import type { ItemCard, PartnerRow, PartnerSource } from './QuoteItemCardList.vue'
 import { useToast } from '../../composables/useToast'
@@ -49,54 +47,11 @@ const parseSelectedPrice = (json: string | null): SelectedPrice | null => {
   try { return JSON.parse(json) } catch { return null }
 }
 
-// mbNo 6035/6036 = 서버에 시드된 외부 공급사 가상 회원
+// mbNo 6035/6036 = 서버에 시드된 외부 공급사 가상 회원 (배지 구분용)
 const EXTERNAL_MB_NO: Record<number, Exclude<PartnerSource, 'partner'>> = {
   6035: 'digikey',
   6036: 'unikeyic',
 }
-
-const pickPriceStep = (price: Price, qty: number): PriceStep | null => {
-  const steps = price.priceSteps || []
-  let chosen: PriceStep | null = null
-  let smallest: PriceStep | null = null
-  for (const step of steps) {
-    if (step.breakQuantity <= qty && (!chosen || step.breakQuantity > chosen.breakQuantity)) {
-      chosen = step
-    }
-    if (!smallest || step.breakQuantity < smallest.breakQuantity) smallest = step
-  }
-  return chosen ?? smallest
-}
-
-interface ExternalOverride {
-  unitPrice: number
-  breakQuantity: number
-  pkg: string | null
-  stock: number
-  moq: number
-  dateCode: string | null
-}
-
-const pickBestExternalOverride = (part: PcbPart, qty: number): ExternalOverride | null => {
-  let best: ExternalOverride | null = null
-  for (const p of part.prices || []) {
-    const step = pickPriceStep(p, qty)
-    if (!step) continue
-    if (!best || step.unitPrice < best.unitPrice) {
-      best = {
-        unitPrice: step.unitPrice,
-        breakQuantity: step.breakQuantity,
-        pkg: p.pkg ?? null,
-        stock: p.stock ?? 0,
-        moq: p.moq ?? 0,
-        dateCode: part.dateCode ?? null,
-      }
-    }
-  }
-  return best
-}
-
-type ExternalIndex = Record<Exclude<PartnerSource, 'partner'>, Map<string, PcbPart>>
 
 const fetchData = async () => {
   loading.value = true
@@ -113,35 +68,6 @@ const fetchData = async () => {
     baseEstimate.value = base
     const partners = partnerJson.result ? (partnerJson.data || []) : []
     partnerDocs.value = partners
-
-    const externalIndex: ExternalIndex = { digikey: new Map(), unikeyic: new Map() }
-    const partNames = Array.from(
-      new Set(
-        base.items
-          .map((i) => i.pcbPart?.partName?.trim())
-          .filter((n): n is string => !!n),
-      ),
-    )
-    if (partNames.length > 0) {
-      try {
-        const extRes = await authFetch(`${props.searchServerUrl}/api/pcbParts/_searchExternalBatch`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(partNames),
-        })
-        const extJson: ExternalBatchResponse = await extRes.json()
-        if (extJson.result) {
-          for (const key of ['digikey', 'unikeyic'] as const) {
-            for (const it of extJson.data[key]?.items || []) {
-              const name = it.partName?.trim()
-              if (name) externalIndex[key].set(name, it)
-            }
-          }
-        }
-      } catch (e) {
-        console.error('Failed to fetch external batch:', e)
-      }
-    }
 
     // 선정 초기화
     const initMap = new Map<number, number>()
@@ -174,47 +100,32 @@ const fetchData = async () => {
       const rows: PartnerRow[] = []
       let firstPartnerItem: ItemDTO | null = null
 
-      const baseName = baseItem.pcbPart?.partName?.trim() || null
       for (const doc of partners) {
         const pItem = doc.items.find((i) => i.pcbPartDocId === baseItem.pcbPartDocId)
         if (!pItem || !pItem.partnerEstimateItemId) continue
         if (!firstPartnerItem) firstPartnerItem = pItem
 
-        const externalSource = EXTERNAL_MB_NO[doc.mbNo]
-        const source: PartnerSource = externalSource ?? 'partner'
-        const externalPart = externalSource && baseName ? externalIndex[externalSource].get(baseName) : undefined
-        const override = externalPart ? pickBestExternalOverride(externalPart, baseItem.qty) : null
-
         const partnerPrice = pItem.partnerSelectedPrice
-        const unitPrice = override?.unitPrice ?? partnerPrice?.unitPrice ?? null
-        const qty = override ? baseItem.qty : (partnerPrice?.qty ?? null)
-        const stock = override?.stock ?? partnerPrice?.stock ?? null
-        const pkg = override?.pkg ?? partnerPrice?.pkg ?? null
-        const moq = override?.moq ?? partnerPrice?.moq ?? 0
-        const breakQuantity = override?.breakQuantity ?? partnerPrice?.breakQuantity ?? 0
-        const dateCode = override?.dateCode ?? pItem.partnerDateCode ?? null
+        const unitPrice = partnerPrice?.unitPrice ?? null
+        const qty = partnerPrice?.qty ?? null
         const totalPrice = unitPrice != null && qty != null ? unitPrice * qty : null
 
-        const selectedPrice: SelectedPrice | null = override
-          ? { pkg, breakQuantity, unitPrice: override.unitPrice, qty: baseItem.qty, moq, stock: override.stock }
-          : (partnerPrice ?? null)
-
         rows.push({
-          source,
+          source: EXTERNAL_MB_NO[doc.mbNo] ?? 'partner',
           partnerName: doc.partnerName || '-',
           partnerEstimateItemId: pItem.partnerEstimateItemId,
           estimateItemId: pItem.estimateItemId,
           unitPrice,
           qty,
           totalPrice,
-          stock,
+          stock: partnerPrice?.stock ?? null,
           expectedDelivery: doc.expectedDelivery,
-          dateCode,
+          dateCode: pItem.partnerDateCode ?? null,
           deliveryDate: pItem.partnerDeliveryDate ?? null,
-          pkg,
+          pkg: partnerPrice?.pkg ?? null,
           isLowestPrice: false,
           isShortestDelivery: false,
-          selectedPrice,
+          selectedPrice: partnerPrice ?? null,
         })
       }
 
