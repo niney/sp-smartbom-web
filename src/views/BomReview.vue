@@ -149,18 +149,36 @@ const openPartSwap = (item: SpEstimateItemDTO, index: number) => {
   partSearchOpen.value = true
 }
 
-// 부품 수동 추가 모달
+// 부품 수동 추가/교체 모달
 const partManualAddOpen = ref(false)
+const partManualMode = ref<'add' | 'swap'>('add')
+const partManualSwapTarget = ref<{ item: SpEstimateItemDTO; index: number } | null>(null)
 
 const openPartManualAdd = () => {
+  partManualMode.value = partSearchMode.value
+  partManualSwapTarget.value = partSwapTarget.value
   partSearchOpen.value = false
   partManualAddOpen.value = true
 }
 
 const handleManualPartAdded = (newItem: SpEstimateItemDTO) => {
-  newItem.analysisMeta.rowIdx = pcbItemList.value.length
-  pcbItemList.value.push(newItem)
-  showToast('수동 입력 부품이 추가되었습니다.')
+  if (partManualMode.value === 'swap' && partManualSwapTarget.value) {
+    const target = pcbItemList.value[partManualSwapTarget.value.index]
+    if (target) {
+      target.analysisMeta.parts = newItem.analysisMeta.parts
+      target.analysisMeta.source = newItem.analysisMeta.source
+      target.analysisMeta.partNumber = newItem.analysisMeta.partNumber
+      target.analysisMeta.partNumberCandidate = newItem.analysisMeta.partNumberCandidate
+      target.selectedPrice = newItem.selectedPrice
+      target.pcbPartDocId = newItem.pcbPartDocId
+    }
+    showToast('수동 입력 부품으로 교체되었습니다.')
+  } else {
+    newItem.analysisMeta.rowIdx = pcbItemList.value.length
+    pcbItemList.value.push(newItem)
+    showToast('수동 입력 부품이 추가되었습니다.')
+  }
+  partManualSwapTarget.value = null
 }
 
 const handlePartSelected = (selectedItem: SpEstimateItemDTO) => {
@@ -929,8 +947,10 @@ onMounted(() => {
     />
     <PartManualAddModal
       :is-open="partManualAddOpen"
+      :mode="partManualMode"
+      :current-item="partManualSwapTarget?.item ?? null"
       :search-server-url="searchServerUrl"
-      @close="partManualAddOpen = false"
+      @close="partManualAddOpen = false; partManualSwapTarget = null"
       @select-item="handleManualPartAdded"
     />
     <PartnerQuoteModal

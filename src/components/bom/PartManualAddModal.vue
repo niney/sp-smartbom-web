@@ -3,10 +3,15 @@ import { ref, watch, nextTick, computed } from 'vue'
 import type { SpEstimateItemDTO, Part, PcbPartsSearch, CCResult } from '../../types/bom'
 import { authFetch } from '../../services/fetchService'
 
-const props = defineProps<{
+const props = withDefaults(defineProps<{
   isOpen: boolean
   searchServerUrl: string
-}>()
+  mode?: 'add' | 'swap'
+  currentItem?: SpEstimateItemDTO | null
+}>(), {
+  mode: 'add',
+  currentItem: null,
+})
 
 const emit = defineEmits<{
   close: []
@@ -52,9 +57,27 @@ const resetForm = () => {
   errorMessage.value = ''
 }
 
+const prefillFromCurrent = () => {
+  const cur = props.currentItem
+  if (!cur) return
+  const part = cur.analysisMeta.parts
+  partName.value = cur.analysisMeta.partNumber?.[0] || part?.partName || ''
+  manufacturerName.value = part?.manufacturerName || ''
+  description.value = part?.description || ''
+  pkg.value = cur.selectedPrice?.pkg || part?.partsPackaging || ''
+  qty.value = cur.selectedPrice?.qty || cur.analysisMeta.qty || 1
+  unitPrice.value = cur.selectedPrice?.unitPrice || 0
+  moq.value = cur.selectedPrice?.moq ?? part?.moq ?? null
+  stock.value = cur.selectedPrice?.stock ?? null
+  datasheetUrl.value = part?.datasheetUrl || ''
+  photoUrl.value = part?.photoUrl || ''
+  memo.value = part?.memo || ''
+}
+
 watch(() => props.isOpen, (isOpen) => {
   if (isOpen) {
     resetForm()
+    if (props.mode === 'swap') prefillFromCurrent()
     nextTick(() => partNameInput.value?.focus())
   }
 })
@@ -215,8 +238,11 @@ const handleSave = async () => {
     >
       <div class="flex items-center justify-between px-5 py-4 border-b shrink-0 border-gray-200 dark:border-gray-700">
         <div>
-          <h3 class="text-base font-semibold m-0">부품 수동 추가</h3>
-          <p class="text-xs mt-0.5 m-0 text-gray-500 dark:text-gray-400">
+          <h3 class="text-base font-semibold m-0">{{ mode === 'swap' ? '부품 수동 교체' : '부품 수동 추가' }}</h3>
+          <p v-if="mode === 'swap' && currentItem" class="text-xs mt-0.5 m-0 text-gray-500 dark:text-gray-400">
+            현재: {{ currentItem.analysisMeta.parts?.partName || currentItem.analysisMeta.partNumber?.[0] || 'Not Found' }}
+          </p>
+          <p v-else class="text-xs mt-0.5 m-0 text-gray-500 dark:text-gray-400">
             검색에 없는 부품을 직접 입력해 견적에 추가합니다.
           </p>
         </div>
@@ -409,7 +435,7 @@ const handleSave = async () => {
           <svg v-else class="inline w-3 h-3 mr-1 -mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2">
             <path stroke-linecap="round" stroke-linejoin="round" d="M12 4.5v15m7.5-7.5h-15" />
           </svg>
-          {{ saving ? '저장 중...' : '저장 후 추가' }}
+          {{ saving ? '저장 중...' : (mode === 'swap' ? '저장 후 교체' : '저장 후 추가') }}
         </button>
       </div>
     </div>
