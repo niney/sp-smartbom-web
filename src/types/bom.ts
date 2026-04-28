@@ -237,6 +237,43 @@ export interface SpPartnerEstimateItemCreateDTO {
   memo?: string
 }
 
+export interface PcbPartsPriceStepSearch {
+  breakQuantity: number
+  unitPrice: number
+}
+
+export interface PcbPartsPriceSearch {
+  distributor?: string | null
+  sku?: string | null
+  stock?: number | null
+  moq?: number | null
+  pkg?: string | null
+  priceSteps?: PcbPartsPriceStepSearch[]
+  updatedDate?: string | null
+}
+
+export interface PcbPartsSearch {
+  id?: string
+  serviceType?: string
+  subServiceType?: string | null
+  largeCategory?: string | null
+  mediumCategory?: string | null
+  smallCategory?: string | null
+  partName: string
+  description?: string | null
+  manufacturerName?: string | null
+  partsPackaging?: string | null
+  moq?: number | null
+  prices?: PcbPartsPriceSearch[]
+  memo?: string | null
+  offerName?: string | null
+  size?: string | null
+  productName?: string | null
+  photoUrl?: string | null
+  datasheetUrl?: string | null
+  status?: number | null
+}
+
 export interface Partner {
   mb_no: string
   mb_2: string

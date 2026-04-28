@@ -14,6 +14,7 @@ import BomExpandedTable from '../components/bom/BomExpandedTable.vue'
 import BomOrderPanel from '../components/bom/BomOrderPanel.vue'
 import ToastMessage from '../components/ui/ToastMessage.vue'
 import PartSearchModal from '../components/bom/PartSearchModal.vue'
+import PartManualAddModal from '../components/bom/PartManualAddModal.vue'
 import PartnerQuoteModal from '../components/bom/PartnerQuoteModal.vue'
 import PartRfqModal from '../components/bom/PartRfqModal.vue'
 import QuoteComparisonPanel from '../components/rfq/QuoteComparisonPanel.vue'
@@ -146,6 +147,20 @@ const openPartSwap = (item: SpEstimateItemDTO, index: number) => {
   partSearchMode.value = 'swap'
   partSwapTarget.value = { item, index }
   partSearchOpen.value = true
+}
+
+// 부품 수동 추가 모달
+const partManualAddOpen = ref(false)
+
+const openPartManualAdd = () => {
+  partSearchOpen.value = false
+  partManualAddOpen.value = true
+}
+
+const handleManualPartAdded = (newItem: SpEstimateItemDTO) => {
+  newItem.analysisMeta.rowIdx = pcbItemList.value.length
+  pcbItemList.value.push(newItem)
+  showToast('수동 입력 부품이 추가되었습니다.')
 }
 
 const handlePartSelected = (selectedItem: SpEstimateItemDTO) => {
@@ -910,6 +925,13 @@ onMounted(() => {
       :search-server-url="searchServerUrl"
       @close="partSearchOpen = false"
       @select-item="handlePartSelected"
+      @manual-add="openPartManualAdd"
+    />
+    <PartManualAddModal
+      :is-open="partManualAddOpen"
+      :search-server-url="searchServerUrl"
+      @close="partManualAddOpen = false"
+      @select-item="handleManualPartAdded"
     />
     <PartnerQuoteModal
       :is-open="partnerQuoteOpen"

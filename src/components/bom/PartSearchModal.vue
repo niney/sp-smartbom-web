@@ -18,6 +18,7 @@ const props = defineProps<{
 const emit = defineEmits<{
   close: []
   'select-item': [item: SpEstimateItemDTO]
+  'manual-add': []
 }>()
 
 const query = ref('')
@@ -218,16 +219,30 @@ const closePricePopover = () => {
             검색하여 부품을 추가하세요.
           </p>
         </div>
-        <button
-          class="w-7 h-7 flex items-center justify-center rounded transition-colors cursor-pointer border-0
-            bg-transparent text-gray-400 hover:text-gray-700 hover:bg-gray-100
-            dark:hover:text-white dark:hover:bg-white/10"
-          @click="emit('close')"
-        >
-          <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2">
-            <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
-          </svg>
-        </button>
+        <div class="flex items-center gap-2">
+          <button
+            v-if="mode === 'add'"
+            class="px-3 py-1.5 rounded-lg text-xs font-medium transition-colors cursor-pointer border
+              border-emerald-200 bg-emerald-50 text-emerald-600 hover:bg-emerald-100
+              dark:border-emerald-500/30 dark:bg-emerald-500/10 dark:text-emerald-400 dark:hover:bg-emerald-500/20"
+            @click="emit('manual-add')"
+          >
+            <svg class="inline w-3 h-3 mr-1 -mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M12 4.5v15m7.5-7.5h-15" />
+            </svg>
+            수동 추가
+          </button>
+          <button
+            class="w-7 h-7 flex items-center justify-center rounded transition-colors cursor-pointer border-0
+              bg-transparent text-gray-400 hover:text-gray-700 hover:bg-gray-100
+              dark:hover:text-white dark:hover:bg-white/10"
+            @click="emit('close')"
+          >
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+            </svg>
+          </button>
+        </div>
       </div>
 
       <!-- 검색창 -->
@@ -272,8 +287,19 @@ const closePricePopover = () => {
         </div>
 
         <!-- 결과 없음 -->
-        <div v-else-if="searched && results.length === 0" class="flex items-center justify-center py-16 text-sm text-gray-500 dark:text-gray-400">
-          검색 결과가 없습니다.
+        <div v-else-if="searched && results.length === 0" class="flex flex-col items-center justify-center py-16 gap-3">
+          <p class="text-sm text-gray-500 dark:text-gray-400 m-0">검색 결과가 없습니다.</p>
+          <button
+            v-if="mode === 'add'"
+            class="px-4 py-2 rounded-lg text-xs font-medium transition-colors cursor-pointer border-0
+              bg-emerald-600 hover:bg-emerald-700 text-white dark:hover:bg-emerald-500"
+            @click="emit('manual-add')"
+          >
+            <svg class="inline w-3 h-3 mr-1 -mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M12 4.5v15m7.5-7.5h-15" />
+            </svg>
+            수동으로 입력해 추가
+          </button>
         </div>
 
         <!-- 결과 리스트 -->
