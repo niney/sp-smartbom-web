@@ -87,18 +87,28 @@ const getDesignator = (item: SpEstimateItemDTO): string =>
   item.analysisMeta.referencePrefix || item.analysisMeta.number?.[0] || '-'
 
 const getSelectBoxOptions = (item: SpEstimateItemDTO): SelectOption[] => {
-  return getPriceOptions(item).map((price, i) => ({
+  const options: SelectOption[] = getPriceOptions(item).map((price, i) => ({
     value: `${i}`,
     label: `${price.pkg} ${getPriceSteps(price)}+`,
     data: price,
   }))
+  const selectedPkg = item.selectedPrice?.pkg
+  if (selectedPkg && !getPriceOptions(item).some(p => p.pkg === selectedPkg)) {
+    const qty = item.selectedPrice?.breakQuantity || item.selectedPrice?.qty || 1
+    options.push({
+      value: `custom:${selectedPkg}`,
+      label: `${selectedPkg} ${qty}+`,
+    })
+  }
+  return options
 }
 
 const getSelectedPkgIndex = (item: SpEstimateItemDTO): string => {
   if (!item.selectedPrice?.pkg || !item.analysisMeta.parts?.prices) return ''
   const options = getPriceOptions(item)
   const idx = options.findIndex(p => p.pkg === item.selectedPrice?.pkg)
-  return idx >= 0 ? `${idx}` : ''
+  if (idx >= 0) return `${idx}`
+  return `custom:${item.selectedPrice.pkg}`
 }
 
 const getMarginColorClass = (item: SpEstimateItemDTO): string => {
@@ -136,7 +146,7 @@ const handleQtyUpdate = (item: SpEstimateItemDTO, index: number, qty: number | s
 
 const handlePkgSelect = (item: SpEstimateItemDTO, index: number, value: string) => {
   if (isPartnerLocked(item)) return
-  if (!value || !item.analysisMeta.parts?.prices) return
+  if (!value || value.startsWith('custom:') || !item.analysisMeta.parts?.prices) return
   const prices = getPriceOptions(item)
   const pIdx = parseInt(value)
   if (pIdx >= 0 && pIdx < prices.length) {
