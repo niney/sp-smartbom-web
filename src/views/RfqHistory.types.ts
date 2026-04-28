@@ -1,4 +1,4 @@
-import type { PcbItem } from '../types/bom'
+import type { PcbItem, PcbPart } from '../types/bom'
 
 export interface MetaItemData {
   estimatePrice?: string
@@ -188,7 +188,9 @@ export interface EstimateDetailListResponse {
 
 // 기본 견적서 상세 (SpEstimateDetailDTO - /api/spEstimates/{id})
 export interface BaseEstimateItem {
+  id: number
   pcbPartDocId: string
+  pcbPart?: PcbPart | null
   qty: number
   analysisMeta: string | null
   selectedPrice: string | null

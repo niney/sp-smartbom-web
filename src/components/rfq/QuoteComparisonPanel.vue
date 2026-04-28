@@ -157,14 +157,15 @@ const fetchData = async () => {
         else if (fastestP) recommendation = `${fastestP.partnerName}이(가) 최단납기로 일정 준수에 적합합니다.`
       }
 
+      const basePart = baseItem.pcbPart
       return {
         pcbPartDocId: baseItem.pcbPartDocId,
-        partName: firstPartnerItem?.partName ?? null,
-        description: firstPartnerItem?.description ?? null,
-        manufacturerName: firstPartnerItem?.manufacturerName ?? null,
+        partName: basePart?.partName ?? firstPartnerItem?.partName ?? null,
+        description: basePart?.description ?? firstPartnerItem?.description ?? null,
+        manufacturerName: basePart?.manufacturerName ?? firstPartnerItem?.manufacturerName ?? null,
         qty: baseItem.qty,
         baseUnitPrice: baseParsed?.unitPrice ?? firstPartnerItem?.selectedPrice?.unitPrice ?? null,
-        estimateItemId: firstPartnerItem?.estimateItemId ?? null,
+        estimateItemId: firstPartnerItem?.estimateItemId ?? baseItem.id ?? null,
         partners: rows,
         recommendation,
       }
