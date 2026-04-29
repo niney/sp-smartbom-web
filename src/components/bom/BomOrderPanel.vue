@@ -16,8 +16,10 @@ const props = withDefaults(defineProps<{
   customerInfo: { mbName?: string; mbEmail?: string; mbTel?: string; mbHp?: string }
   hasUnsavedComparison?: boolean
   mode?: 'estimate' | 'purchase'
+  matchFilter?: 'all' | 'matched' | 'unmatched'
 }>(), {
   mode: 'estimate',
+  matchFilter: 'all',
 })
 
 const emit = defineEmits<{
@@ -29,7 +31,12 @@ const emit = defineEmits<{
   'update:global-margin-rate': [value: number | undefined]
   'update:set-quantity': [value: number | undefined]
   'update:spare-quantity': [value: number | undefined]
+  'update:match-filter': [value: 'all' | 'matched' | 'unmatched']
 }>()
+
+const toggleMatchFilter = (target: 'all' | 'matched' | 'unmatched') => {
+  emit('update:match-filter', props.matchFilter === target ? 'all' : target)
+}
 
 const memoOpen = ref(false)
 
@@ -96,21 +103,45 @@ const handleSpareQuantityInput = (event: Event) => {
           <span class="text-[10px] font-bold tracking-[0.15em] uppercase text-gray-500 dark:text-gray-400">Analysis</span>
         </div>
         <div class="flex gap-3">
-          <div class="flex-1 rounded-lg px-3 py-2 text-center border bg-gray-50 border-gray-100 dark:bg-white/[0.03] dark:border-white/[0.04]">
+          <button
+            type="button"
+            class="flex-1 rounded-lg px-3 py-2 text-center border cursor-pointer transition-all bg-gray-50 border-gray-100 dark:bg-white/[0.03] dark:border-white/[0.04] hover:bg-gray-100 dark:hover:bg-white/[0.06]"
+            :class="matchFilter === 'all'
+              ? 'ring-2 ring-indigo-400/70 dark:ring-indigo-500/60 border-indigo-200 dark:border-indigo-500/30'
+              : ''"
+            :title="matchFilter === 'all' ? '전체 표시 중' : '전체 표시'"
+            @click="toggleMatchFilter('all')"
+          >
             <div class="text-[10px] font-semibold tracking-wider uppercase mb-0.5 text-gray-400 dark:text-gray-500">Total</div>
             <div class="text-lg font-bold tabular-nums text-gray-800 dark:text-gray-100">{{ pcbItemCount }}</div>
-          </div>
-          <div class="flex-1 rounded-lg px-3 py-2 text-center border bg-emerald-50/50 border-emerald-100 dark:bg-emerald-500/[0.05] dark:border-emerald-500/10">
+          </button>
+          <button
+            type="button"
+            class="flex-1 rounded-lg px-3 py-2 text-center border cursor-pointer transition-all bg-emerald-50/50 border-emerald-100 dark:bg-emerald-500/[0.05] dark:border-emerald-500/10 hover:bg-emerald-50 dark:hover:bg-emerald-500/[0.1]"
+            :class="matchFilter === 'matched'
+              ? 'ring-2 ring-emerald-400/70 dark:ring-emerald-500/60 border-emerald-300 dark:border-emerald-500/40'
+              : ''"
+            :title="matchFilter === 'matched' ? '매칭된 항목만 표시 중 (클릭하여 해제)' : '매칭된 항목만 표시'"
+            @click="toggleMatchFilter('matched')"
+          >
             <div class="text-[10px] font-semibold tracking-wider uppercase mb-0.5 text-gray-400 dark:text-gray-500">Matched</div>
             <div class="flex items-baseline justify-center gap-1">
               <span class="text-lg font-bold tabular-nums text-emerald-600 dark:text-emerald-400">{{ matchedCount }}</span>
               <span class="text-[11px] tabular-nums text-emerald-500/70 dark:text-emerald-400/60">{{ matchedPercent }}%</span>
             </div>
-          </div>
-          <div class="flex-1 rounded-lg px-3 py-2 text-center border bg-rose-50/50 border-rose-100 dark:bg-rose-500/[0.05] dark:border-rose-500/10">
+          </button>
+          <button
+            type="button"
+            class="flex-1 rounded-lg px-3 py-2 text-center border cursor-pointer transition-all bg-rose-50/50 border-rose-100 dark:bg-rose-500/[0.05] dark:border-rose-500/10 hover:bg-rose-50 dark:hover:bg-rose-500/[0.1]"
+            :class="matchFilter === 'unmatched'
+              ? 'ring-2 ring-rose-400/70 dark:ring-rose-500/60 border-rose-300 dark:border-rose-500/40'
+              : ''"
+            :title="matchFilter === 'unmatched' ? '미매칭 항목만 표시 중 (클릭하여 해제)' : '미매칭 항목만 표시'"
+            @click="toggleMatchFilter('unmatched')"
+          >
             <div class="text-[10px] font-semibold tracking-wider uppercase mb-0.5 text-gray-400 dark:text-gray-500">Unmatched</div>
             <div class="text-lg font-bold tabular-nums text-rose-600 dark:text-rose-400">{{ unmatchedCount }}</div>
-          </div>
+          </button>
         </div>
       </div>
 

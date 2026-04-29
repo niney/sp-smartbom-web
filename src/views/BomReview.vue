@@ -45,9 +45,22 @@ const statusOptions: SelectOption[] = [
 const customerInfo = ref<{ mbName?: string; mbEmail?: string; mbTel?: string; mbHp?: string }>({})
 const showOriginPanel = ref(getCookie('bom_show_origin') !== 'false')
 const viewMode = ref<'basic' | 'expanded' | 'detail'>((getCookie('bom_view_mode') as 'basic' | 'expanded' | 'detail') || 'detail')
+const matchFilter = ref<'all' | 'matched' | 'unmatched'>((getCookie('bom_match_filter') as 'all' | 'matched' | 'unmatched') || 'all')
 
 watch(showOriginPanel, (v) => setCookie('bom_show_origin', String(v)))
 watch(viewMode, (v) => setCookie('bom_view_mode', v))
+watch(matchFilter, (v) => setCookie('bom_match_filter', v))
+
+const passesMatchFilter = (item: SpEstimateItemDTO): boolean => {
+  if (matchFilter.value === 'all') return true
+  if (!item.analysisMeta.isPcb) return true
+  const isMatched = !!item.analysisMeta.parts
+  return matchFilter.value === 'matched' ? isMatched : !isMatched
+}
+
+const filteredCount = computed(() =>
+  pcbItemList.value.filter(item => !item.analysisMeta.deleted && passesMatchFilter(item)).length
+)
 
 // 주문 요약
 const orderSummary = ref<OrderSummary>({
@@ -90,10 +103,12 @@ const toggleSelect = (index: number) => {
 }
 
 const toggleSelectAll = () => {
-  const pcbItems = pcbItemList.value.filter(item => item.analysisMeta.isPcb === true && !item.analysisMeta.deleted)
-  const allChecked = pcbItems.every(item => item.analysisMeta.checked)
+  const pcbItems = pcbItemList.value.filter(item =>
+    item.analysisMeta.isPcb === true && !item.analysisMeta.deleted && passesMatchFilter(item)
+  )
+  const allChecked = pcbItems.length > 0 && pcbItems.every(item => item.analysisMeta.checked)
   pcbItemList.value.forEach(item => {
-    if (item.analysisMeta.isPcb === true && !item.analysisMeta.deleted) {
+    if (item.analysisMeta.isPcb === true && !item.analysisMeta.deleted && passesMatchFilter(item)) {
       item.analysisMeta.checked = !allChecked
     }
   })
@@ -114,10 +129,12 @@ const toggleRfqSelect = (index: number) => {
 }
 
 const toggleRfqSelectAll = () => {
-  const pcbItems = pcbItemList.value.filter(item => item.analysisMeta.isPcb === true && !item.analysisMeta.deleted)
-  const allChecked = pcbItems.every(item => item.analysisMeta.rfqChecked)
+  const pcbItems = pcbItemList.value.filter(item =>
+    item.analysisMeta.isPcb === true && !item.analysisMeta.deleted && passesMatchFilter(item)
+  )
+  const allChecked = pcbItems.length > 0 && pcbItems.every(item => item.analysisMeta.rfqChecked)
   pcbItemList.value.forEach(item => {
-    if (item.analysisMeta.isPcb === true && !item.analysisMeta.deleted) {
+    if (item.analysisMeta.isPcb === true && !item.analysisMeta.deleted && passesMatchFilter(item)) {
       item.analysisMeta.rfqChecked = !allChecked
     }
   })
@@ -737,6 +754,7 @@ onMounted(() => {
       :margin-summary="marginSummary"
       :customer-info="customerInfo"
       :has-unsaved-comparison="hasUnsavedChanges"
+      :match-filter="matchFilter"
       @update:shipping-fee="orderSummary.shippingFee = $event"
       @update:management-fee="orderSummary.managementFee = $event"
       @update:expected-delivery="orderSummary.expectedDelivery = $event"
@@ -744,6 +762,7 @@ onMounted(() => {
       @update:global-margin-rate="orderSummary.globalMarginRate = $event"
       @update:set-quantity="orderSummary.setQuantity = $event"
       @update:spare-quantity="orderSummary.spareQuantity = $event"
+      @update:match-filter="matchFilter = $event"
       @save="handleSaveWithComparison"
     />
 
@@ -779,6 +798,22 @@ onMounted(() => {
 
     <!-- BOM 검토 탭 (기존 뷰) -->
     <template v-if="!showComparisonTab || activeTab === 'bom'">
+    <!-- 필터 결과 빈 상태 안내 -->
+    <div
+      v-if="filteredCount === 0 && matchFilter !== 'all'"
+      class="rounded-lg border border-dashed border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 py-10 text-center"
+    >
+      <p class="text-sm text-gray-500 dark:text-gray-400">
+        {{ matchFilter === 'matched' ? '매칭된' : '미매칭' }} 항목이 없습니다.
+      </p>
+      <button
+        class="mt-3 text-xs text-indigo-600 hover:text-indigo-700 underline cursor-pointer dark:text-indigo-400 dark:hover:text-indigo-300"
+        @click="matchFilter = 'all'"
+      >
+        전체 보기
+      </button>
+    </div>
+    <template v-else>
     <!-- 기본 뷰: 듀얼 패널 -->
     <div v-if="viewMode === 'basic'" :ref="(el: any) => { resizePanel.containerRef.value = el }" class="flex rounded-lg border border-gray-200 dark:border-gray-700 overflow-hidden bg-white dark:bg-gray-900">
       <!-- 원본 데이터 패널 -->
@@ -791,6 +826,7 @@ onMounted(() => {
         :expanded-rows="expandedRows"
         :set-row-ref="setOriginRowRef"
         :set-expand-ref="setOriginExpandRef"
+        :match-filter="matchFilter"
         @toggle-row="toggleRow"
         @scroll="syncScroll('origin')"
       />
@@ -820,6 +856,7 @@ onMounted(() => {
         :rfq-selected-rows="rfqSelectedRows"
         :set-row-ref="setResultRowRef"
         :set-expand-ref="setResultExpandRef"
+        :match-filter="matchFilter"
         @toggle-row="toggleRow"
         @toggle-select="toggleSelect"
         @toggle-select-all="toggleSelectAll"
@@ -843,6 +880,7 @@ onMounted(() => {
         :expanded-rows="new Set<number>()"
         :set-row-ref="setOriginRowRef"
         :set-expand-ref="() => {}"
+        :match-filter="matchFilter"
         @toggle-row="() => {}"
         @scroll="syncScroll('origin')"
       />
@@ -870,6 +908,7 @@ onMounted(() => {
         :rfq-selected-rows="rfqSelectedRows"
         :deleted-count="deletedCount"
         :set-row-ref="setResultRowRef"
+        :match-filter="matchFilter"
         @toggle-select="toggleSelect"
         @toggle-select-all="toggleSelectAll"
         @toggle-rfq-select="toggleRfqSelect"
@@ -894,6 +933,7 @@ onMounted(() => {
         :expanded-rows="new Set<number>()"
         :set-row-ref="() => {}"
         :set-expand-ref="() => {}"
+        :match-filter="matchFilter"
         @toggle-row="() => {}"
         @scroll="() => {}"
       />
@@ -920,6 +960,7 @@ onMounted(() => {
         :rfq-selected-rows="rfqSelectedRows"
         :global-margin-rate="orderSummary.globalMarginRate"
         :deleted-count="deletedCount"
+        :match-filter="matchFilter"
         @toggle-select="toggleSelect"
         @toggle-select-all="toggleSelectAll"
         @toggle-rfq-select="toggleRfqSelect"
@@ -931,6 +972,7 @@ onMounted(() => {
         @request-partner-release="openPartnerReleaseModal"
       />
     </div>
+    </template>
     </template>
     </template>
 

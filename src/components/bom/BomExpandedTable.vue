@@ -24,13 +24,23 @@ const getImageUrl = (item: SpEstimateItemDTO): string | null => {
   return parts.photoUrl || null
 }
 
-const props = defineProps<{
+const props = withDefaults(defineProps<{
   pcbItemList: SpEstimateItemDTO[]
   selectedRows: Set<number>
   rfqSelectedRows: Set<number>
   deletedCount: number
   setRowRef: (el: any, index: number) => void
-}>()
+  matchFilter?: 'all' | 'matched' | 'unmatched'
+}>(), {
+  matchFilter: 'all',
+})
+
+const passesMatchFilter = (item: SpEstimateItemDTO): boolean => {
+  if (props.matchFilter === 'all') return true
+  if (!item.analysisMeta.isPcb) return true
+  const isMatched = !!item.analysisMeta.parts
+  return props.matchFilter === 'matched' ? isMatched : !isMatched
+}
 
 const emit = defineEmits<{
   'toggle-select': [index: number]
@@ -55,7 +65,7 @@ const isAllSelected = computed(() => {
   let selectedCount = 0
   for (let i = 0; i < props.pcbItemList.length; i++) {
     const item = props.pcbItemList[i]!
-    if (item.analysisMeta.isPcb && !item.analysisMeta.deleted) {
+    if (item.analysisMeta.isPcb && !item.analysisMeta.deleted && passesMatchFilter(item)) {
       pcbCount++
       if (props.selectedRows.has(i)) selectedCount++
     }
@@ -68,7 +78,7 @@ const isAllRfqSelected = computed(() => {
   let selectedCount = 0
   for (let i = 0; i < props.pcbItemList.length; i++) {
     const item = props.pcbItemList[i]!
-    if (item.analysisMeta.isPcb && !item.analysisMeta.deleted) {
+    if (item.analysisMeta.isPcb && !item.analysisMeta.deleted && passesMatchFilter(item)) {
       pcbCount++
       if (props.rfqSelectedRows.has(i)) selectedCount++
     }
@@ -201,7 +211,7 @@ const handlePkgSelect = (item: SpEstimateItemDTO, value: string) => {
         <tbody>
           <tr
             v-for="(item, index) in pcbItemList"
-            v-show="!item.analysisMeta.deleted"
+            v-show="!item.analysisMeta.deleted && passesMatchFilter(item)"
             :key="index"
             :ref="(el: any) => setRowRef(el, index)"
             class="group border-b border-gray-100 dark:border-gray-700/60 hover:bg-black/[0.02] dark:hover:bg-white/[0.02] align-top"

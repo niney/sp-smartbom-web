@@ -2,13 +2,23 @@
 import { ref } from 'vue'
 import type { SpEstimateItemDTO } from '../../types/bom'
 
-defineProps<{
+withDefaults(defineProps<{
   pcbItemList: SpEstimateItemDTO[]
   originColumns: number[]
   expandedRows: Set<number>
   setRowRef: (el: any, index: number) => void
   setExpandRef: (el: any, index: number) => void
-}>()
+  matchFilter?: 'all' | 'matched' | 'unmatched'
+}>(), {
+  matchFilter: 'all',
+})
+
+const passesMatchFilter = (item: SpEstimateItemDTO, filter: 'all' | 'matched' | 'unmatched'): boolean => {
+  if (filter === 'all') return true
+  if (!item.analysisMeta.isPcb) return true
+  const isMatched = !!item.analysisMeta.parts
+  return filter === 'matched' ? isMatched : !isMatched
+}
 
 const emit = defineEmits<{
   'toggle-row': [index: number]
@@ -49,6 +59,7 @@ defineExpose({ scrollEl })
         <tbody>
           <template v-for="(item, index) in pcbItemList" :key="index">
             <tr
+              v-show="!item.analysisMeta.deleted && passesMatchFilter(item, matchFilter)"
               :ref="(el) => setRowRef(el, index)"
               class="h-[52px] border-b border-gray-100 dark:border-gray-700/60 cursor-pointer hover:bg-black/[0.02] dark:hover:bg-white/[0.02]"
               @click="emit('toggle-row', index)"
@@ -68,6 +79,7 @@ defineExpose({ scrollEl })
             </tr>
             <tr
               v-if="expandedRows.has(index)"
+              v-show="!item.analysisMeta.deleted && passesMatchFilter(item, matchFilter)"
               :ref="(el) => setExpandRef(el, index)"
               class="bg-slate-50 dark:bg-[#141820]"
             >

@@ -25,10 +25,19 @@ const props = withDefaults(defineProps<{
   deletedCount: number
   mode?: 'estimate' | 'purchase'
   ordered?: boolean
+  matchFilter?: 'all' | 'matched' | 'unmatched'
 }>(), {
   mode: 'estimate',
   ordered: false,
+  matchFilter: 'all',
 })
+
+const passesMatchFilter = (item: SpEstimateItemDTO): boolean => {
+  if (props.matchFilter === 'all') return true
+  if (!item.analysisMeta.isPcb) return true
+  const isMatched = !!item.analysisMeta.parts
+  return props.matchFilter === 'matched' ? isMatched : !isMatched
+}
 
 const emit = defineEmits<{
   'toggle-select': [index: number]
@@ -61,7 +70,7 @@ const isAllSelected = computed(() => {
   let selectedCount = 0
   for (let i = 0; i < props.pcbItemList.length; i++) {
     const item = props.pcbItemList[i]!
-    if (item.analysisMeta.isPcb && !item.analysisMeta.deleted) {
+    if (item.analysisMeta.isPcb && !item.analysisMeta.deleted && passesMatchFilter(item)) {
       pcbCount++
       if (props.selectedRows.has(i)) selectedCount++
     }
@@ -74,7 +83,7 @@ const isAllRfqSelected = computed(() => {
   let selectedCount = 0
   for (let i = 0; i < props.pcbItemList.length; i++) {
     const item = props.pcbItemList[i]!
-    if (item.analysisMeta.isPcb && !item.analysisMeta.deleted) {
+    if (item.analysisMeta.isPcb && !item.analysisMeta.deleted && passesMatchFilter(item)) {
       pcbCount++
       if (props.rfqSelectedRows.has(i)) selectedCount++
     }
@@ -278,7 +287,7 @@ defineExpose({ scrollEl })
         <tbody>
           <tr
             v-for="(item, index) in pcbItemList"
-            v-show="!item.analysisMeta.deleted"
+            v-show="!item.analysisMeta.deleted && passesMatchFilter(item)"
             :key="index"
             class="group h-[52px] border-b border-gray-100 dark:border-gray-700/60 hover:bg-black/[0.02] dark:hover:bg-white/[0.02]"
           >

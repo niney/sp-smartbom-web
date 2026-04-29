@@ -3,14 +3,24 @@ import { ref, computed } from 'vue'
 import type { SpEstimateItemDTO } from '../../types/bom'
 import BomItemDetail from './BomItemDetail.vue'
 
-const props = defineProps<{
+const props = withDefaults(defineProps<{
   pcbItemList: SpEstimateItemDTO[]
   expandedRows: Set<number>
   selectedRows: Set<number>
   rfqSelectedRows: Set<number>
   setRowRef: (el: any, index: number) => void
   setExpandRef: (el: any, index: number) => void
-}>()
+  matchFilter?: 'all' | 'matched' | 'unmatched'
+}>(), {
+  matchFilter: 'all',
+})
+
+const passesMatchFilter = (item: SpEstimateItemDTO): boolean => {
+  if (props.matchFilter === 'all') return true
+  if (!item.analysisMeta.isPcb) return true
+  const isMatched = !!item.analysisMeta.parts
+  return props.matchFilter === 'matched' ? isMatched : !isMatched
+}
 
 const emit = defineEmits<{
   'toggle-row': [index: number]
@@ -31,7 +41,7 @@ const isAllSelected = computed(() => {
   let selectedCount = 0
   for (let i = 0; i < props.pcbItemList.length; i++) {
     const item = props.pcbItemList[i]!
-    if (item.analysisMeta.isPcb && !item.analysisMeta.deleted) {
+    if (item.analysisMeta.isPcb && !item.analysisMeta.deleted && passesMatchFilter(item)) {
       pcbCount++
       if (props.selectedRows.has(i)) selectedCount++
     }
@@ -44,7 +54,7 @@ const isAllRfqSelected = computed(() => {
   let selectedCount = 0
   for (let i = 0; i < props.pcbItemList.length; i++) {
     const item = props.pcbItemList[i]!
-    if (item.analysisMeta.isPcb && !item.analysisMeta.deleted) {
+    if (item.analysisMeta.isPcb && !item.analysisMeta.deleted && passesMatchFilter(item)) {
       pcbCount++
       if (props.rfqSelectedRows.has(i)) selectedCount++
     }
@@ -100,6 +110,7 @@ defineExpose({ scrollEl })
         <tbody>
           <template v-for="(item, index) in pcbItemList" :key="index">
             <tr
+              v-show="!item.analysisMeta.deleted && passesMatchFilter(item)"
               :ref="(el) => setRowRef(el, index)"
               class="h-[52px] border-b border-gray-100 dark:border-gray-700/60 cursor-pointer hover:bg-black/[0.02] dark:hover:bg-white/[0.02]"
               @click="emit('toggle-row', index)"
@@ -161,6 +172,7 @@ defineExpose({ scrollEl })
             <!-- 확장 상세 -->
             <tr
               v-if="expandedRows.has(index)"
+              v-show="!item.analysisMeta.deleted && passesMatchFilter(item)"
               :ref="(el) => setExpandRef(el, index)"
               class="bg-slate-50 dark:bg-[#141820]"
             >
