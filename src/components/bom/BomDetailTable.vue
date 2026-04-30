@@ -22,6 +22,8 @@ const props = withDefaults(defineProps<{
   selectedRows: Set<number>
   rfqSelectedRows: Set<number>
   globalMarginRate?: number
+  setQuantity?: number
+  spareQuantity?: number
   deletedCount: number
   mode?: 'estimate' | 'purchase'
   ordered?: boolean
@@ -146,11 +148,21 @@ const isPartnerLocked = (item: SpEstimateItemDTO): boolean => {
 const handleQtyUpdate = (item: SpEstimateItemDTO, index: number, qty: number | string) => {
   if (isPartnerLocked(item)) return
   const numQty = typeof qty === 'string' ? parseInt(qty) : qty
-  if (numQty > 0) {
-    updateItemQty(item, numQty)
-    emit('update-qty', index)
-    emit('item-changed')
+  if (numQty <= 0) return
+
+  const multiplier = (props.setQuantity ?? 1) + (props.spareQuantity ?? 0)
+  const bomQty = item.analysisMeta.qty || 1
+  const neededQty = bomQty * multiplier
+
+  if (numQty < neededQty) {
+    const newBomQty = Math.max(1, Math.floor(numQty / multiplier))
+    if (!confirm(`BOM 필요수량(${neededQty})보다 적습니다.\nBOM 수량이 ${bomQty} → ${newBomQty}로 변경됩니다.\n계속하시겠습니까?`)) return
+    item.analysisMeta.qty = newBomQty
   }
+
+  updateItemQty(item, numQty)
+  emit('update-qty', index)
+  emit('item-changed')
 }
 
 const handlePkgSelect = (item: SpEstimateItemDTO, index: number, value: string) => {
