@@ -4,7 +4,7 @@ import { useRoute, useRouter } from 'vue-router'
 import type { SpEstimateItemDTO, CCResult, OrderSummary, SpPartnerEstimateItemCreateDTO, SpEstimateDetailDTO, PartnerEstimateItemDetail, SelectedPrice } from '../types/bom'
 import { useResizePanel } from '../composables/useResizePanel'
 import { useScrollSync } from '../composables/useScrollSync'
-import { getSetAwareCostTotal, calculateMarginSummary } from '../services/priceService'
+import { getSetAwarePrice, getSetAwareSalePrice, calculateMarginSummary } from '../services/priceService'
 import { getCookie, setCookie } from '../services/cookieService'
 import { authFetch } from '../services/fetchService'
 import BomOriginTable from '../components/bom/BomOriginTable.vue'
@@ -379,12 +379,16 @@ const handleStatusChange = async (newStatus: string) => {
   }
 }
 
-// 금액 계산 (원가 기준, vueline 동일 로직: getSetAwareCostTotal)
+// 금액 계산 (판매가 기준: priceOverride > itemMarginRate > globalMarginRate > 원가)
 const totalAmount = computed(() =>
   pcbItemList.value
     .filter((_, idx) => selectedRows.value.has(idx))
     .filter(item => item.selectedPrice)
-    .reduce((sum, item) => sum + getSetAwareCostTotal(item, orderSummary.value.setQuantity, orderSummary.value.spareQuantity), 0)
+    .reduce((sum, item) => {
+      const { qty } = getSetAwarePrice(item, orderSummary.value.setQuantity, orderSummary.value.spareQuantity)
+      const sale = getSetAwareSalePrice(item, orderSummary.value.setQuantity, orderSummary.value.spareQuantity, orderSummary.value.globalMarginRate)
+      return sum + sale * qty
+    }, 0)
 )
 
 const finalAmount = computed(() =>
