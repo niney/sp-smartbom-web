@@ -79,9 +79,9 @@ const findStepInSelectedPkg = (item: SpEstimateItemDTO, qty: number): { price: P
 export const updateItemQty = (item: SpEstimateItemDTO, qty: number): void => {
   const prices = item.analysisMeta.parts?.prices
   if (prices?.length) {
-    const match = item.selectedPrice?.pkg
-      ? findStepInSelectedPkg(item, qty)
-      : findMatchingPriceStep(item, qty)
+    const match =
+      (item.selectedPrice?.pkg ? findStepInSelectedPkg(item, qty) : null) ??
+      findMatchingPriceStep(item, qty)
     if (match) {
       item.selectedPrice = {
         pkg: match.price.pkg,
