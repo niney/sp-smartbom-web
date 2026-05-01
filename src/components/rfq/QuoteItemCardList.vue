@@ -132,7 +132,7 @@ const formatDelivery = (value: string | null) => {
         <table class="w-full text-sm">
           <thead>
             <tr class="text-gray-500 text-xs border-b border-gray-100 dark:text-gray-400 dark:border-gray-700">
-              <th class="px-5 py-2 text-left font-medium w-12">선정</th>
+              <th class="px-5 py-2 text-left font-medium w-16">선정</th>
               <th class="px-4 py-2 text-left font-medium">공급처명</th>
               <th class="px-4 py-2 text-right font-medium">공급가능</th>
               <th class="px-4 py-2 text-right font-medium">수량</th>
