@@ -47,6 +47,15 @@ const parseSelectedPrice = (json: string | null): SelectedPrice | null => {
   try { return JSON.parse(json) } catch { return null }
 }
 
+const isCheckedItem = (analysisMeta: unknown): boolean => {
+  const meta = (analysisMeta || {}) as { checked?: boolean; deleted?: boolean; isPcb?: boolean }
+  if (meta.deleted === true) return false
+  // checked가 명시적으로 false면 제외, undefined면 isPcb=true일 때 기본 체크로 간주
+  if (meta.checked === false) return false
+  if (meta.checked === undefined && meta.isPcb !== true) return false
+  return true
+}
+
 // mbNo 6035/6036 = 서버에 시드된 외부 공급사 가상 회원 (배지 구분용)
 const EXTERNAL_MB_NO: Record<number, Exclude<PartnerSource, 'partner'>> = {
   6035: 'digikey',
@@ -69,9 +78,12 @@ const fetchData = async () => {
     const partners = partnerJson.result ? (partnerJson.data || []) : []
     partnerDocs.value = partners
 
+    // BOM 검토에서 체크된 아이템만 필터링
+    const checkedBaseItems = base.items.filter((item) => isCheckedItem(item.analysisMeta))
+
     // 선정 초기화
     const initMap = new Map<number, number>()
-    for (const baseItem of base.items) {
+    for (const baseItem of checkedBaseItems) {
       if (!baseItem.pcbPartDocId) continue
       if (baseItem.selectedPartnerEstimateItemId) {
         for (const doc of partners) {
@@ -94,8 +106,8 @@ const fetchData = async () => {
     }
     selectedPartners.value = initMap
 
-    // 카드 생성
-    cards.value = base.items.map((baseItem) => {
+    // 카드 생성 (체크된 아이템만)
+    cards.value = checkedBaseItems.map((baseItem) => {
       const baseParsed = parseSelectedPrice(baseItem.selectedPrice)
       const rows: PartnerRow[] = []
       let firstPartnerItem: ItemDTO | null = null
@@ -209,6 +221,7 @@ const resetAllSelections = async () => {
   const allIds = new Set<number>()
   for (const id of selectedPartners.value.keys()) allIds.add(id)
   for (const item of baseEstimate.value?.items || []) {
+    if (!isCheckedItem(item.analysisMeta)) continue
     if (item.selectedPartnerEstimateItemId) {
       for (const doc of partnerDocs.value) {
         const pItem = doc.items.find((i) => i.pcbPartDocId === item.pcbPartDocId)
