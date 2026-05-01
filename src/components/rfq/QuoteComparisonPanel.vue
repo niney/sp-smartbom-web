@@ -33,6 +33,8 @@ const { showToast } = useToast()
 
 const cards = ref<ItemCard[]>([])
 const selectedPartners = ref(new Map<number, number>())
+// 시스템 추천(자동 최저가)으로 채워진 선정 — 사용자가 클릭하면 이 맵에서 제거
+const recommendedPartners = ref(new Map<number, number>())
 const loading = ref(false)
 const saving = ref(false)
 const resetting = ref(false)
@@ -40,6 +42,7 @@ const baseEstimate = ref<BaseEstimateDetail | null>(null)
 const partnerDocs = ref<EstimateDetail[]>([])
 
 const selectedCount = computed(() => selectedPartners.value.size)
+const recommendedCount = computed(() => recommendedPartners.value.size)
 const totalItemCount = computed(() => cards.value.filter((c) => c.partners.length > 0).length)
 
 const parseSelectedPrice = (json: string | null): SelectedPrice | null => {
@@ -83,6 +86,7 @@ const fetchData = async () => {
 
     // 선정 초기화
     const initMap = new Map<number, number>()
+    const recMap = new Map<number, number>()
     for (const baseItem of checkedBaseItems) {
       if (!baseItem.pcbPartDocId) continue
       if (baseItem.selectedPartnerEstimateItemId) {
@@ -102,9 +106,13 @@ const fetchData = async () => {
           bestItem = { estimateItemId: pItem.estimateItemId, partnerEstimateItemId: pItem.partnerEstimateItemId, unitPrice: pItem.partnerSelectedPrice.unitPrice }
         }
       }
-      if (bestItem) initMap.set(bestItem.estimateItemId, bestItem.partnerEstimateItemId)
+      if (bestItem) {
+        initMap.set(bestItem.estimateItemId, bestItem.partnerEstimateItemId)
+        recMap.set(bestItem.estimateItemId, bestItem.partnerEstimateItemId)
+      }
     }
     selectedPartners.value = initMap
+    recommendedPartners.value = recMap
 
     // 카드 생성 (체크된 아이템만)
     cards.value = checkedBaseItems.map((baseItem) => {
@@ -207,6 +215,8 @@ const fetchData = async () => {
 
 const onSelectPartner = (_card: ItemCard, partner: PartnerRow) => {
   selectedPartners.value.set(partner.estimateItemId, partner.partnerEstimateItemId)
+  // 사용자가 명시적으로 선택했으므로 추천 상태에서 제거
+  recommendedPartners.value.delete(partner.estimateItemId)
   emit('partner-selected', {
     estimateItemId: partner.estimateItemId,
     partnerEstimateItemId: partner.partnerEstimateItemId,
@@ -243,6 +253,7 @@ const resetAllSelections = async () => {
     const json = await res.json()
     if (json.result) {
       selectedPartners.value = new Map()
+      recommendedPartners.value = new Map()
       if (baseEstimate.value) {
         for (const item of baseEstimate.value.items) item.selectedPartnerEstimateItemId = null
       }
@@ -286,6 +297,20 @@ const confirmSave = async () => {
       return
     }
 
+    // 저장된 선정은 더 이상 추천이 아닌 사용자 선택으로 간주
+    recommendedPartners.value = new Map()
+    if (baseEstimate.value) {
+      for (const [estimateItemId, partnerEstimateItemId] of selectedPartners.value) {
+        for (const item of baseEstimate.value.items) {
+          const partnerDoc = partnerDocs.value.find(d => d.items.some(i => i.estimateItemId === estimateItemId && i.pcbPartDocId === item.pcbPartDocId))
+          if (partnerDoc) {
+            item.selectedPartnerEstimateItemId = partnerEstimateItemId
+            break
+          }
+        }
+      }
+    }
+
     // 상태 변경
     if (updateStatus.value !== 'skip') {
       const statusRes = await authFetch(`${props.searchServerUrl}/api/spEstimates/${props.estimateDocId}/status`, {
@@ -318,9 +343,13 @@ watch(() => props.estimateDocId, () => fetchData(), { immediate: true })
   <div v-if="loading" class="py-12 text-center text-gray-400">로딩 중...</div>
   <template v-else-if="cards.length > 0">
     <div class="flex items-center justify-between mb-3">
-      <span class="text-sm text-gray-500 dark:text-gray-400">
-        선정 {{ selectedCount }} / {{ totalItemCount }}건
-      </span>
+      <div class="flex items-center gap-3 text-sm text-gray-500 dark:text-gray-400">
+        <span>선정 {{ selectedCount }} / {{ totalItemCount }}건</span>
+        <span v-if="recommendedCount > 0" class="inline-flex items-center gap-1 text-xs text-amber-600 dark:text-amber-400">
+          <span class="inline-flex items-center justify-center w-3 h-3 rounded-full border-2 border-dashed border-amber-500 dark:border-amber-400"></span>
+          추천 {{ recommendedCount }}건 (미저장)
+        </span>
+      </div>
       <button
         v-if="selectedCount > 0"
         :disabled="resetting"
@@ -334,6 +363,7 @@ watch(() => props.estimateDocId, () => fetchData(), { immediate: true })
     <QuoteItemCardList
       :item-cards="cards"
       :selected-partners="selectedPartners"
+      :recommended-partners="recommendedPartners"
       @select-partner="onSelectPartner"
     />
   </template>

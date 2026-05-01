@@ -36,6 +36,7 @@ export interface ItemCard {
 const props = defineProps<{
   itemCards: ItemCard[]
   selectedPartners: Map<number, number>
+  recommendedPartners?: Map<number, number>
 }>()
 
 const emit = defineEmits<{
@@ -44,6 +45,10 @@ const emit = defineEmits<{
 
 const isSelected = (partner: PartnerRow) => {
   return props.selectedPartners.get(partner.estimateItemId) === partner.partnerEstimateItemId
+}
+
+const isRecommended = (partner: PartnerRow) => {
+  return props.recommendedPartners?.get(partner.estimateItemId) === partner.partnerEstimateItemId
 }
 
 const isDisabled = (card: ItemCard) => !card.pcbPartDocId
@@ -145,7 +150,11 @@ const formatDelivery = (value: string | null) => {
               :key="partner.partnerEstimateItemId"
               class="border-b border-gray-50 last:border-b-0 transition-colors dark:border-gray-700/50"
               :class="[
-                isSelected(partner) ? 'bg-indigo-50/50 dark:bg-indigo-900/10' : '',
+                isSelected(partner)
+                  ? (isRecommended(partner)
+                      ? 'bg-amber-50/50 dark:bg-amber-900/10'
+                      : 'bg-indigo-50/50 dark:bg-indigo-900/10')
+                  : '',
                 partner.unitPrice == null ? 'opacity-40' : 'hover:bg-gray-50 dark:hover:bg-gray-700/30',
               ]"
             >
@@ -153,16 +162,27 @@ const formatDelivery = (value: string | null) => {
                 <button
                   @click="emit('select-partner', card, partner)"
                   :disabled="isDisabled(card) || partner.unitPrice == null"
-                  class="flex items-center justify-center disabled:cursor-not-allowed"
+                  class="flex items-center gap-1.5 disabled:cursor-not-allowed"
+                  :title="isSelected(partner) ? (isRecommended(partner) ? '시스템 추천 (미저장)' : '사용자 선정') : ''"
                 >
                   <span
                     class="inline-flex items-center justify-center w-5 h-5 rounded-full border-2 transition-colors"
                     :class="isSelected(partner)
-                      ? 'border-indigo-600 bg-indigo-600 dark:border-indigo-400 dark:bg-indigo-400'
+                      ? (isRecommended(partner)
+                          ? 'border-amber-500 bg-white border-dashed dark:border-amber-400 dark:bg-transparent'
+                          : 'border-indigo-600 bg-indigo-600 dark:border-indigo-400 dark:bg-indigo-400')
                       : 'border-gray-300 hover:border-indigo-400 dark:border-gray-500 dark:hover:border-indigo-400'"
                   >
-                    <span v-if="isSelected(partner)" class="w-2 h-2 rounded-full bg-white"></span>
+                    <span
+                      v-if="isSelected(partner)"
+                      class="w-2 h-2 rounded-full"
+                      :class="isRecommended(partner) ? 'bg-amber-500 dark:bg-amber-400' : 'bg-white'"
+                    ></span>
                   </span>
+                  <span
+                    v-if="isSelected(partner) && isRecommended(partner)"
+                    class="inline-flex items-center rounded px-1 py-px text-[9px] font-medium leading-none bg-amber-100 text-amber-700 dark:bg-amber-900/40 dark:text-amber-300"
+                  >추천</span>
                 </button>
               </td>
               <td class="px-4 py-2.5 font-medium text-gray-900 dark:text-white">
