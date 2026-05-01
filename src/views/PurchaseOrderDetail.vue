@@ -88,6 +88,8 @@ const getOrderQty = (item: OrderItem): number => {
   return sp?.qty ?? item.qty
 }
 
+const orderedItems = (items: OrderItem[]) => (items || []).filter(i => i.orderItemId != null)
+
 onMounted(() => {
   fetchOrders()
 })
@@ -195,12 +197,12 @@ onMounted(() => {
             </tr>
           </thead>
           <tbody>
-            <tr v-if="!order.items || order.items.length === 0">
+            <tr v-if="orderedItems(order.items).length === 0">
               <td colspan="7" class="px-5 py-6 text-center text-gray-400">항목 없음</td>
             </tr>
             <tr
               v-else
-              v-for="item in order.items"
+              v-for="item in orderedItems(order.items)"
               :key="item.estimateItemId"
               class="border-b border-gray-50 last:border-0 hover:bg-gray-50/50 dark:border-gray-800 dark:hover:bg-gray-800/30"
             >

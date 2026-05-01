@@ -81,6 +81,7 @@ const partRows = computed<PartRow[]>(() => {
   const rowMap = new Map<number, PartRow>()
   for (const order of orders.value) {
     for (const item of order.items) {
+      if (item.orderItemId == null) continue
       if (!rowMap.has(item.estimateItemId)) {
         rowMap.set(item.estimateItemId, {
           estimateItemId: item.estimateItemId,
