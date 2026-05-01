@@ -9,6 +9,7 @@ declare module '*.vue' {
 interface ImportMetaEnv {
   readonly VITE_SAMPLEPCB_URL: string
   readonly VITE_SEARCH_SERVER_URL: string
+  readonly VITE_FILE_SERVER_URL: string
 }
 
 interface ImportMeta {

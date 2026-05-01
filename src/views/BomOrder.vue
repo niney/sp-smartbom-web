@@ -16,10 +16,13 @@ import ToastMessage from '../components/ui/ToastMessage.vue'
 import PartSearchModal from '../components/bom/PartSearchModal.vue'
 import PartnerQuoteModal from '../components/bom/PartnerQuoteModal.vue'
 import PartRfqModal from '../components/bom/PartRfqModal.vue'
+import PurchaseOrderConfirmModal from '../components/bom/PurchaseOrderConfirmModal.vue'
+import type { PurchaseOrderGroup, PurchaseOrderGroupFile } from '../components/bom/PurchaseOrderConfirmModal.vue'
 import QuoteComparisonPanel from '../components/rfq/QuoteComparisonPanel.vue'
 import SelectBox from '../components/ui/SelectBox.vue'
 import type { SelectOption } from '../components/ui/SelectBox.vue'
 import { useToast } from '../composables/useToast'
+import { uploadBomFile, type BomUploadFileInfo } from '../services/uploadService'
 
 const route = useRoute()
 const router = useRouter()
@@ -226,6 +229,32 @@ const handlePartnerQuoteSubmit = async (partners: { mb_no: string }[]) => {
 }
 
 // 발주
+const orderConfirmOpen = ref(false)
+const orderSubmitting = ref(false)
+const pendingOrderGroups = ref<PurchaseOrderGroup[]>([])
+const pendingOrderItems = ref<SpEstimateItemDTO[]>([])
+
+const fetchPartnerCompanyMap = async (): Promise<Map<number, string>> => {
+  const map = new Map<number, string>()
+  try {
+    const response = await fetch(`${samplepcbUrl}/api/partner?w=rpl`, {
+      method: 'GET',
+      credentials: 'include',
+    })
+    const json = await response.json()
+    if (json.result && Array.isArray(json.data)) {
+      for (const p of json.data) {
+        const mbNo = Number(p.mb_no)
+        if (!Number.isFinite(mbNo)) continue
+        if (p.mb_2) map.set(mbNo, String(p.mb_2))
+      }
+    }
+  } catch (e) {
+    console.error('협력사 회사명 로딩 실패:', e)
+  }
+  return map
+}
+
 const handlePurchaseOrder = async () => {
   const targetItems = pcbItemList.value.filter(
     item => item.analysisMeta.isPcb && !item.analysisMeta.deleted && item.selectedPartnerEstimateItemDetail?.mbNo
@@ -236,29 +265,93 @@ const handlePurchaseOrder = async () => {
     return
   }
 
-  if (!confirm(`${targetItems.length}건의 발주서를 생성하시겠습니까?`)) return
+  if (!estimateId.value) {
+    showToast('견적을 먼저 저장해주세요.', 'error')
+    return
+  }
+
+  const companyMap = await fetchPartnerCompanyMap()
+
+  // (estimateDocumentId, mbNo) 단위로 그룹핑
+  const groupMap = new Map<string, PurchaseOrderGroup>()
+  for (const item of targetItems) {
+    const mbNo = item.selectedPartnerEstimateItemDetail!.mbNo
+    const fallbackName = item.selectedPartnerEstimateItemDetail!.partnerName || ''
+    const partnerName = companyMap.get(mbNo) || fallbackName
+    const key = `${estimateId.value}_${mbNo}`
+    const existing = groupMap.get(key)
+    if (existing) {
+      existing.itemCount += 1
+    } else {
+      groupMap.set(key, {
+        estimateDocumentId: estimateId.value,
+        mbNo,
+        partnerName,
+        itemCount: 1,
+      })
+    }
+  }
+
+  pendingOrderGroups.value = Array.from(groupMap.values())
+  pendingOrderItems.value = targetItems
+  orderConfirmOpen.value = true
+}
+
+const handleOrderConfirmSubmit = async (groupFiles: PurchaseOrderGroupFile[]) => {
+  if (orderSubmitting.value) return
+  orderSubmitting.value = true
 
   try {
+    const targetItems = pendingOrderItems.value
     const batchBody = targetItems.map(item => ({
       estimateItemId: item.id,
       mbNo: item.selectedPartnerEstimateItemDetail!.mbNo,
       selectedPrice: item.selectedPrice ? JSON.stringify(item.selectedPrice) : undefined,
     }))
 
+    // 파일 업로드 (그룹별 1개)
+    const filesPayload: Array<{
+      estimateDocumentId: number
+      mbNo: number
+      files: BomUploadFileInfo[]
+    }> = []
+
+    for (const g of groupFiles) {
+      if (!g.file) continue
+      const uploadRes = await uploadBomFile(g.file)
+      if (!uploadRes.result || !uploadRes.data?.length) {
+        showToast('첨부파일 업로드에 실패하였습니다.', 'error')
+        return
+      }
+      filesPayload.push({
+        estimateDocumentId: g.estimateDocumentId,
+        mbNo: g.mbNo,
+        files: uploadRes.data,
+      })
+    }
+
+    const body: { items: typeof batchBody; files?: typeof filesPayload } = {
+      items: batchBody,
+    }
+    if (filesPayload.length > 0) body.files = filesPayload
+
     const res = await authFetch(`${searchServerUrl}/api/spPartnerOrders/_batch`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(batchBody),
+      body: JSON.stringify(body),
     })
     const json: CCResult<any> = await res.json()
     if (json.result) {
       showToast(`${targetItems.length}건 발주서가 생성되었습니다.`, 'success')
+      orderConfirmOpen.value = false
     } else {
       showToast('발주서 생성에 실패하였습니다.', 'error')
     }
   } catch (e) {
     console.error('Failed to create purchase orders:', e)
     showToast('발주서 생성에 실패하였습니다.', 'error')
+  } finally {
+    orderSubmitting.value = false
   }
 }
 
@@ -978,6 +1071,13 @@ onMounted(() => {
       :samplepcb-url="samplepcbUrl"
       :search-server-url="searchServerUrl"
       @close="partRfqOpen = false; partRfqTarget = null"
+    />
+    <PurchaseOrderConfirmModal
+      :is-open="orderConfirmOpen"
+      :groups="pendingOrderGroups"
+      :submitting="orderSubmitting"
+      @close="orderConfirmOpen = false"
+      @submit="handleOrderConfirmSubmit"
     />
     <ToastMessage />
 
