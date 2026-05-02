@@ -309,38 +309,54 @@ const handleOrderConfirmSubmit = async (groupSubmits: PurchaseOrderGroupSubmit[]
       selectedPrice: item.selectedPrice ? JSON.stringify(item.selectedPrice) : undefined,
     }))
 
-    // 그룹별 첨부파일 업로드 후 페이로드 조립
-    const filesPayload: Array<{
+    // 그룹별 첨부파일 업로드 + 결제정보/파일 페이로드 분리 조립
+    const paymentsPayload: Array<{
       estimateDocumentId: number
       mbNo: number
       paymentTerms?: string
-      remitted: boolean
+      remittedAt?: string
+    }> = []
+    const filesPayload: Array<{
+      estimateDocumentId: number
+      mbNo: number
       files: BomUploadFileInfo[]
     }> = []
 
+    const nowIso = new Date().toISOString()
+
     for (const g of groupSubmits) {
-      let uploadedFiles: BomUploadFileInfo[] = []
+      // 결제정보: paymentTerms 또는 송금완료가 있을 때만 전송
+      if (g.paymentTerms || g.remitted) {
+        paymentsPayload.push({
+          estimateDocumentId: g.estimateDocumentId,
+          mbNo: g.mbNo,
+          paymentTerms: g.paymentTerms || undefined,
+          remittedAt: g.remitted ? nowIso : undefined,
+        })
+      }
+
+      // 첨부파일: 파일이 있을 때만 업로드 후 전송
       if (g.file) {
         const uploadRes = await uploadBomFile(g.file)
         if (!uploadRes.result || !uploadRes.data?.length) {
           showToast('첨부파일 업로드에 실패하였습니다.', 'error')
           return
         }
-        uploadedFiles = uploadRes.data
+        filesPayload.push({
+          estimateDocumentId: g.estimateDocumentId,
+          mbNo: g.mbNo,
+          files: uploadRes.data,
+        })
       }
-      filesPayload.push({
-        estimateDocumentId: g.estimateDocumentId,
-        mbNo: g.mbNo,
-        paymentTerms: g.paymentTerms || undefined,
-        remitted: g.remitted,
-        files: uploadedFiles,
-      })
     }
 
-    const body = {
-      items: batchBody,
-      files: filesPayload,
-    }
+    const body: {
+      items: typeof batchBody
+      payments?: typeof paymentsPayload
+      files?: typeof filesPayload
+    } = { items: batchBody }
+    if (paymentsPayload.length > 0) body.payments = paymentsPayload
+    if (filesPayload.length > 0) body.files = filesPayload
 
     const res = await authFetch(`${searchServerUrl}/api/spPartnerOrders/_batch`, {
       method: 'POST',
