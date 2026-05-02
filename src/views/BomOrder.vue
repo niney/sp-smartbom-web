@@ -17,7 +17,7 @@ import PartSearchModal from '../components/bom/PartSearchModal.vue'
 import PartnerQuoteModal from '../components/bom/PartnerQuoteModal.vue'
 import PartRfqModal from '../components/bom/PartRfqModal.vue'
 import PurchaseOrderConfirmModal from '../components/bom/PurchaseOrderConfirmModal.vue'
-import type { PurchaseOrderGroup, PurchaseOrderGroupFile } from '../components/bom/PurchaseOrderConfirmModal.vue'
+import type { PurchaseOrderGroup, PurchaseOrderGroupSubmit } from '../components/bom/PurchaseOrderConfirmModal.vue'
 import QuoteComparisonPanel from '../components/rfq/QuoteComparisonPanel.vue'
 import SelectBox from '../components/ui/SelectBox.vue'
 import type { SelectOption } from '../components/ui/SelectBox.vue'
@@ -297,7 +297,7 @@ const handlePurchaseOrder = async () => {
   orderConfirmOpen.value = true
 }
 
-const handleOrderConfirmSubmit = async (groupFiles: PurchaseOrderGroupFile[]) => {
+const handleOrderConfirmSubmit = async (groupSubmits: PurchaseOrderGroupSubmit[]) => {
   if (orderSubmitting.value) return
   orderSubmitting.value = true
 
@@ -309,31 +309,38 @@ const handleOrderConfirmSubmit = async (groupFiles: PurchaseOrderGroupFile[]) =>
       selectedPrice: item.selectedPrice ? JSON.stringify(item.selectedPrice) : undefined,
     }))
 
-    // 파일 업로드 (그룹별 1개)
+    // 그룹별 첨부파일 업로드 후 페이로드 조립
     const filesPayload: Array<{
       estimateDocumentId: number
       mbNo: number
+      paymentTerms?: string
+      remitted: boolean
       files: BomUploadFileInfo[]
     }> = []
 
-    for (const g of groupFiles) {
-      if (!g.file) continue
-      const uploadRes = await uploadBomFile(g.file)
-      if (!uploadRes.result || !uploadRes.data?.length) {
-        showToast('첨부파일 업로드에 실패하였습니다.', 'error')
-        return
+    for (const g of groupSubmits) {
+      let uploadedFiles: BomUploadFileInfo[] = []
+      if (g.file) {
+        const uploadRes = await uploadBomFile(g.file)
+        if (!uploadRes.result || !uploadRes.data?.length) {
+          showToast('첨부파일 업로드에 실패하였습니다.', 'error')
+          return
+        }
+        uploadedFiles = uploadRes.data
       }
       filesPayload.push({
         estimateDocumentId: g.estimateDocumentId,
         mbNo: g.mbNo,
-        files: uploadRes.data,
+        paymentTerms: g.paymentTerms || undefined,
+        remitted: g.remitted,
+        files: uploadedFiles,
       })
     }
 
-    const body: { items: typeof batchBody; files?: typeof filesPayload } = {
+    const body = {
       items: batchBody,
+      files: filesPayload,
     }
-    if (filesPayload.length > 0) body.files = filesPayload
 
     const res = await authFetch(`${searchServerUrl}/api/spPartnerOrders/_batch`, {
       method: 'POST',

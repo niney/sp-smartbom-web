@@ -1,5 +1,7 @@
 <script setup lang="ts">
 import { ref, watch } from 'vue'
+import SelectBox from '../ui/SelectBox.vue'
+import type { SelectOption } from '../ui/SelectBox.vue'
 
 export interface PurchaseOrderGroup {
   estimateDocumentId: number
@@ -8,10 +10,12 @@ export interface PurchaseOrderGroup {
   itemCount: number
 }
 
-export interface PurchaseOrderGroupFile {
+export interface PurchaseOrderGroupSubmit {
   estimateDocumentId: number
   mbNo: number
   file: File | null
+  paymentTerms: string
+  remitted: boolean
 }
 
 const props = defineProps<{
@@ -22,10 +26,18 @@ const props = defineProps<{
 
 const emit = defineEmits<{
   close: []
-  submit: [groupFiles: PurchaseOrderGroupFile[]]
+  submit: [groupSubmits: PurchaseOrderGroupSubmit[]]
 }>()
 
+const PAYMENT_TERMS_OPTIONS: SelectOption[] = [
+  { value: 'T/T in Advance', label: 'T/T in Advance' },
+  { value: 'NET30 DAYS', label: 'NET30 DAYS' },
+  { value: '50% PRE-PAID', label: '50% PRE-PAID' },
+]
+
 const fileMap = ref<Map<string, File>>(new Map())
+const paymentTermsMap = ref<Map<string, string>>(new Map())
+const remittedMap = ref<Map<string, boolean>>(new Map())
 
 const keyOf = (g: { estimateDocumentId: number; mbNo: number }) =>
   `${g.estimateDocumentId}_${g.mbNo}`
@@ -33,6 +45,8 @@ const keyOf = (g: { estimateDocumentId: number; mbNo: number }) =>
 watch(() => props.isOpen, (open) => {
   if (open) {
     fileMap.value = new Map()
+    paymentTermsMap.value = new Map()
+    remittedMap.value = new Map()
   }
 })
 
@@ -51,12 +65,27 @@ const removeFile = (group: PurchaseOrderGroup) => {
   fileMap.value = next
 }
 
+const setPaymentTerms = (group: PurchaseOrderGroup, value: string) => {
+  const next = new Map(paymentTermsMap.value)
+  next.set(keyOf(group), value)
+  paymentTermsMap.value = next
+}
+
+const toggleRemitted = (group: PurchaseOrderGroup, e: Event) => {
+  const input = e.target as HTMLInputElement
+  const next = new Map(remittedMap.value)
+  next.set(keyOf(group), input.checked)
+  remittedMap.value = next
+}
+
 const handleSubmit = () => {
   if (props.submitting) return
-  const result: PurchaseOrderGroupFile[] = props.groups.map(g => ({
+  const result: PurchaseOrderGroupSubmit[] = props.groups.map(g => ({
     estimateDocumentId: g.estimateDocumentId,
     mbNo: g.mbNo,
     file: fileMap.value.get(keyOf(g)) ?? null,
+    paymentTerms: paymentTermsMap.value.get(keyOf(g)) ?? '',
+    remitted: remittedMap.value.get(keyOf(g)) ?? false,
   }))
   emit('submit', result)
 }
@@ -77,13 +106,13 @@ const formatSize = (size: number): string => {
   >
     <div
       class="flex flex-col rounded-xl shadow-2xl bg-white text-gray-900 dark:bg-[#1a1d23] dark:text-white"
-      style="width: 640px; max-width: 90vw; max-height: 80vh;"
+      style="width: 720px; max-width: 90vw; max-height: 80vh;"
     >
       <div class="flex items-center justify-between px-5 py-4 border-b shrink-0 border-gray-200 dark:border-gray-700">
         <div>
           <h3 class="text-base font-semibold m-0">발주서 생성</h3>
           <p class="text-xs mt-0.5 m-0 text-gray-500 dark:text-gray-400">
-            발주서 {{ groups.length }}건 — 발주서별로 첨부파일 1개를 선택할 수 있습니다 (선택)
+            발주서 {{ groups.length }}건 — 협력사별 결제조건/송금 여부와 첨부파일을 입력하세요 (선택)
           </p>
         </div>
         <button
@@ -105,46 +134,78 @@ const formatSize = (size: number): string => {
           <li
             v-for="group in groups"
             :key="keyOf(group)"
-            class="flex items-center gap-3 px-3 py-2.5 rounded-lg border border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-white/[0.03]"
+            class="flex flex-col gap-2 px-3 py-2.5 rounded-lg border border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-white/[0.03]"
           >
-            <div class="flex-1 min-w-0">
-              <div class="text-sm font-medium truncate">{{ group.partnerName || `mb_no ${group.mbNo}` }}</div>
-              <div class="text-xs text-gray-500 dark:text-gray-400">{{ group.itemCount }}개 항목</div>
+            <div class="flex items-center gap-3">
+              <div class="flex-1 min-w-0">
+                <div class="text-sm font-medium truncate">{{ group.partnerName || `mb_no ${group.mbNo}` }}</div>
+                <div class="text-xs text-gray-500 dark:text-gray-400">{{ group.itemCount }}개 항목</div>
+              </div>
+
+              <div class="flex items-center gap-2 shrink-0">
+                <template v-if="fileMap.get(keyOf(group))">
+                  <span class="text-xs text-gray-700 dark:text-gray-300 max-w-[180px] truncate" :title="fileMap.get(keyOf(group))!.name">
+                    {{ fileMap.get(keyOf(group))!.name }}
+                  </span>
+                  <span class="text-[11px] text-gray-500 dark:text-gray-400">
+                    {{ formatSize(fileMap.get(keyOf(group))!.size) }}
+                  </span>
+                  <button
+                    class="text-xs px-2 py-1 rounded border cursor-pointer
+                      border-gray-300 text-gray-600 hover:bg-gray-100
+                      dark:border-gray-600 dark:text-gray-300 dark:hover:bg-white/10
+                      disabled:opacity-40 disabled:cursor-not-allowed"
+                    :disabled="submitting"
+                    @click="removeFile(group)"
+                  >
+                    제거
+                  </button>
+                </template>
+                <label
+                  v-else
+                  class="text-xs px-3 py-1.5 rounded border cursor-pointer
+                    border-gray-300 text-gray-700 hover:bg-gray-100
+                    dark:border-gray-600 dark:text-gray-200 dark:hover:bg-white/10"
+                  :class="submitting ? 'opacity-40 pointer-events-none' : ''"
+                >
+                  파일 선택
+                  <input
+                    type="file"
+                    class="hidden"
+                    :disabled="submitting"
+                    @change="onFileChange(group, $event)"
+                  />
+                </label>
+              </div>
             </div>
 
-            <div class="flex items-center gap-2 shrink-0">
-              <template v-if="fileMap.get(keyOf(group))">
-                <span class="text-xs text-gray-700 dark:text-gray-300 max-w-[180px] truncate" :title="fileMap.get(keyOf(group))!.name">
-                  {{ fileMap.get(keyOf(group))!.name }}
-                </span>
-                <span class="text-[11px] text-gray-500 dark:text-gray-400">
-                  {{ formatSize(fileMap.get(keyOf(group))!.size) }}
-                </span>
-                <button
-                  class="text-xs px-2 py-1 rounded border cursor-pointer
-                    border-gray-300 text-gray-600 hover:bg-gray-100
-                    dark:border-gray-600 dark:text-gray-300 dark:hover:bg-white/10
-                    disabled:opacity-40 disabled:cursor-not-allowed"
+            <div class="flex items-center gap-3 pl-1">
+              <div class="flex items-center gap-2">
+                <span class="text-xs text-gray-600 dark:text-gray-400 shrink-0">결제조건</span>
+                <SelectBox
+                  :options="PAYMENT_TERMS_OPTIONS"
+                  :model-value="paymentTermsMap.get(keyOf(group)) ?? ''"
+                  placeholder="선택"
+                  show-empty-option
+                  empty-option-label="선택 안함"
+                  auto-width
                   :disabled="submitting"
-                  @click="removeFile(group)"
-                >
-                  제거
-                </button>
-              </template>
+                  @update:model-value="setPaymentTerms(group, $event)"
+                />
+              </div>
+
               <label
-                v-else
-                class="text-xs px-3 py-1.5 rounded border cursor-pointer
-                  border-gray-300 text-gray-700 hover:bg-gray-100
-                  dark:border-gray-600 dark:text-gray-200 dark:hover:bg-white/10"
+                class="flex items-center gap-1.5 text-xs cursor-pointer select-none"
                 :class="submitting ? 'opacity-40 pointer-events-none' : ''"
               >
-                파일 선택
                 <input
-                  type="file"
-                  class="hidden"
+                  type="checkbox"
+                  class="w-3.5 h-3.5 cursor-pointer accent-indigo-600"
+                  :checked="remittedMap.get(keyOf(group)) ?? false"
                   :disabled="submitting"
-                  @change="onFileChange(group, $event)"
+                  @change="toggleRemitted(group, $event)"
                 />
+                <span class="text-gray-700 dark:text-gray-200">송금 완료</span>
               </label>
             </div>
           </li>
