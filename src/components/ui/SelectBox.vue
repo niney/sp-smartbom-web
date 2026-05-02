@@ -31,14 +31,43 @@ const emit = defineEmits<{
 }>()
 
 const containerRef = ref<HTMLElement | null>(null)
+const triggerRef = ref<HTMLButtonElement | null>(null)
 const dropdownRef = ref<HTMLElement | null>(null)
 const measureRef = ref<HTMLElement | null>(null)
 const isOpen = ref(false)
 const measuredWidth = ref<number | null>(null)
 
+const dropdownStyle = ref<{ top: string; left: string; width: string; transform?: string }>({
+  top: '0px',
+  left: '0px',
+  width: '0px',
+})
+const dropUp = ref(false)
+
+const DROPDOWN_MAX_HEIGHT = 200
+const VIEWPORT_MARGIN = 8
+
+const updateDropdownPosition = () => {
+  if (!triggerRef.value) return
+  const rect = triggerRef.value.getBoundingClientRect()
+  const spaceBelow = window.innerHeight - rect.bottom
+  const spaceAbove = rect.top
+  const needed = DROPDOWN_MAX_HEIGHT + VIEWPORT_MARGIN
+
+  // 아래 공간 부족하고 위 공간이 더 넓으면 위로 펼침
+  const flipUp = spaceBelow < needed && spaceAbove > spaceBelow
+  dropUp.value = flipUp
+
+  dropdownStyle.value = {
+    top: flipUp ? `${rect.top}px` : `${rect.bottom}px`,
+    left: `${rect.left}px`,
+    width: `${rect.width}px`,
+    transform: flipUp ? 'translateY(-100%)' : undefined,
+  }
+}
+
 const updateMeasuredWidth = () => {
   if (!props.autoWidth || !measureRef.value) return
-  // 먼저 min-width를 초기화하여 측정값이 이전 값에 영향받지 않도록 함
   measuredWidth.value = null
   nextTick(() => {
     if (!measureRef.value) return
@@ -47,7 +76,6 @@ const updateMeasuredWidth = () => {
     for (let i = 0; i < children.length; i++) {
       maxW = Math.max(maxW, (children[i] as HTMLElement).offsetWidth)
     }
-    // gap(8) + arrow(16) + px(24) + border(2) + buffer(4) = 54
     measuredWidth.value = maxW + 54
   })
 }
@@ -65,9 +93,13 @@ const displayLabel = computed(() => {
 
 const toggleDropdown = () => {
   if (props.disabled) return
-  isOpen.value = !isOpen.value
-  if (isOpen.value) {
-    nextTick(scrollToSelected)
+  const next = !isOpen.value
+  isOpen.value = next
+  if (next) {
+    nextTick(() => {
+      updateDropdownPosition()
+      scrollToSelected()
+    })
   }
 }
 
@@ -92,13 +124,29 @@ const selectEmpty = () => {
 }
 
 const onDocumentClick = (e: MouseEvent) => {
-  if (containerRef.value && !containerRef.value.contains(e.target as Node)) {
+  const target = e.target as Node
+  const insideTrigger = containerRef.value?.contains(target)
+  const insideDropdown = dropdownRef.value?.contains(target)
+  if (!insideTrigger && !insideDropdown) {
     isOpen.value = false
   }
 }
 
-onMounted(() => document.addEventListener('click', onDocumentClick))
-onUnmounted(() => document.removeEventListener('click', onDocumentClick))
+const onWindowChange = () => {
+  if (isOpen.value) updateDropdownPosition()
+}
+
+onMounted(() => {
+  document.addEventListener('click', onDocumentClick)
+  window.addEventListener('resize', onWindowChange)
+  // 캡처 단계로 들어가야 내부 스크롤 컨테이너의 스크롤도 잡힘
+  window.addEventListener('scroll', onWindowChange, true)
+})
+onUnmounted(() => {
+  document.removeEventListener('click', onDocumentClick)
+  window.removeEventListener('resize', onWindowChange)
+  window.removeEventListener('scroll', onWindowChange, true)
+})
 </script>
 
 <template>
@@ -110,13 +158,15 @@ onUnmounted(() => document.removeEventListener('click', onDocumentClick))
     </div>
     <!-- 트리거 버튼 -->
     <button
+      ref="triggerRef"
       type="button"
       class="flex items-center justify-between gap-2 px-3 py-1.5 text-sm rounded-md border cursor-pointer w-full transition-all
         bg-gray-100 text-gray-700 border-gray-300
         dark:bg-gray-800 dark:text-gray-300 dark:border-gray-600
         disabled:opacity-50 disabled:cursor-not-allowed"
       :class="{
-        'rounded-b-none': isOpen,
+        'rounded-b-none': isOpen && !dropUp,
+        'rounded-t-none': isOpen && dropUp,
       }"
       :disabled="disabled"
       @click="toggleDropdown"
@@ -133,52 +183,56 @@ onUnmounted(() => document.removeEventListener('click', onDocumentClick))
       </svg>
     </button>
 
-    <!-- 드롭다운 -->
-    <div
-      v-if="isOpen"
-      ref="dropdownRef"
-      class="absolute top-full left-0 w-full border border-t-0 rounded-b-md shadow-md z-50 max-h-[200px] overflow-y-auto
-        bg-white border-gray-300
-        dark:bg-gray-800 dark:border-gray-600"
-    >
-      <!-- 빈 옵션 -->
+    <!-- 드롭다운 (body 직속으로 teleport) -->
+    <Teleport to="body">
       <div
-        v-if="showEmptyOption"
-        class="flex items-center justify-between px-2 py-1.5 mx-1 my-0.5 rounded cursor-pointer text-sm text-gray-400
-          hover:bg-gray-100 dark:hover:bg-gray-700"
-        @click="selectEmpty"
+        v-if="isOpen"
+        ref="dropdownRef"
+        class="fixed border shadow-md z-[1000] max-h-[200px] overflow-y-auto
+          bg-white border-gray-300
+          dark:bg-gray-800 dark:border-gray-600"
+        :class="dropUp ? 'border-b-0 rounded-t-md' : 'border-t-0 rounded-b-md'"
+        :style="dropdownStyle"
       >
-        <span>{{ emptyOptionLabel }}</span>
-        <svg v-if="modelValue === ''" width="16" height="16" viewBox="0 0 24 24" fill="none">
-          <path d="M20 6L9 17L4 12" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="text-blue-500"/>
-        </svg>
-      </div>
-
-      <!-- 옵션 목록 -->
-      <template v-if="options.length > 0">
+        <!-- 빈 옵션 -->
         <div
-          v-for="option in options"
-          :key="option.value"
-          :data-value="option.value"
-          class="flex items-center justify-between px-2 py-1.5 mx-1 my-0.5 rounded cursor-pointer text-sm
-            text-gray-600 dark:text-gray-300
+          v-if="showEmptyOption"
+          class="flex items-center justify-between px-2 py-1.5 mx-1 my-0.5 rounded cursor-pointer text-sm text-gray-400
             hover:bg-gray-100 dark:hover:bg-gray-700"
-          :class="{
-            'opacity-50 cursor-not-allowed': option.disabled,
-          }"
-          @click="selectOption(option)"
+          @click="selectEmpty"
         >
-          <span>{{ option.label }}</span>
-          <svg v-if="option.value === modelValue" width="16" height="16" viewBox="0 0 24 24" fill="none">
+          <span>{{ emptyOptionLabel }}</span>
+          <svg v-if="modelValue === ''" width="16" height="16" viewBox="0 0 24 24" fill="none">
             <path d="M20 6L9 17L4 12" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="text-blue-500"/>
           </svg>
         </div>
-      </template>
 
-      <!-- 빈 상태 -->
-      <div v-else class="px-2 py-1.5 mx-1 text-sm text-gray-400 opacity-50">
-        옵션 없음
+        <!-- 옵션 목록 -->
+        <template v-if="options.length > 0">
+          <div
+            v-for="option in options"
+            :key="option.value"
+            :data-value="option.value"
+            class="flex items-center justify-between px-2 py-1.5 mx-1 my-0.5 rounded cursor-pointer text-sm
+              text-gray-600 dark:text-gray-300
+              hover:bg-gray-100 dark:hover:bg-gray-700"
+            :class="{
+              'opacity-50 cursor-not-allowed': option.disabled,
+            }"
+            @click="selectOption(option)"
+          >
+            <span>{{ option.label }}</span>
+            <svg v-if="option.value === modelValue" width="16" height="16" viewBox="0 0 24 24" fill="none">
+              <path d="M20 6L9 17L4 12" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="text-blue-500"/>
+            </svg>
+          </div>
+        </template>
+
+        <!-- 빈 상태 -->
+        <div v-else class="px-2 py-1.5 mx-1 text-sm text-gray-400 opacity-50">
+          옵션 없음
+        </div>
       </div>
-    </div>
+    </Teleport>
   </div>
 </template>
