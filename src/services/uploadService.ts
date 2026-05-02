@@ -12,6 +12,10 @@ export interface BomUploadFileInfo {
   size: number
 }
 
+export const getBomFileDownloadUrl = (pathToken: string): string => {
+  return `${FILE_SERVER_URL}/api/host/${encodeURIComponent(pathToken)}`
+}
+
 export const uploadBomFile = async (file: File): Promise<BomUploadResponse> => {
   const form = new FormData()
   form.append('serviceType', 'bom')
