@@ -34,6 +34,7 @@ const allMenuItems: MenuItem[] = [
     children: [
       { name: 'BOM 발주', path: '/shop-order', icon: 'file-invoice', roles: ['ADMIN'] },
       { name: '발주 내역', path: '/purchase-order-history', icon: 'clipboard-list', roles: ['ADMIN', 'PARTNER'] },
+      { name: '물류/선적', path: '/shipment-tracking', icon: 'ship', roles: ['ADMIN', 'PARTNER'] },
     ],
   },
 ]
@@ -62,6 +63,9 @@ const isActive = (item: { name: string; path: string }) => {
   }
   if (item.name === '발주 내역') {
     return route.path.startsWith('/purchase-order-history')
+  }
+  if (item.name === '물류/선적') {
+    return route.path.startsWith('/shipment-tracking')
   }
   return route.path.startsWith(item.path)
 }

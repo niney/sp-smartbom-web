@@ -80,6 +80,12 @@ const router = createRouter({
           meta: { requiredRoles: ['ADMIN', 'PARTNER'] },
         },
         {
+          path: 'shipment-tracking',
+          name: 'ShipmentTracking',
+          component: () => import('../views/ShipmentTracking.vue'),
+          meta: { requiredRoles: ['ADMIN', 'PARTNER'] },
+        },
+        {
           path: 'rfq-history',
           name: 'RfqHistory',
           component: () => {
