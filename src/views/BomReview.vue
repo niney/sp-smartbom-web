@@ -340,6 +340,7 @@ const handlePartnerQuoteSubmit = async (partners: { mb_no: string }[]) => {
     })
     const result: CCResult<any> = await response.json()
     if (result.result) {
+      estimateItems.forEach(item => { item.analysisMeta.rfqChecked = false })
       showToast(`${partners.length}개 협력사에 견적요청을 전송했습니다.`, 'success')
     } else {
       showToast('견적요청 전송에 실패하였습니다.', 'error')
