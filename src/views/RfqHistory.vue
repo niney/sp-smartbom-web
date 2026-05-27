@@ -10,6 +10,17 @@ const router = useRouter()
 
 const searchServerUrl = import.meta.env.VITE_SEARCH_SERVER_URL
 
+// 기본 협력사 (Digikey, UniKeyIC, 샘플피씨비) - 정렬 끝, 기본 접힘
+const DEFAULT_PARTNER_MB_NOS = new Set([6035, 6036, 6045])
+
+const isDefaultPartner = (p: PartnerEstimate) => DEFAULT_PARTNER_MB_NOS.has(p.mbNo)
+
+const regularPartners = (doc: EstimateDoc) =>
+  (doc.partnerEstimates || []).filter((p) => !isDefaultPartner(p))
+
+const defaultPartners = (doc: EstimateDoc) =>
+  (doc.partnerEstimates || []).filter(isDefaultPartner)
+
 const orders = ref<EstimateDoc[]>([])
 const currentPage = ref(1)
 const pageSize = ref(10)
@@ -57,6 +68,17 @@ const toggleGroup = (id: number) => {
     expandedGroups.value.delete(id)
   } else {
     expandedGroups.value.add(id)
+  }
+}
+
+// 기본 협력사 접기/펼치기 (기본: 모두 접힘)
+const expandedDefaultPartners = ref(new Set<number>())
+
+const toggleDefaultPartners = (id: number) => {
+  if (expandedDefaultPartners.value.has(id)) {
+    expandedDefaultPartners.value.delete(id)
+  } else {
+    expandedDefaultPartners.value.add(id)
   }
 }
 
@@ -209,8 +231,9 @@ onMounted(() => {
             </tr>
             <!-- 서브행: 협력사 견적서 -->
             <template v-if="expandedGroups.has(doc.id)">
+              <!-- 일반 협력사 -->
               <tr
-                v-for="partner in doc.partnerEstimates"
+                v-for="partner in regularPartners(doc)"
                 :key="partner.id"
                 class="hover:bg-gray-50 cursor-pointer transition-colors border-b border-gray-100 dark:hover:bg-gray-800 dark:border-gray-700/60"
                 @click="goToDetail(partner)"
@@ -239,6 +262,56 @@ onMounted(() => {
                   {{ formatDate(partner.writeDate) }}
                 </td>
               </tr>
+              <!-- 기본 협력사 토글 -->
+              <tr
+                v-if="defaultPartners(doc).length > 0"
+                class="hover:bg-gray-50 cursor-pointer transition-colors border-b border-gray-100 dark:hover:bg-gray-800 dark:border-gray-700/60"
+                @click="toggleDefaultPartners(doc.id)"
+              >
+                <td colspan="8" class="px-4 py-2 pl-12 text-xs text-gray-500 dark:text-gray-400">
+                  <svg
+                    class="inline h-3 w-3 mr-1 transition-transform"
+                    :class="expandedDefaultPartners.has(doc.id) ? 'rotate-90' : ''"
+                    fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2"
+                  >
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M8.25 4.5l7.5 7.5-7.5 7.5" />
+                  </svg>
+                  기본 협력사 {{ defaultPartners(doc).length }}개 {{ expandedDefaultPartners.has(doc.id) ? '숨기기' : '보기' }}
+                </td>
+              </tr>
+              <!-- 기본 협력사 -->
+              <template v-if="expandedDefaultPartners.has(doc.id)">
+                <tr
+                  v-for="partner in defaultPartners(doc)"
+                  :key="partner.id"
+                  class="hover:bg-gray-50 cursor-pointer transition-colors border-b border-gray-100 bg-gray-50/40 dark:hover:bg-gray-800 dark:border-gray-700/60 dark:bg-gray-800/30"
+                  @click="goToDetail(partner)"
+                >
+                  <td class="px-4 py-3"></td>
+                  <td class="px-4 py-3"></td>
+                  <td class="px-4 py-3 text-gray-600 dark:text-gray-400">
+                    <div class="font-medium">{{ partner.partnerName || '-' }}</div>
+                  </td>
+                  <td class="px-4 py-3">
+                    <span
+                      class="inline-block rounded-full px-2.5 py-0.5 text-xs font-medium"
+                      :class="statusStyle(partner.status || '')"
+                    >
+                      {{ partner.status || '-' }}
+                    </span>
+                  </td>
+                  <td class="px-4 py-3"></td>
+                  <td class="px-4 py-3 text-right text-gray-900 dark:text-white">
+                    {{ formatPrice(partner.estimatePrice) }}
+                  </td>
+                  <td class="px-4 py-3 text-gray-500 dark:text-gray-400">
+                    {{ formatDate(partner.deliveryDate) }}
+                  </td>
+                  <td class="px-4 py-3 text-gray-500 dark:text-gray-400">
+                    {{ formatDate(partner.writeDate) }}
+                  </td>
+                </tr>
+              </template>
             </template>
           </template>
         </tbody>
