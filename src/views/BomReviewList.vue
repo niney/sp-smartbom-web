@@ -6,6 +6,7 @@ import { authFetch } from '../services/fetchService'
 import EstimatePrintModal from '../components/estimate/EstimatePrintModal.vue'
 import EstimateMailModal from '../components/estimate/EstimateMailModal.vue'
 import ToastMessage from '../components/ui/ToastMessage.vue'
+import ConfirmDialog from '../components/ui/ConfirmDialog.vue'
 import { statusStyle } from '../utils/statusStyle'
 import { useToast } from '../composables/useToast'
 
@@ -30,6 +31,15 @@ interface Estimate {
   mbEmail: string
   mbHp: string
   mbTel: string
+  odReceiptPrice: number | null
+}
+
+type PaymentState = 'none' | 'unpaid' | 'paid'
+
+const getPaymentState = (price: number | null | undefined): PaymentState => {
+  if (price == null) return 'none'
+  if (price > 0) return 'paid'
+  return 'unpaid'
 }
 
 interface EstimateSearchResponse {
@@ -50,7 +60,11 @@ const loading = ref(false)
 const selectedItIds = ref<Set<string>>(new Set())
 const deleting = ref(false)
 
-const { toast, showToast } = useToast()
+const confirmStage = ref<0 | 1 | 2>(0)
+const pendingDeleteTargets = ref<string[]>([])
+const pendingHasPaid = ref(false)
+
+const { showToast } = useToast()
 
 const totalPages = computed(() => Math.ceil(totalCount.value / pageSize.value))
 
@@ -93,10 +107,55 @@ const fetchEstimates = async () => {
   }
 }
 
-const deleteSelected = async () => {
+const openDeleteSelected = () => {
   const targets = Array.from(selectedItIds.value)
   if (targets.length === 0) return
-  if (!confirm(`선택한 ${targets.length}개 견적과 연관된 장바구니/주문/견적 데이터를 함께 삭제합니다.\n결제 진행/완료 건은 제외됩니다.\n되돌릴 수 없습니다. 계속하시겠습니까?`)) return
+  pendingDeleteTargets.value = targets
+  pendingHasPaid.value = estimates.value.some(
+    e => selectedItIds.value.has(e.itId) && getPaymentState(e.odReceiptPrice) === 'paid',
+  )
+  confirmStage.value = 1
+}
+
+const confirmDialogTitle = computed(() => {
+  if (confirmStage.value === 2) return '결제건 포함 — 최종 확인'
+  const count = pendingDeleteTargets.value.length
+  return `${count}개 견적 삭제`
+})
+
+const confirmDialogMessage = computed(() => {
+  if (confirmStage.value === 2) {
+    const paidCount = estimates.value.filter(
+      e => pendingDeleteTargets.value.includes(e.itId) && getPaymentState(e.odReceiptPrice) === 'paid',
+    ).length
+    return `결제 완료 ${paidCount}건이 포함되어 있습니다.\n결제 데이터까지 함께 영구 삭제되며, 환불/정산은 별도 처리해야 합니다.\n되돌릴 수 없습니다.`
+  }
+  const count = pendingDeleteTargets.value.length
+  return `선택한 ${count}개 견적과 연관된 장바구니/주문/견적 데이터를 함께 삭제합니다.\n되돌릴 수 없습니다. 계속하시겠습니까?`
+})
+
+const confirmDialogConfirmLabel = computed(() =>
+  confirmStage.value === 2 ? '강제 삭제' : '삭제',
+)
+
+const onConfirmDialogClose = () => {
+  if (deleting.value) return
+  confirmStage.value = 0
+  pendingDeleteTargets.value = []
+  pendingHasPaid.value = false
+}
+
+const onConfirmDialogConfirm = async () => {
+  if (confirmStage.value === 1 && pendingHasPaid.value) {
+    confirmStage.value = 2
+    return
+  }
+  await executeDelete()
+}
+
+const executeDelete = async () => {
+  const targets = pendingDeleteTargets.value
+  if (targets.length === 0) return
 
   deleting.value = true
   try {
@@ -127,6 +186,9 @@ const deleteSelected = async () => {
     showToast('삭제 처리 중 오류가 발생했습니다.', 'error')
   } finally {
     deleting.value = false
+    confirmStage.value = 0
+    pendingDeleteTargets.value = []
+    pendingHasPaid.value = false
   }
 }
 
@@ -185,7 +247,7 @@ onMounted(() => {
       <div class="flex items-center gap-3">
         <button
           v-if="selectedItIds.size > 0"
-          @click="deleteSelected"
+          @click="openDeleteSelected"
           :disabled="deleting"
           class="cursor-pointer rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors
             border-red-200 bg-red-50 text-red-600 hover:bg-red-100 disabled:opacity-50 disabled:cursor-not-allowed
@@ -220,12 +282,13 @@ onMounted(() => {
             <th class="px-4 py-3 font-medium text-center">항목수</th>
             <th class="px-4 py-3 font-medium text-right">금액</th>
             <th class="px-4 py-3 font-medium">상태</th>
+            <th class="px-4 py-3 font-medium">결제</th>
             <th class="px-4 py-3 font-medium">견적일</th>
           </tr>
         </thead>
         <tbody class="divide-y divide-gray-100 dark:divide-gray-700">
           <tr v-if="!loading && estimates.length === 0">
-            <td colspan="8" class="px-4 py-12 text-center text-gray-400">데이터가 없습니다.</td>
+            <td colspan="9" class="px-4 py-12 text-center text-gray-400">데이터가 없습니다.</td>
           </tr>
           <tr
             v-else
@@ -293,6 +356,21 @@ onMounted(() => {
                 {{ est.status?.toUpperCase() }}
               </span>
             </td>
+            <td class="px-4 py-3">
+              <span
+                v-if="getPaymentState(est.odReceiptPrice) === 'paid'"
+                class="inline-block rounded-full px-2.5 py-0.5 text-xs font-medium bg-emerald-100 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300"
+                :title="`입금 ${formatPrice(est.odReceiptPrice || 0)}원`"
+              >입금</span>
+              <span
+                v-else-if="getPaymentState(est.odReceiptPrice) === 'unpaid'"
+                class="inline-block rounded-full px-2.5 py-0.5 text-xs font-medium bg-amber-100 text-amber-700 dark:bg-amber-500/15 dark:text-amber-300"
+              >주문</span>
+              <span
+                v-else
+                class="inline-block rounded-full px-2.5 py-0.5 text-xs font-medium bg-gray-100 text-gray-500 dark:bg-gray-700 dark:text-gray-400"
+              >견적</span>
+            </td>
             <td class="px-4 py-3 text-gray-500 dark:text-gray-400">{{ formatDate(est.writeDate) }}</td>
           </tr>
         </tbody>
@@ -347,6 +425,17 @@ onMounted(() => {
       @close="mailModalOpen = false"
     />
 
-    <ToastMessage v-if="toast" :message="toast.message" :type="toast.type" />
+    <ConfirmDialog
+      :is-open="confirmStage > 0"
+      :title="confirmDialogTitle"
+      :message="confirmDialogMessage"
+      :confirm-label="confirmDialogConfirmLabel"
+      variant="danger"
+      :submitting="deleting"
+      @close="onConfirmDialogClose"
+      @confirm="onConfirmDialogConfirm"
+    />
+
+    <ToastMessage />
   </div>
 </template>

@@ -13,6 +13,7 @@ import BomDetailTable from '../components/bom/BomDetailTable.vue'
 import BomExpandedTable from '../components/bom/BomExpandedTable.vue'
 import BomOrderPanel from '../components/bom/BomOrderPanel.vue'
 import ToastMessage from '../components/ui/ToastMessage.vue'
+import ConfirmDialog from '../components/ui/ConfirmDialog.vue'
 import PartSearchModal from '../components/bom/PartSearchModal.vue'
 import PartManualAddModal from '../components/bom/PartManualAddModal.vue'
 import PartnerQuoteModal from '../components/bom/PartnerQuoteModal.vue'
@@ -150,11 +151,58 @@ const restoreAll = () => {
 }
 
 const deletingEstimate = ref(false)
+const odReceiptPrice = ref<number | null>(null)
+const deleteConfirmStage = ref<0 | 1 | 2>(0)
 
-const handleDeleteEstimate = async () => {
+const isPaid = computed(() => (odReceiptPrice.value ?? 0) > 0)
+
+const fetchPaymentInfo = async () => {
+  try {
+    const params = new URLSearchParams({ page: '1', size: '1', itId })
+    const res = await authFetch(`${searchServerUrl}/api/spEstimates/_search?${params}`)
+    const json = await res.json()
+    const row = json?.data?.[0]
+    odReceiptPrice.value = row?.odReceiptPrice ?? null
+  } catch (e) {
+    console.error('Failed to fetch payment info:', e)
+    odReceiptPrice.value = null
+  }
+}
+
+const deleteDialogTitle = computed(() =>
+  deleteConfirmStage.value === 2 ? '결제건 포함 — 최종 확인' : '견적서 삭제',
+)
+
+const deleteDialogMessage = computed(() => {
+  if (deleteConfirmStage.value === 2) {
+    return '이 견적서는 결제 완료 상태입니다.\n결제 데이터까지 함께 영구 삭제되며, 환불/정산은 별도 처리해야 합니다.\n되돌릴 수 없습니다.'
+  }
+  return '이 견적서와 연관된 장바구니/주문/견적 데이터를 함께 삭제합니다.\n되돌릴 수 없습니다. 계속하시겠습니까?'
+})
+
+const deleteDialogConfirmLabel = computed(() =>
+  deleteConfirmStage.value === 2 ? '강제 삭제' : '삭제',
+)
+
+const openDeleteEstimate = () => {
   if (deletingEstimate.value) return
-  if (!confirm('이 견적서와 연관된 장바구니/주문/견적 데이터를 함께 삭제합니다.\n결제 진행/완료 건은 삭제할 수 없습니다.\n되돌릴 수 없습니다. 계속하시겠습니까?')) return
+  deleteConfirmStage.value = 1
+}
 
+const onDeleteDialogClose = () => {
+  if (deletingEstimate.value) return
+  deleteConfirmStage.value = 0
+}
+
+const onDeleteDialogConfirm = async () => {
+  if (deleteConfirmStage.value === 1 && isPaid.value) {
+    deleteConfirmStage.value = 2
+    return
+  }
+  await executeDeleteEstimate()
+}
+
+const executeDeleteEstimate = async () => {
   deletingEstimate.value = true
   try {
     const res = await authFetch(`${searchServerUrl}/api/spItems/${encodeURIComponent(itId)}`, { method: 'DELETE' })
@@ -164,10 +212,12 @@ const handleDeleteEstimate = async () => {
       router.push({ name: 'BomReviewList' })
     } else {
       showToast(json.message || '삭제에 실패했습니다.', 'error')
+      deleteConfirmStage.value = 0
     }
   } catch (e) {
     console.error('Failed to delete estimate:', e)
     showToast('삭제 처리 중 오류가 발생했습니다.', 'error')
+    deleteConfirmStage.value = 0
   } finally {
     deletingEstimate.value = false
   }
@@ -681,6 +731,7 @@ watch(activeTab, (tab) => {
 
 onMounted(() => {
   fetchItem()
+  fetchPaymentInfo()
 })
 </script>
 
@@ -766,7 +817,7 @@ onMounted(() => {
           >상세</button>
         </div>
         <button
-          @click="handleDeleteEstimate"
+          @click="openDeleteEstimate"
           :disabled="deletingEstimate"
           class="cursor-pointer rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors
             border-red-200 bg-red-50 text-red-600 hover:bg-red-100 disabled:opacity-50 disabled:cursor-not-allowed
@@ -1053,6 +1104,17 @@ onMounted(() => {
       @close="partRfqOpen = false; partRfqTarget = null"
     />
     <ToastMessage />
+
+    <ConfirmDialog
+      :is-open="deleteConfirmStage > 0"
+      :title="deleteDialogTitle"
+      :message="deleteDialogMessage"
+      :confirm-label="deleteDialogConfirmLabel"
+      variant="danger"
+      :submitting="deletingEstimate"
+      @close="onDeleteDialogClose"
+      @confirm="onDeleteDialogConfirm"
+    />
 
     <!-- 협력사 해제 모달 -->
     <div
