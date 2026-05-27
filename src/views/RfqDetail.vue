@@ -203,28 +203,29 @@ onMounted(() => {
         <template v-if="detail">
           <span class="text-gray-300 dark:text-gray-600">|</span>
           <span class="text-sm text-gray-500 dark:text-gray-400">{{ detail.itName || detail.itId }}</span>
-          <SelectBox
-            :options="statusOptions"
-            :model-value="detail.status"
-            placeholder="상태 선택"
-            show-empty-option
-            empty-option-label="상태 없음"
-            auto-width
-            @update:model-value="handleStatusChange"
-          />
         </template>
       </div>
-      <button
-        v-if="detail"
-        @click="handleSave"
-        :disabled="saving"
-        class="cursor-pointer rounded-lg border px-4 py-1.5 text-xs font-medium transition-colors
-          border-indigo-200 bg-indigo-50 text-indigo-600 hover:bg-indigo-100
-          dark:border-indigo-500/30 dark:bg-indigo-500/10 dark:text-indigo-400 dark:hover:bg-indigo-500/20
-          disabled:opacity-50 disabled:cursor-not-allowed"
-      >
-        {{ saving ? '저장 중...' : '저장' }}
-      </button>
+      <div v-if="detail" class="flex items-center gap-2">
+        <SelectBox
+          :options="statusOptions"
+          :model-value="detail.status"
+          placeholder="상태 선택"
+          show-empty-option
+          empty-option-label="상태 없음"
+          auto-width
+          @update:model-value="handleStatusChange"
+        />
+        <button
+          @click="handleSave"
+          :disabled="saving"
+          class="cursor-pointer rounded-lg border px-4 py-1.5 text-xs font-medium transition-colors
+            border-indigo-200 bg-indigo-50 text-indigo-600 hover:bg-indigo-100
+            dark:border-indigo-500/30 dark:bg-indigo-500/10 dark:text-indigo-400 dark:hover:bg-indigo-500/20
+            disabled:opacity-50 disabled:cursor-not-allowed"
+        >
+          {{ saving ? '저장 중...' : '저장' }}
+        </button>
+      </div>
     </div>
 
     <div v-if="loading" class="py-12 text-center text-gray-400">불러오는 중...</div>
