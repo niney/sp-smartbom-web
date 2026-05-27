@@ -85,7 +85,7 @@ const isAllRfqSelected = computed(() => {
   let selectedCount = 0
   for (let i = 0; i < props.pcbItemList.length; i++) {
     const item = props.pcbItemList[i]!
-    if (item.analysisMeta.isPcb && !item.analysisMeta.deleted && passesMatchFilter(item)) {
+    if (item.analysisMeta.isPcb && !item.analysisMeta.deleted && !!item.analysisMeta.parts && passesMatchFilter(item)) {
       pcbCount++
       if (props.rfqSelectedRows.has(i)) selectedCount++
     }
@@ -568,9 +568,10 @@ defineExpose({ scrollEl })
                 v-if="item.analysisMeta.isPcb"
                 type="checkbox"
                 :checked="rfqSelectedRows.has(index)"
-                :disabled="!item.analysisMeta.isPcb"
+                :disabled="!item.analysisMeta.parts"
+                :title="item.analysisMeta.parts ? '' : '매칭된 부품(Found)만 RFQ 요청 가능'"
                 @change="emit('toggle-rfq-select', index)"
-                class="h-3.5 w-3.5 rounded border-gray-300 text-teal-600 focus:ring-teal-500 cursor-pointer dark:border-gray-500 dark:bg-gray-700"
+                class="h-3.5 w-3.5 rounded border-gray-300 text-teal-600 focus:ring-teal-500 cursor-pointer disabled:cursor-not-allowed disabled:opacity-40 dark:border-gray-500 dark:bg-gray-700"
               />
             </td>
 
