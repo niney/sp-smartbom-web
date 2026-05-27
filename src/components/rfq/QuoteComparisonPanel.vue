@@ -59,10 +59,11 @@ const isCheckedItem = (analysisMeta: unknown): boolean => {
   return true
 }
 
-// mbNo 6035/6036 = 서버에 시드된 외부 공급사 가상 회원 (배지 구분용)
+// mbNo 6035/6036/6045 = 서버에 시드된 외부 공급사 가상 회원 (배지 구분용)
 const EXTERNAL_MB_NO: Record<number, Exclude<PartnerSource, 'partner'>> = {
   6035: 'digikey',
   6036: 'unikeyic',
+  6045: 'samplepcb',
 }
 
 const fetchData = async () => {
