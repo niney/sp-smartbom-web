@@ -5,7 +5,9 @@ import moment from 'moment'
 import { authFetch } from '../services/fetchService'
 import EstimatePrintModal from '../components/estimate/EstimatePrintModal.vue'
 import EstimateMailModal from '../components/estimate/EstimateMailModal.vue'
+import ToastMessage from '../components/ui/ToastMessage.vue'
 import { statusStyle } from '../utils/statusStyle'
+import { useToast } from '../composables/useToast'
 
 const router = useRouter()
 
@@ -45,8 +47,32 @@ const currentPage = ref(1)
 const pageSize = ref(10)
 const totalCount = ref(0)
 const loading = ref(false)
+const selectedItIds = ref<Set<string>>(new Set())
+const deleting = ref(false)
+
+const { toast, showToast } = useToast()
 
 const totalPages = computed(() => Math.ceil(totalCount.value / pageSize.value))
+
+const allSelectedOnPage = computed(() =>
+  estimates.value.length > 0 && estimates.value.every(e => selectedItIds.value.has(e.itId))
+)
+
+const toggleSelectAll = () => {
+  if (allSelectedOnPage.value) {
+    estimates.value.forEach(e => selectedItIds.value.delete(e.itId))
+  } else {
+    estimates.value.forEach(e => selectedItIds.value.add(e.itId))
+  }
+  selectedItIds.value = new Set(selectedItIds.value)
+}
+
+const toggleSelect = (itId: string) => {
+  if (selectedItIds.value.has(itId)) selectedItIds.value.delete(itId)
+  else selectedItIds.value.add(itId)
+  selectedItIds.value = new Set(selectedItIds.value)
+}
+
 
 const fetchEstimates = async () => {
   loading.value = true
@@ -59,10 +85,48 @@ const fetchEstimates = async () => {
     const json: EstimateSearchResponse = await res.json()
     estimates.value = json.data ?? []
     totalCount.value = json.totalCount ?? 0
+    selectedItIds.value = new Set()
   } catch (e) {
     console.error('Failed to fetch estimates:', e)
   } finally {
     loading.value = false
+  }
+}
+
+const deleteSelected = async () => {
+  const targets = Array.from(selectedItIds.value)
+  if (targets.length === 0) return
+  if (!confirm(`선택한 ${targets.length}개 견적과 연관된 장바구니/주문/견적 데이터를 함께 삭제합니다.\n결제 진행/완료 건은 제외됩니다.\n되돌릴 수 없습니다. 계속하시겠습니까?`)) return
+
+  deleting.value = true
+  try {
+    const results = await Promise.allSettled(
+      targets.map(itId =>
+        authFetch(`${searchServerUrl}/api/spItems/${encodeURIComponent(itId)}`, { method: 'DELETE' })
+          .then(async res => {
+            const json = await res.json().catch(() => ({ result: false, message: 'invalid response' }))
+            if (!json.result) throw new Error(json.message || '삭제 실패')
+            return itId
+          })
+      )
+    )
+
+    const succeeded = results.filter(r => r.status === 'fulfilled').length
+    const failed = results.length - succeeded
+    if (failed === 0) {
+      showToast(`${succeeded}개 견적을 삭제했습니다.`, 'success')
+    } else if (succeeded === 0) {
+      const reason = results.find(r => r.status === 'rejected') as PromiseRejectedResult | undefined
+      showToast(`삭제 실패: ${reason?.reason?.message || '알 수 없는 오류'}`, 'error')
+    } else {
+      showToast(`성공 ${succeeded}건 / 실패 ${failed}건`, 'error')
+    }
+    await fetchEstimates()
+  } catch (e) {
+    console.error('Failed to delete estimates:', e)
+    showToast('삭제 처리 중 오류가 발생했습니다.', 'error')
+  } finally {
+    deleting.value = false
   }
 }
 
@@ -118,7 +182,22 @@ onMounted(() => {
   <div class="p-6">
     <div class="flex items-center justify-between mb-6">
       <h1 class="text-2xl font-bold text-gray-900 dark:text-white">BOM 검토</h1>
-      <span class="text-sm text-gray-500 dark:text-gray-400">총 {{ totalCount.toLocaleString() }}건</span>
+      <div class="flex items-center gap-3">
+        <button
+          v-if="selectedItIds.size > 0"
+          @click="deleteSelected"
+          :disabled="deleting"
+          class="cursor-pointer rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors
+            border-red-200 bg-red-50 text-red-600 hover:bg-red-100 disabled:opacity-50 disabled:cursor-not-allowed
+            dark:border-red-500/30 dark:bg-red-500/10 dark:text-red-400 dark:hover:bg-red-500/20"
+        >
+          <svg class="inline w-3.5 h-3.5 mr-1 -mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="1.5">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M14.74 9l-.346 9m-4.788 0L9.26 9m9.968-3.21c.342.052.682.107 1.022.166m-1.022-.165L18.16 19.673a2.25 2.25 0 0 1-2.244 2.077H8.084a2.25 2.25 0 0 1-2.244-2.077L4.772 5.79m14.456 0a48.108 48.108 0 0 0-3.478-.397m-12 .562c.34-.059.68-.114 1.022-.165m0 0a48.11 48.11 0 0 1 3.478-.397m7.5 0v-.916c0-1.18-.91-2.164-2.09-2.201a51.964 51.964 0 0 0-3.32 0c-1.18.037-2.09 1.022-2.09 2.201v.916m7.5 0a48.667 48.667 0 0 0-7.5 0" />
+          </svg>
+          {{ deleting ? '삭제 중...' : `선택 삭제 (${selectedItIds.size})` }}
+        </button>
+        <span class="text-sm text-gray-500 dark:text-gray-400">총 {{ totalCount.toLocaleString() }}건</span>
+      </div>
     </div>
 
     <!-- 테이블 -->
@@ -126,6 +205,15 @@ onMounted(() => {
       <table class="w-full text-sm text-left">
         <thead class="bg-gray-50 text-gray-600 border-b border-gray-200 dark:bg-gray-800 dark:text-gray-400 dark:border-gray-700">
           <tr>
+            <th class="px-4 py-3 font-medium w-10">
+              <input
+                type="checkbox"
+                :checked="allSelectedOnPage"
+                :disabled="estimates.length === 0"
+                @change="toggleSelectAll"
+                class="cursor-pointer rounded border-gray-300 text-indigo-600 focus:ring-indigo-500"
+              />
+            </th>
             <th class="px-4 py-3 font-medium w-24">견적번호</th>
             <th class="px-4 py-3 font-medium w-70">고객 정보</th>
             <th class="px-4 py-3 font-medium">견적명</th>
@@ -137,14 +225,23 @@ onMounted(() => {
         </thead>
         <tbody class="divide-y divide-gray-100 dark:divide-gray-700">
           <tr v-if="!loading && estimates.length === 0">
-            <td colspan="7" class="px-4 py-12 text-center text-gray-400">데이터가 없습니다.</td>
+            <td colspan="8" class="px-4 py-12 text-center text-gray-400">데이터가 없습니다.</td>
           </tr>
           <tr
             v-else
             v-for="est in estimates"
             :key="est.id"
             class="hover:bg-gray-50 transition-colors dark:hover:bg-gray-800"
+            :class="{ 'bg-indigo-50/40 dark:bg-indigo-500/10': selectedItIds.has(est.itId) }"
           >
+            <td class="px-4 py-3">
+              <input
+                type="checkbox"
+                :checked="selectedItIds.has(est.itId)"
+                @change="toggleSelect(est.itId)"
+                class="cursor-pointer rounded border-gray-300 text-indigo-600 focus:ring-indigo-500"
+              />
+            </td>
             <td class="px-4 py-3 text-gray-900 font-medium dark:text-white">{{ est.id }}</td>
             <td class="px-4 py-3">
               <div class="leading-snug">
@@ -249,5 +346,7 @@ onMounted(() => {
       :name="mailModalName"
       @close="mailModalOpen = false"
     />
+
+    <ToastMessage v-if="toast" :message="toast.message" :type="toast.type" />
   </div>
 </template>
