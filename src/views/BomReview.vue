@@ -43,7 +43,7 @@ const statusOptions: SelectOption[] = [
 
 // 고객 멤버 정보
 const customerInfo = ref<{ mbName?: string; mbEmail?: string; mbTel?: string; mbHp?: string }>({})
-const showOriginPanel = ref(getCookie('bom_show_origin') !== 'false')
+const showOriginPanel = ref(getCookie('bom_show_origin') === 'true')
 const viewMode = ref<'basic' | 'expanded' | 'detail'>((getCookie('bom_view_mode') as 'basic' | 'expanded' | 'detail') || 'detail')
 const matchFilter = ref<'all' | 'matched' | 'unmatched'>((getCookie('bom_match_filter') as 'all' | 'matched' | 'unmatched') || 'all')
 
