@@ -131,11 +131,13 @@ const toggleRfqSelect = (index: number) => {
 
 const toggleRfqSelectAll = () => {
   const pcbItems = pcbItemList.value.filter(item =>
-    item.analysisMeta.isPcb === true && !item.analysisMeta.deleted && passesMatchFilter(item)
+    item.analysisMeta.isPcb === true && !item.analysisMeta.deleted
+    && !!item.analysisMeta.parts && passesMatchFilter(item)
   )
   const allChecked = pcbItems.length > 0 && pcbItems.every(item => item.analysisMeta.rfqChecked)
   pcbItemList.value.forEach(item => {
-    if (item.analysisMeta.isPcb === true && !item.analysisMeta.deleted && passesMatchFilter(item)) {
+    if (item.analysisMeta.isPcb === true && !item.analysisMeta.deleted
+        && !!item.analysisMeta.parts && passesMatchFilter(item)) {
       item.analysisMeta.rfqChecked = !allChecked
     }
   })
