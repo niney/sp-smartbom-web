@@ -178,10 +178,6 @@ const handlePkgSelect = (item: SpEstimateItemDTO, index: number, value: string) 
 }
 
 const confirmPriceEdit = (item: SpEstimateItemDTO, index: number, event: Event) => {
-  if (isPartnerLocked(item)) {
-    editingPriceIndex.value = null
-    return
-  }
   const value = Number((event.target as HTMLInputElement).value)
   const cost = getCostPrice(item)
   if (value > 0 && value !== cost) {
