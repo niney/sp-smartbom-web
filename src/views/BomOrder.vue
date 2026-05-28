@@ -4,7 +4,7 @@ import { useRoute, useRouter } from 'vue-router'
 import type { SpEstimateItemDTO, CCResult, OrderSummary, SpPartnerEstimateItemCreateDTO, SpEstimateDetailDTO, PartnerEstimateItemDetail, SelectedPrice } from '../types/bom'
 import { useResizePanel } from '../composables/useResizePanel'
 import { useScrollSync } from '../composables/useScrollSync'
-import { getCostPrice } from '../services/priceService'
+import { getCostPrice, getCustomerUnitPrice } from '../services/priceService'
 import { getCookie, setCookie } from '../services/cookieService'
 import { authFetch } from '../services/fetchService'
 import BomOriginTable from '../components/bom/BomOriginTable.vue'
@@ -487,15 +487,14 @@ const totalAmount = computed(() =>
 
 const finalAmount = computed(() => totalAmount.value)
 
-// 주문단가 합계 (confirmedPrice에 마진율 적용)
+// 주문단가 합계 (고객단가: priceOverride > itemMarginRate > globalMarginRate > 참고단가)
 const orderSaleTotal = computed(() =>
   Math.round(
     pcbItemList.value
       .filter((_, idx) => selectedRows.value.has(idx))
       .filter(item => item.confirmedPrice && item.confirmedPrice.unitPrice > 0)
       .reduce((sum, item) => {
-        const rate = item.itemMarginRate ?? orderSummary.value.globalMarginRate ?? 0
-        const salePrice = item.confirmedPrice!.unitPrice * (1 + rate / 100)
+        const salePrice = getCustomerUnitPrice(item, orderSummary.value.globalMarginRate)
         return sum + salePrice * item.confirmedPrice!.qty
       }, 0)
   )
@@ -1056,6 +1055,7 @@ onMounted(() => {
         :rfq-selected-rows="rfqSelectedRows"
         :deleted-count="deletedCount"
         :ordered="ordered"
+        :global-margin-rate="orderSummary.globalMarginRate"
         @toggle-select="toggleSelect"
         @toggle-select-all="toggleSelectAll"
         @toggle-rfq-select="toggleRfqSelect"

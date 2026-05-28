@@ -167,6 +167,20 @@ export const getSalePrice = (item: SpEstimateItemDTO, globalMarginRate?: number)
 }
 
 /**
+ * 고객단가 (참고단가 confirmedPrice base) - priceOverride > itemMarginRate > globalMarginRate > 참고단가
+ * 발주 단계에서 참고단가(매입 확정단가)에 마진/판매가를 얹어 고객 판매단가를 계산한다.
+ */
+export const getCustomerUnitPrice = (item: SpEstimateItemDTO, globalMarginRate?: number): number => {
+  if (item.analysisMeta.priceOverride?.unitPrice != null) {
+    return item.analysisMeta.priceOverride.unitPrice
+  }
+  const base = item.confirmedPrice?.unitPrice ?? 0
+  if (base <= 0) return base
+  const rate = item.itemMarginRate ?? globalMarginRate ?? 0
+  return base * (1 + rate / 100)
+}
+
+/**
  * 마진율 (%)
  */
 export const getMarginRate = (item: SpEstimateItemDTO, globalMarginRate?: number): number => {

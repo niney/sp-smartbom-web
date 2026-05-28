@@ -11,6 +11,7 @@ import {
   updateItemQty,
   getCostPrice,
   getSalePrice,
+  getCustomerUnitPrice,
   getMarginRate,
   applyPriceOverride,
   applyPackageSelection,
@@ -534,11 +535,11 @@ defineExpose({ scrollEl })
               <template v-else>-</template>
             </td>
 
-            <!-- 고객단가 (마진 적용) -->
+            <!-- 고객단가 (판매가 > 개별마진 > 전체마진 > 참고단가) -->
             <td v-if="ordered" class="px-3 text-right tabular-nums">
               <template v-if="item.confirmedPrice && item.confirmedPrice.unitPrice > 0">
                 <span class="font-medium text-emerald-600 dark:text-emerald-400">
-                  {{ formatPrice(Math.round(item.confirmedPrice.unitPrice * (1 + (item.itemMarginRate ?? globalMarginRate ?? 0) / 100))) }}
+                  {{ formatPrice(Math.round(getCustomerUnitPrice(item, globalMarginRate))) }}
                 </span>
               </template>
               <template v-else>-</template>
