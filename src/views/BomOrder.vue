@@ -907,6 +907,7 @@ onMounted(() => {
       ref="comparisonPanelRef"
       :estimate-doc-id="String(estimateId)"
       :search-server-url="searchServerUrl"
+      :order-mode="true"
       @saved="onComparisonSaved"
       @partner-selected="handleComparisonPartnerSelected"
     />

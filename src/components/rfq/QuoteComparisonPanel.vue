@@ -17,6 +17,8 @@ import { useToast } from '../../composables/useToast'
 const props = defineProps<{
   estimateDocId: string
   searchServerUrl: string
+  // BOM 발주 컨텍스트: 저장 시 partnerEstimateItemId 대신 orderPartnerEstimateItemId로 전송
+  orderMode?: boolean
 }>()
 
 const emit = defineEmits<{
@@ -284,8 +286,9 @@ const confirmSave = async () => {
   showSaveModal.value = false
   saving.value = true
   try {
+    const partnerKey = props.orderMode ? 'orderPartnerEstimateItemId' : 'partnerEstimateItemId'
     const payload = Array.from(selectedPartners.value.entries()).map(
-      ([estimateItemId, partnerEstimateItemId]) => ({ estimateItemId, partnerEstimateItemId }),
+      ([estimateItemId, partnerEstimateItemId]) => ({ estimateItemId, [partnerKey]: partnerEstimateItemId }),
     )
     const res = await authFetch(`${props.searchServerUrl}/api/spEstimates/items/_batch/selectPartner`, {
       method: 'POST',
