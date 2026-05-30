@@ -12,6 +12,9 @@ dist
 dist-ssr
 *.local
 
+# 작업 핸드오프/임시 메모 (커밋 제외)
+tmp/
+
 # Editor directories and files
 .vscode/*
 !.vscode/extensions.json
