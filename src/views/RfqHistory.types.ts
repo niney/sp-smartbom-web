@@ -195,6 +195,10 @@ export interface BaseEstimateItem {
   analysisMeta: string | null
   selectedPrice: string | null
   selectedPartnerEstimateItemId: number | null
+  // 발주(order) 트랙: BOM 발주에서 저장 시 기록되는 병렬 필드.
+  // orderPartnerEstimateItemId가 있으면 발주 트랙, null이면 레거시(selected*) 트랙으로 동작.
+  orderPartnerEstimateItemId?: number | null
+  orderSelectedPrice?: string | null
 }
 
 export interface BaseEstimateDetail {

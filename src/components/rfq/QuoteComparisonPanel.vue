@@ -5,6 +5,7 @@ import { deliveryToDays } from '../../services/deliveryService'
 import type {
   BaseEstimateDetail,
   BaseEstimateDetailResponse,
+  BaseEstimateItem,
   EstimateDetail,
   EstimateDetailListResponse,
   ItemDTO,
@@ -47,10 +48,21 @@ const selectedCount = computed(() => selectedPartners.value.size)
 const recommendedCount = computed(() => recommendedPartners.value.size)
 const totalItemCount = computed(() => cards.value.filter((c) => c.partners.length > 0).length)
 
-const parseSelectedPrice = (json: string | null): SelectedPrice | null => {
+const parseSelectedPrice = (json: string | null | undefined): SelectedPrice | null => {
   if (!json) return null
   try { return JSON.parse(json) } catch { return null }
 }
+
+// 발주 모드 & 해당 아이템에 발주 저장 이력(orderPartnerEstimateItemId)이 있으면 order 트랙,
+// 없으면(=null) 레거시 selected* 트랙으로 동작 (아이템 단위 게이트)
+const usesOrderTrack = (item: BaseEstimateItem): boolean =>
+  !!props.orderMode && item.orderPartnerEstimateItemId != null
+
+const resolveSelectedPartnerId = (item: BaseEstimateItem): number | null =>
+  usesOrderTrack(item) ? item.orderPartnerEstimateItemId ?? null : item.selectedPartnerEstimateItemId
+
+const resolveSelectedPrice = (item: BaseEstimateItem): string | null =>
+  usesOrderTrack(item) ? item.orderSelectedPrice ?? item.selectedPrice : item.selectedPrice
 
 const isCheckedItem = (analysisMeta: unknown): boolean => {
   const meta = (analysisMeta || {}) as { checked?: boolean; deleted?: boolean; isPcb?: boolean }
@@ -92,10 +104,11 @@ const fetchData = async () => {
     const recMap = new Map<number, number>()
     for (const baseItem of checkedBaseItems) {
       if (!baseItem.pcbPartDocId) continue
-      if (baseItem.selectedPartnerEstimateItemId) {
+      const selectedPartnerId = resolveSelectedPartnerId(baseItem)
+      if (selectedPartnerId) {
         for (const doc of partners) {
           const pItem = doc.items.find(
-            (i) => i.pcbPartDocId === baseItem.pcbPartDocId && i.partnerEstimateItemId === baseItem.selectedPartnerEstimateItemId,
+            (i) => i.pcbPartDocId === baseItem.pcbPartDocId && i.partnerEstimateItemId === selectedPartnerId,
           )
           if (pItem) { initMap.set(pItem.estimateItemId, pItem.partnerEstimateItemId!); break }
         }
@@ -119,7 +132,7 @@ const fetchData = async () => {
 
     // 카드 생성 (체크된 아이템만)
     cards.value = checkedBaseItems.map((baseItem) => {
-      const baseParsed = parseSelectedPrice(baseItem.selectedPrice)
+      const baseParsed = parseSelectedPrice(resolveSelectedPrice(baseItem))
       const rows: PartnerRow[] = []
       let firstPartnerItem: ItemDTO | null = null
 
@@ -235,7 +248,7 @@ const resetAllSelections = async () => {
   for (const id of selectedPartners.value.keys()) allIds.add(id)
   for (const item of baseEstimate.value?.items || []) {
     if (!isCheckedItem(item.analysisMeta)) continue
-    if (item.selectedPartnerEstimateItemId) {
+    if (resolveSelectedPartnerId(item)) {
       for (const doc of partnerDocs.value) {
         const pItem = doc.items.find((i) => i.pcbPartDocId === item.pcbPartDocId)
         if (pItem) { allIds.add(pItem.estimateItemId); break }
@@ -247,7 +260,9 @@ const resetAllSelections = async () => {
 
   resetting.value = true
   try {
-    const payload = Array.from(allIds).map((estimateItemId) => ({ estimateItemId, partnerEstimateItemId: null }))
+    // 발주 모드면 order 트랙(orderPartnerEstimateItemId)을 클리어 → 해당 아이템은 레거시 선정으로 복귀
+    const partnerKey = props.orderMode ? 'orderPartnerEstimateItemId' : 'partnerEstimateItemId'
+    const payload = Array.from(allIds).map((estimateItemId) => ({ estimateItemId, [partnerKey]: null }))
     const res = await authFetch(`${props.searchServerUrl}/api/spEstimates/items/_batch/selectPartner`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -258,7 +273,10 @@ const resetAllSelections = async () => {
       selectedPartners.value = new Map()
       recommendedPartners.value = new Map()
       if (baseEstimate.value) {
-        for (const item of baseEstimate.value.items) item.selectedPartnerEstimateItemId = null
+        for (const item of baseEstimate.value.items) {
+          if (props.orderMode) item.orderPartnerEstimateItemId = null
+          else item.selectedPartnerEstimateItemId = null
+        }
       }
       emit('partner-selected', null)
     }
@@ -308,7 +326,8 @@ const confirmSave = async () => {
         for (const item of baseEstimate.value.items) {
           const partnerDoc = partnerDocs.value.find(d => d.items.some(i => i.estimateItemId === estimateItemId && i.pcbPartDocId === item.pcbPartDocId))
           if (partnerDoc) {
-            item.selectedPartnerEstimateItemId = partnerEstimateItemId
+            if (props.orderMode) item.orderPartnerEstimateItemId = partnerEstimateItemId
+            else item.selectedPartnerEstimateItemId = partnerEstimateItemId
             break
           }
         }
