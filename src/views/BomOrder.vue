@@ -709,6 +709,8 @@ const onComparisonSaved = async (selectedStatus: string) => {
     await handleSave()
     status.value = '협력사 견적완료'
   }
+  // 패널 저장(선정 내역만 저장 포함)으로 현재 선정이 반영되었으므로 기준값 갱신 → "저장 전" 해제
+  savedFinalAmount.value = finalAmount.value
   showToast('저장되었습니다.', 'success')
 }
 
