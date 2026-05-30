@@ -153,6 +153,8 @@ export interface PartnerEstimateItemDetail {
   partnerHp: string | null
   writeDate: string | null
   modifyDate: string | null
+  // byItId 응답의 협력사 정보 (협력사명은 member.mbName)
+  member?: { mbNo?: number; mbName?: string | null; mb2?: string | null } | null
 }
 
 export interface SpEstimateItemDTO {
@@ -166,6 +168,11 @@ export interface SpEstimateItemDTO {
   confirmedPrice?: SelectedPrice | null // 주문 확정 가격
   itemMarginRate?: number | null
   selectedPartnerEstimateItemDetail?: PartnerEstimateItemDetail | null
+  // 발주(order) 트랙 — 레거시(selected*)와 분리 보관.
+  // orderPartnerEstimateItemId가 있으면 발주 기준으로 표시/발주/저장 (없으면 레거시).
+  orderPartnerEstimateItemId?: number | null
+  orderSelectedPrice?: SelectedPrice | null
+  orderPartnerEstimateItemDetail?: PartnerEstimateItemDetail | null
   writeDate?: string
   modifyDate?: string
 }

@@ -256,7 +256,8 @@ const fetchPartnerCompanyMap = async (): Promise<Map<number, string>> => {
 }
 
 const handlePurchaseOrder = async () => {
-  const targetItems = pcbItemList.value.filter(
+  // 발주 기준: orderPartnerEstimateItemDetail 있으면 그걸로 (effectiveItems가 발주 트랙 반영)
+  const targetItems = effectiveItems.value.filter(
     item => item.analysisMeta.isPcb && !item.analysisMeta.deleted && item.selectedPartnerEstimateItemDetail?.mbNo
   )
 
@@ -387,15 +388,28 @@ const handleSave = async (): Promise<boolean> => {
   if (saving.value) return false
   saving.value = true
   try {
-    const items = pcbItemList.value.map(item => ({
-      id: item.id,
-      pcbPartDocId: item.analysisMeta.parts?.id || item.analysisMeta.parts?._id || '',
-      qty: item.selectedPrice?.qty || item.analysisMeta.qty || 0,
-      selectedPartnerEstimateItemId: item.selectedPartnerEstimateItemDetail?.id ?? null,
-      analysisMeta: JSON.stringify(item.analysisMeta),
-      selectedPrice: JSON.stringify(item.selectedPrice),
-      itemMarginRate: item.itemMarginRate ?? null,
-    }))
+    const items = pcbItemList.value.map(item => {
+      // 레거시 필드는 원본 그대로 전송 (오염 방지)
+      const base = {
+        id: item.id,
+        pcbPartDocId: item.analysisMeta.parts?.id || item.analysisMeta.parts?._id || '',
+        qty: item.selectedPrice?.qty || item.analysisMeta.qty || 0,
+        selectedPartnerEstimateItemId: item.selectedPartnerEstimateItemDetail?.id ?? null,
+        analysisMeta: JSON.stringify(item.analysisMeta),
+        selectedPrice: JSON.stringify(item.selectedPrice),
+        itemMarginRate: item.itemMarginRate ?? null,
+      }
+      // 발주 트랙이 있으면 order 키를 추가로 전송 (레거시 슬롯엔 넣지 않음)
+      // 저장 키는 레거시(selectedPartnerEstimateItemId) 미러링 → orderSelectedPartnerEstimateItemId
+      if (item.orderPartnerEstimateItemId != null) {
+        return {
+          ...base,
+          orderSelectedPartnerEstimateItemId: item.orderPartnerEstimateItemId,
+          orderSelectedPrice: item.orderSelectedPrice ? JSON.stringify(item.orderSelectedPrice) : null,
+        }
+      }
+      return base
+    })
 
     const res = await authFetch(`${searchServerUrl}/api/spEstimates`, {
       method: 'POST',
@@ -471,10 +485,29 @@ const handleStatusChange = async (newStatus: string) => {
   }
 }
 
+// 발주 트랙 게이트: orderPartnerEstimateItemId가 있으면 발주(order) 필드 기준
+const isOrderTrackItem = (item: SpEstimateItemDTO): boolean => item.orderPartnerEstimateItemId != null
+
+// 표시/합계/발주생성용 파생 리스트 — pcbItemList(레거시 원본)는 그대로 두고 발주 트랙만 반영.
+// 레거시 아이템은 원본 객체를 그대로 반환(편집 정상), 발주 아이템만 얕은 복제로 order 값 적용(읽기 전용).
+const effectiveItems = computed<SpEstimateItemDTO[]>(() =>
+  pcbItemList.value.map(item => {
+    if (!isOrderTrackItem(item)) return item
+    const op = item.orderSelectedPrice
+    return {
+      ...item,
+      selectedPrice: op ?? item.selectedPrice,
+      savedPrice: op ?? item.savedPrice,
+      // confirmedPrice는 덮어쓰지 않음 → 참고단가/고객단가/주문단가 합계는 확정값(legacy)으로 고정
+      selectedPartnerEstimateItemDetail: item.orderPartnerEstimateItemDetail ?? item.selectedPartnerEstimateItemDetail,
+    }
+  })
+)
+
 // 금액 계산 (원가 기준)
 const totalAmount = computed(() =>
   Math.round(
-    pcbItemList.value
+    effectiveItems.value
       .filter((_, idx) => selectedRows.value.has(idx))
       .filter(item => item.selectedPrice)
       .reduce((sum, item) => {
@@ -490,7 +523,7 @@ const finalAmount = computed(() => totalAmount.value)
 // 주문단가 합계 (고객단가: priceOverride > itemMarginRate > globalMarginRate > 참고단가)
 const orderSaleTotal = computed(() =>
   Math.round(
-    pcbItemList.value
+    effectiveItems.value
       .filter((_, idx) => selectedRows.value.has(idx))
       .filter(item => item.confirmedPrice && item.confirmedPrice.unitPrice > 0)
       .reduce((sum, item) => {
@@ -613,6 +646,10 @@ const fetchItem = async (silent = false) => {
         itemMarginRate: item.itemMarginRate ?? null,
         confirmedPrice: item.confirmedPrice || null,
         selectedPartnerEstimateItemDetail: item.selectedPartnerEstimateItemDetail,
+        // 발주 트랙은 원본 그대로 보존 (레거시 슬롯은 덮어쓰지 않음)
+        orderPartnerEstimateItemId: item.orderPartnerEstimateItemId ?? null,
+        orderSelectedPrice: item.orderSelectedPrice || null,
+        orderPartnerEstimateItemDetail: item.orderPartnerEstimateItemDetail || null,
         writeDate: item.writeDate,
         modifyDate: item.modifyDate,
       } as SpEstimateItemDTO
@@ -682,8 +719,11 @@ const handleComparisonPartnerSelected = (payload: {
   partnerName: string
 } | null) => {
   if (!payload) {
+    // 발주 선정 해제 → order 트랙만 클리어 (레거시 보존, effectiveItems가 레거시 표시로 복귀)
     pcbItemList.value.forEach(item => {
-      if (item.savedPrice) clearPartnerFromItem(item)
+      item.orderPartnerEstimateItemId = null
+      item.orderSelectedPrice = null
+      item.orderPartnerEstimateItemDetail = null
     })
     return
   }
@@ -692,8 +732,11 @@ const handleComparisonPartnerSelected = (payload: {
   const item = pcbItemList.value.find(i => i.id === estimateItemId)
   if (!item || !selectedPrice) return
 
-  item.selectedPrice = { ...selectedPrice, qty: item.selectedPrice?.qty ?? item.analysisMeta.qty ?? 0 }
-  item.selectedPartnerEstimateItemDetail = {
+  // 레거시 슬롯은 건드리지 않고 order 트랙에 기록 (effectiveItems가 합계/표시에 라이브 반영)
+  const qty = item.orderSelectedPrice?.qty ?? item.selectedPrice?.qty ?? item.analysisMeta.qty ?? 0
+  item.orderPartnerEstimateItemId = partnerEstimateItemId
+  item.orderSelectedPrice = { ...selectedPrice, qty }
+  item.orderPartnerEstimateItemDetail = {
     id: partnerEstimateItemId,
     estimateItemId,
     selectedPrice: { ...selectedPrice },
@@ -1000,7 +1043,7 @@ onMounted(() => {
       <BomExpandedTable
         ref="expandedTableComp"
         :style="{ width: isOriginVisible ? `${100 - originWidthPercent}%` : '100%' }"
-        :pcb-item-list="pcbItemList"
+        :pcb-item-list="effectiveItems"
         :selected-rows="selectedRows"
         :rfq-selected-rows="rfqSelectedRows"
         :deleted-count="deletedCount"
@@ -1051,7 +1094,7 @@ onMounted(() => {
       <BomDetailTable
         mode="purchase"
         :style="{ width: isOriginVisible ? `${100 - originWidthPercent}%` : '100%' }"
-        :pcb-item-list="pcbItemList"
+        :pcb-item-list="effectiveItems"
         :selected-rows="selectedRows"
         :rfq-selected-rows="rfqSelectedRows"
         :deleted-count="deletedCount"
