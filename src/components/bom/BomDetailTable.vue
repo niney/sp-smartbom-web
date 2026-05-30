@@ -137,6 +137,13 @@ const getFormattedRowTotal = (item: SpEstimateItemDTO): string => {
   return formatPrice(Math.round(sale * item.selectedPrice.qty))
 }
 
+// SUPPLIER 컬럼: 선정 협력사명(member.mb2) > 라이브 선정 임시 이름(partnerName) > 부품 출처(serviceType)
+// 게이트는 상위에서 처리됨 — 발주는 effectiveItems가 selectedPartnerEstimateItemDetail에 order detail을 합성, 검토는 레거시 detail.
+const supplierLabel = (item: SpEstimateItemDTO): string => {
+  const detail = item.selectedPartnerEstimateItemDetail
+  return detail?.member?.mb2 ?? detail?.partnerName ?? item.analysisMeta.parts?.serviceType ?? ''
+}
+
 // 핸들러
 const isPartnerLocked = (item: SpEstimateItemDTO): boolean => {
   if (item.selectedPartnerEstimateItemDetail) {
@@ -340,9 +347,9 @@ defineExpose({ scrollEl })
               <span v-else class="text-gray-400">-</span>
             </td>
 
-            <!-- SUPPLIER -->
+            <!-- SUPPLIER: 선정 협력사명(member.mb2) > partnerName > 부품 출처(serviceType) -->
             <td class="px-3">
-              <span v-if="item.analysisMeta.parts?.serviceType" class="text-gray-500 dark:text-gray-400">{{ item.analysisMeta.parts.serviceType }}</span>
+              <span v-if="supplierLabel(item)" class="text-gray-500 dark:text-gray-400">{{ supplierLabel(item) }}</span>
               <span v-else class="text-gray-400">-</span>
             </td>
 
