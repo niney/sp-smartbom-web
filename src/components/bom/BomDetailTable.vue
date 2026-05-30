@@ -376,8 +376,7 @@ defineExpose({ scrollEl })
               <template v-if="item.analysisMeta.isPcb && getCostPrice(item) > 0">
                 {{ formatPrice(getCostPrice(item)) }}
                 <div v-if="item.selectedPartnerEstimateItemDetail?.selectedPrice" class="text-[10px] truncate max-w-24"
-                  :class="item.savedPrice?.unitPrice !== item.selectedPartnerEstimateItemDetail.selectedPrice.unitPrice ? 'text-amber-500 dark:text-amber-400/70' : 'text-teal-500 dark:text-teal-400/70'"
-                  :title="item.analysisMeta.partnerName ?? ''">
+                  :class="item.savedPrice?.unitPrice !== item.selectedPartnerEstimateItemDetail.selectedPrice.unitPrice ? 'text-amber-500 dark:text-amber-400/70' : 'text-teal-500 dark:text-teal-400/70'">
                   {{ item.savedPrice?.unitPrice !== item.selectedPartnerEstimateItemDetail.selectedPrice.unitPrice ? '협력사 가격 (미저장)' : '협력사 가격' }}
                 </div>
               </template>
