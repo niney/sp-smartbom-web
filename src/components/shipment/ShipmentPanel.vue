@@ -14,30 +14,27 @@ import {
   createDefaultProtoData,
 } from '../../views/Shipment.types'
 import type { ProtoData, ProtoFile, ProtoRole, ProtoFieldKey } from '../../views/Shipment.types'
-import {
-  getShipmentProgress,
-  saveShipmentProgress,
-  resetShipmentProgress,
-} from '../../services/shipmentService'
+import { saveShipmentProgress } from '../../services/shipmentService'
 import { uploadShipmentFile, getShipmentFileDownloadUrl } from '../../services/uploadService'
 
+// 선적 1건의 진행 패널. 데이터는 부모(보드)가 prop 으로 내려주고, 저장은 shipmentId 기준.
 const props = defineProps<{
-  partnerOrderDocId: number
-  partnerOrderName?: string
+  shipment: ProtoData
 }>()
 
+// 저장 성공 시 갱신된 단일 선적을 부모(보드)에 올려 in-place 패치하게 한다.
+// (보드 전체 reload 을 피해 형제 카드의 미저장 입력이 사라지지 않도록)
 const emit = defineEmits<{
-  changed: []
+  saved: [ProtoData]
 }>()
 
-const { role, user } = useCurrentUser()
+const { role } = useCurrentUser()
 const { showToast } = useToast()
 // GENERAL 은 이 화면에 도달하지 않지만, 안전하게 비-ADMIN 은 협력사로 취급한다.
 const myRole = computed<ProtoRole>(() => (role.value === 'ADMIN' ? 'ADMIN' : 'PARTNER'))
 const roleLabel = (r: ProtoRole) => (r === 'ADMIN' ? '관리자' : '협력사')
 
 const data = ref<ProtoData>(createDefaultProtoData())
-const loading = ref(false)
 const saving = ref(false)
 const uploading = ref<ProtoFieldKey | null>(null)
 
@@ -99,22 +96,15 @@ const initForm = () => {
   formError.value = ''
 }
 
-const reload = async () => {
-  loading.value = true
-  try {
-    data.value = await getShipmentProgress(props.partnerOrderDocId)
-    memoDraft.value = data.value.memo
-    initForm()
-  } catch (e) {
-    console.error('[ShipmentProto] 진행 조회 실패', e)
-    showToast('선적 진행 정보를 불러오지 못했습니다', 'error')
-  } finally {
-    loading.value = false
-  }
+const reload = () => {
+  // 부모(보드)가 내려준 prop 을 로컬로 복사 — 저장 전까지 낙관적 편집
+  data.value = JSON.parse(JSON.stringify(props.shipment))
+  memoDraft.value = data.value.memo
+  initForm()
 }
 
 onMounted(reload)
-watch(() => props.partnerOrderDocId, reload)
+watch(() => props.shipment, reload)
 
 // ────────────── 진행 상태 계산 ──────────────
 const currentStatus = computed(() => data.value.status)
@@ -169,16 +159,20 @@ const touch = () => {
   data.value.updatedBy = myRole.value
 }
 
-// 서버 저장 — 성공 시 서버 정규값으로 교체, 실패 시 재조회로 롤백
+// 서버 저장 — 성공 시 부모(보드)에 알려 재조회. 실패 시 prop 으로 롤백.
 const persist = async (): Promise<boolean> => {
+  if (data.value.id == null) {
+    showToast('선적 정보가 없습니다', 'error')
+    return false
+  }
   saving.value = true
   try {
-    data.value = await saveShipmentProgress(props.partnerOrderDocId, data.value)
-    emit('changed')
+    data.value = await saveShipmentProgress(data.value.id, data.value)
+    emit('saved', data.value)
     return true
   } catch (e) {
     showToast((e as Error).message || '저장에 실패했습니다', 'error')
-    await reload()
+    reload()
     return false
   } finally {
     saving.value = false
@@ -296,39 +290,11 @@ const saveMemo = async () => {
   touch()
   await persist()
 }
-
-// ────────────── 진행 초기화 ──────────────
-const resetProto = async () => {
-  if (!confirm('이 발주서의 선적 진행 데이터를 초기화합니다.')) return
-  try {
-    await resetShipmentProgress(props.partnerOrderDocId)
-    await reload()
-    emit('changed')
-  } catch (e) {
-    showToast((e as Error).message || '초기화에 실패했습니다', 'error')
-  }
-}
 </script>
 
 <template>
   <!-- 패널 기준 텍스트색 (값/파일명 등 색 미지정 요소가 검정으로 떨어지지 않게) -->
   <div class="space-y-5 text-gray-900 dark:text-gray-100">
-    <!-- 상단: 발주서명 + 역할 -->
-    <div class="flex items-center justify-between gap-2">
-      <p v-if="partnerOrderName" class="text-sm font-medium text-gray-900 dark:text-white truncate m-0">
-        {{ partnerOrderName }}
-      </p>
-      <span v-else />
-      <span
-        class="text-[11px] font-medium px-2 py-1 rounded-full shrink-0"
-        :class="myRole === 'ADMIN'
-          ? 'bg-indigo-100 text-indigo-700 dark:bg-indigo-900/40 dark:text-indigo-300'
-          : 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300'"
-      >
-        현재 로그인: {{ roleLabel(myRole) }}<span v-if="user?.mbName"> ({{ user.mbName }})</span>
-      </span>
-    </div>
-
     <!-- 스텝퍼 -->
     <div class="flex items-start">
       <template v-for="(s, i) in PROTO_STATUSES" :key="s">
@@ -592,13 +558,9 @@ const resetProto = async () => {
       </ul>
     </div>
 
-    <!-- 하단: 초기화 + 마지막 변경 -->
-    <div class="flex items-center justify-between gap-2 pt-1 border-t border-gray-100 dark:border-gray-700/60">
-      <button
-        class="px-3 py-1.5 text-xs rounded-lg text-gray-400 hover:text-red-600 dark:hover:text-red-400 cursor-pointer"
-        @click="resetProto"
-      >진행 초기화</button>
-      <span v-if="data.updatedAt" class="text-[11px] text-gray-400">
+    <!-- 하단: 마지막 변경 (한 번이라도 진행한 경우만) -->
+    <div v-if="data.updatedAt && data.updatedBy" class="flex items-center justify-end gap-2 pt-1 border-t border-gray-100 dark:border-gray-700/60">
+      <span class="text-[11px] text-gray-400">
         마지막 변경: {{ roleLabel(data.updatedBy!) }} · {{ fmtDateTime(data.updatedAt) }}
       </span>
     </div>

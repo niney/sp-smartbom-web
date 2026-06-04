@@ -28,6 +28,7 @@ export interface ProtoHistoryEntry {
 }
 
 export interface ProtoData {
+  id: number | null // 선적 ID (null = 신규/미저장)
   status: string
   shipDate: string // 출고예정일 (협력사, 선적 요청 시)
   shippedAt: string // 실제 선적일 (관리자, 선적 확정 시)
@@ -40,6 +41,7 @@ export interface ProtoData {
   history: ProtoHistoryEntry[]
   updatedAt: string | null
   updatedBy: ProtoRole | null
+  assignedItemIds: number[] // 이 선적에 배정된 발주항목 ID
 }
 
 // 진행 단계 (순서대로)
@@ -56,6 +58,7 @@ export const PROTO_DEFAULT_STATUS = '선적 준비'
 
 export function createDefaultProtoData(): ProtoData {
   return {
+    id: null,
     status: PROTO_DEFAULT_STATUS,
     shipDate: '',
     shippedAt: '',
@@ -68,6 +71,7 @@ export function createDefaultProtoData(): ProtoData {
     history: [],
     updatedAt: null,
     updatedBy: null,
+    assignedItemIds: [],
   }
 }
 

@@ -1,17 +1,31 @@
-// 선적 진행 API 클라이언트 — 발주서당 단일 진행(GET/PUT/DELETE).
-// 백엔드 DTO(SpShipmentProgressDTO) ↔ 프론트 ProtoData 매핑을 이 계층에서 담당한다.
+// 선적 진행 API 클라이언트 — 발주서당 N건(항목 단위 분할).
+// 백엔드 DTO ↔ 프론트 ProtoData 매핑을 이 계층에서 담당한다.
 
 import moment from 'moment'
 import { authFetch } from './fetchService'
-import {
-  PROTO_DEFAULT_STATUS,
-  createDefaultProtoData,
-} from '../views/Shipment.types'
+import { createDefaultProtoData } from '../views/Shipment.types'
 import type { ProtoData, ProtoFile, ProtoRole } from '../views/Shipment.types'
 
 const searchServerUrl = import.meta.env.VITE_SEARCH_SERVER_URL
 
-// ────────────── 백엔드 DTO 형태 ──────────────
+// ────────────── 보드 타입 ──────────────
+export interface BoardItem {
+  orderItemId: number
+  estimateItemId: number
+  partName: string | null
+  manufacturerName: string | null
+  qty: number | null
+  shipmentId: number | null
+  shipQty: number | null
+}
+
+export interface ShipmentBoard {
+  partnerOrderDocumentId: number
+  items: BoardItem[]
+  shipments: ProtoData[]
+}
+
+// ────────────── 백엔드 DTO ──────────────
 interface ApiFileRef {
   originFileName: string
   uploadFileName: string
@@ -44,6 +58,7 @@ interface ApiProgress {
   history: ApiHistoryEntry[] | null
   updatedAt: string | null
   updatedBy: string | null
+  assignedItemIds: number[] | null
 }
 
 interface ApiProgressUpsert {
@@ -60,7 +75,7 @@ interface ApiProgressUpsert {
   updatedBy: ProtoRole | null
 }
 
-// ────────────── 날짜/파일 변환 ──────────────
+// ────────────── 변환 ──────────────
 const isoToDateStr = (iso: string | null): string => (iso ? moment(iso).format('YYYY-MM-DD') : '')
 const dateStrToIso = (d: string): string | null =>
   d ? new Date(`${d}T00:00:00`).toISOString() : null
@@ -90,7 +105,8 @@ const toApiFile = (f: ProtoFile | null): ApiFileRef | null => {
 }
 
 const toProtoData = (api: ApiProgress): ProtoData => ({
-  status: api.status || PROTO_DEFAULT_STATUS,
+  id: api.id ?? null,
+  status: api.status || createDefaultProtoData().status,
   shipDate: isoToDateStr(api.shipDate),
   shippedAt: isoToDateStr(api.shippedAt),
   caseIdRequired: !!api.caseIdRequired,
@@ -108,6 +124,7 @@ const toProtoData = (api: ApiProgress): ProtoData => ({
   })),
   updatedAt: api.updatedAt,
   updatedBy: (api.updatedBy as ProtoRole) || null,
+  assignedItemIds: api.assignedItemIds || [],
 })
 
 const toUpsertDTO = (d: ProtoData): ApiProgressUpsert => ({
@@ -125,21 +142,43 @@ const toUpsertDTO = (d: ProtoData): ApiProgressUpsert => ({
 })
 
 // ────────────── API ──────────────
-const progressUrl = (docId: number) => `${searchServerUrl}/api/spPartnerOrders/${docId}/shipment`
+const boardUrl = (docId: number) => `${searchServerUrl}/api/spPartnerOrders/${docId}/shipments`
+const shipmentUrl = (shipmentId: number) => `${searchServerUrl}/api/spShipments/${shipmentId}`
 
-/** 발주서의 선적 진행 조회. 없으면 기본(미시작) ProtoData. */
-export async function getShipmentProgress(docId: number): Promise<ProtoData> {
-  const res = await authFetch(progressUrl(docId))
+/** 발주서의 선적 보드(발주항목 + 선적별 진행) 조회. */
+export async function getShipmentBoard(docId: number): Promise<ShipmentBoard> {
+  const res = await authFetch(boardUrl(docId))
+  const json = await res.json()
+  // 실패(401/403/500 등)는 빈 보드로 삼키지 않고 에러로 올린다 — '발주 항목 없음'과 구분
+  if (!res.ok || !json.result) {
+    throw new Error(json?.message || `선적 정보를 불러오지 못했습니다 (HTTP ${res.status})`)
+  }
+  const data = json.data
+  if (!data) return { partnerOrderDocumentId: docId, items: [], shipments: [] }
+  return {
+    partnerOrderDocumentId: data.partnerOrderDocumentId,
+    items: (data.items || []) as BoardItem[],
+    shipments: (data.shipments || []).map((s: ApiProgress) => toProtoData(s)),
+  }
+}
+
+/** 선적 생성 — 선택한 발주항목을 배정한 새 선적. */
+export async function createShipment(docId: number, assignedItemIds: number[]): Promise<ProtoData> {
+  const res = await authFetch(boardUrl(docId), {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ assignedItemIds }),
+  })
   const json = await res.json()
   if (!res.ok || !json.result || !json.data) {
-    return createDefaultProtoData()
+    throw new Error(json?.message || `선적 생성 실패 (HTTP ${res.status})`)
   }
   return toProtoData(json.data as ApiProgress)
 }
 
-/** 발주서의 선적 진행 저장(전체 상태 upsert). 저장된 최신 ProtoData 반환. */
-export async function saveShipmentProgress(docId: number, data: ProtoData): Promise<ProtoData> {
-  const res = await authFetch(progressUrl(docId), {
+/** 선적 진행 저장(배정은 변경 안 함). */
+export async function saveShipmentProgress(shipmentId: number, data: ProtoData): Promise<ProtoData> {
+  const res = await authFetch(`${shipmentUrl(shipmentId)}/progress`, {
     method: 'PUT',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(toUpsertDTO(data)),
@@ -151,11 +190,29 @@ export async function saveShipmentProgress(docId: number, data: ProtoData): Prom
   return json.data ? toProtoData(json.data as ApiProgress) : data
 }
 
-/** 발주서의 선적 진행 초기화(삭제). */
-export async function resetShipmentProgress(docId: number): Promise<void> {
-  const res = await authFetch(progressUrl(docId), { method: 'DELETE' })
+/** 선적 배정 편집 — 항목 집합 재설정(+출고수량). */
+export async function reassignShipmentItems(
+  shipmentId: number,
+  assignedItemIds: number[],
+  shipQty?: Record<number, number | null>,
+): Promise<ProtoData> {
+  const res = await authFetch(`${shipmentUrl(shipmentId)}/items`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ assignedItemIds, shipQty: shipQty ?? null }),
+  })
   const json = await res.json()
   if (!res.ok || !json.result) {
-    throw new Error(json?.message || `초기화 실패 (HTTP ${res.status})`)
+    throw new Error(json?.message || `배정 변경 실패 (HTTP ${res.status})`)
+  }
+  return toProtoData(json.data as ApiProgress)
+}
+
+/** 선적 삭제 — 배정 항목 미배정 복귀. */
+export async function deleteShipment(shipmentId: number): Promise<void> {
+  const res = await authFetch(shipmentUrl(shipmentId), { method: 'DELETE' })
+  const json = await res.json()
+  if (!res.ok || !json.result) {
+    throw new Error(json?.message || `삭제 실패 (HTTP ${res.status})`)
   }
 }

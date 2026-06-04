@@ -4,7 +4,7 @@ import { authFetch } from '../services/fetchService'
 import { useToast } from '../composables/useToast'
 import { useCurrentUser } from '../composables/useCurrentUser'
 import { statusStyle } from '../utils/statusStyle'
-import ShipmentPanel from '../components/shipment/ShipmentPanel.vue'
+import ShipmentDocBoard from '../components/shipment/ShipmentDocBoard.vue'
 import type { EstimateWithOrders, SearchResponse } from './ShipmentTracking.types'
 
 const searchServerUrl = import.meta.env.VITE_SEARCH_SERVER_URL
@@ -25,24 +25,29 @@ interface ShipmentListRow {
   itId: string
   partnerName: string | null
   orderStatus: string | null
-  protoStatus: string | null
+  shipmentCount: number
+  doneCount: number
   started: boolean
+  allDone: boolean
 }
 
 const rows = computed<ShipmentListRow[]>(() => {
   const out: ShipmentListRow[] = []
   for (const est of estimates.value) {
     for (const po of est.partnerOrders || []) {
-      // 발주서당 단일 진행 — 첫 선적 row 의 상태를 진행 상태로 사용
-      const sh = po.shipments && po.shipments.length ? po.shipments[0] : null
+      // 발주서당 N건 — 선적 진행을 집계
+      const shs = po.shipments || []
+      const done = shs.filter((s) => s.status === '완료').length
       out.push({
         partnerOrderId: po.id,
         itName: est.itName,
         itId: est.itId,
         partnerName: po.partnerName,
         orderStatus: po.status,
-        protoStatus: sh?.status ?? null,
-        started: !!sh,
+        shipmentCount: shs.length,
+        doneCount: done,
+        started: shs.length > 0,
+        allDone: shs.length > 0 && done === shs.length,
       })
     }
   }
@@ -147,14 +152,18 @@ onMounted(fetchList)
             <div class="flex items-center gap-2">
               <span class="flex-1 min-w-0 truncate text-sm text-gray-900 dark:text-white">{{ r.itName }}</span>
               <span
-                v-if="r.started"
-                class="shrink-0 inline-block rounded-full px-2 py-0.5 text-[10px] font-medium"
-                :class="statusStyle(r.protoStatus)"
-              >{{ r.protoStatus }}</span>
-              <span
-                v-else
+                v-if="!r.started"
                 class="shrink-0 inline-block rounded-full px-2 py-0.5 text-[10px] text-gray-400 border border-dashed border-gray-300 dark:border-gray-600"
               >미시작</span>
+              <span
+                v-else-if="r.allDone"
+                class="shrink-0 inline-block rounded-full px-2 py-0.5 text-[10px] font-medium"
+                :class="statusStyle('완료')"
+              >완료</span>
+              <span
+                v-else
+                class="shrink-0 inline-block rounded-full px-2 py-0.5 text-[10px] font-medium bg-indigo-100 text-indigo-700 dark:bg-indigo-900/40 dark:text-indigo-300"
+              >{{ r.doneCount }}/{{ r.shipmentCount }} 완료</span>
             </div>
             <div class="flex items-center gap-2 mt-0.5">
               <span class="text-[11px] text-gray-500 dark:text-gray-400 truncate">{{ r.partnerName || '-' }}</span>
@@ -173,7 +182,7 @@ onMounted(fetchList)
         <div v-if="selectedId === null" class="py-20 text-center text-sm text-gray-400">
           ← 왼쪽에서 발주서를 선택하세요.
         </div>
-        <ShipmentPanel
+        <ShipmentDocBoard
           v-else
           :key="selectedId"
           :partner-order-doc-id="selectedId"
