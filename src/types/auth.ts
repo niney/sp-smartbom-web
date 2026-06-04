@@ -1,6 +1,6 @@
 import 'vue-router'
 
-export type MemberType = '' | '기업' | '파트너' | '일반'
+export type MemberType = '' | '기업' | '파트너' | '일반' | 'MASTER_DEALER'
 
 export type UserRole = 'ADMIN' | 'PARTNER' | 'GENERAL'
 
@@ -15,6 +15,8 @@ export interface UserInfo {
 
 export function deriveRole(memberType: MemberType, mbLevel: number): UserRole {
   if (mbLevel === 10) return 'ADMIN'
+  // 마스터딜러는 일단 관리자와 동일하게 취급(메뉴/라우트 전체 노출)
+  if (memberType === 'MASTER_DEALER') return 'ADMIN'
   if (memberType === '파트너' || memberType === '기업') return 'PARTNER'
   return 'GENERAL'
 }
