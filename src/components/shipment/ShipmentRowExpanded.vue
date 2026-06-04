@@ -18,6 +18,7 @@ const emit = defineEmits<{
   edit: []
   delete: []
   addShipment: []
+  openProto: []
 }>()
 
 const router = useRouter()
@@ -141,6 +142,10 @@ const goToOrderDetail = () => {
         class="px-3 py-1 text-xs rounded-lg border border-red-200 text-red-700 hover:bg-red-50 dark:border-red-700/40 dark:text-red-400 dark:hover:bg-red-900/20 cursor-pointer"
         @click="emit('delete')"
       >선적 삭제</button>
+      <button
+        class="px-3 py-1 text-xs rounded-lg border border-amber-300 text-amber-700 hover:bg-amber-50 dark:border-amber-600/50 dark:text-amber-300 dark:hover:bg-amber-900/20 cursor-pointer"
+        @click="emit('openProto')"
+      >📦 선적 진행(목업)</button>
       <button
         class="ml-auto px-3 py-1 text-xs rounded-lg bg-indigo-600 text-white hover:bg-indigo-700 cursor-pointer"
         @click="emit('addShipment')"

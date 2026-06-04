@@ -86,6 +86,12 @@ const router = createRouter({
           meta: { requiredRoles: ['ADMIN', 'PARTNER'] },
         },
         {
+          path: 'shipment-proto',
+          name: 'ShipmentProto',
+          component: () => import('../views/ShipmentProto.vue'),
+          meta: { requiredRoles: ['ADMIN', 'PARTNER'] },
+        },
+        {
           path: 'rfq-history',
           name: 'RfqHistory',
           component: () => {

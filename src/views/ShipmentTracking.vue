@@ -7,6 +7,7 @@ import ShipmentRow from '../components/shipment/ShipmentRow.vue'
 import ShipmentRowExpanded from '../components/shipment/ShipmentRowExpanded.vue'
 import EmptyOrdersBanner from '../components/shipment/EmptyOrdersBanner.vue'
 import ShipmentUpsertModal from '../components/shipment/ShipmentUpsertModal.vue'
+import ShipmentProtoModal from '../components/shipment/ShipmentProtoModal.vue'
 import ShipmentDeleteDialog from '../components/shipment/ShipmentDeleteDialog.vue'
 import type {
   SpShipmentDTO,
@@ -271,6 +272,20 @@ const submitUpsert = async (payload: SpShipmentUpsertDTO) => {
   }
 }
 
+// ────────────── 모달: 선적 진행 목업 (프론트 전용 프로토타입) ──────────────
+const protoModalOpen = ref(false)
+const protoPartnerOrderDocId = ref(0)
+const protoPartnerOrderName = ref('')
+
+const openProtoModal = (partnerOrderId: number) => {
+  const found = findPartnerOrder(partnerOrderId)
+  protoPartnerOrderDocId.value = partnerOrderId
+  protoPartnerOrderName.value = found
+    ? `${found.estimate.itName} · ${found.partnerOrder.partnerName || ''}`
+    : `발주서 #${partnerOrderId}`
+  protoModalOpen.value = true
+}
+
 // ────────────── 삭제 다이얼로그 ──────────────
 const deleteDialogOpen = ref(false)
 const deleteShipment = ref<SpShipmentDTO | null>(null)
@@ -431,6 +446,7 @@ const itemsLoadingForRow = (row: FlattenedShipmentRow): boolean => {
       :loading-it-ids="loadingItIds"
       @toggle="toggleEmptyOrderExpand"
       @add-shipment="openCreateModal"
+      @open-proto="openProtoModal"
     />
 
     <!-- 메인 선적 리스트 -->
@@ -470,6 +486,7 @@ const itemsLoadingForRow = (row: FlattenedShipmentRow): boolean => {
             @edit="openEditModal(row)"
             @delete="openDeleteDialog(row)"
             @add-shipment="openCreateModal(row.partnerOrder.id)"
+            @open-proto="openProtoModal(row.partnerOrder.id)"
           />
         </template>
       </template>
@@ -516,6 +533,13 @@ const itemsLoadingForRow = (row: FlattenedShipmentRow): boolean => {
       :submitting="upsertSubmitting"
       @close="closeUpsertModal"
       @submit="submitUpsert"
+    />
+
+    <ShipmentProtoModal
+      :is-open="protoModalOpen"
+      :partner-order-doc-id="protoPartnerOrderDocId"
+      :partner-order-name="protoPartnerOrderName"
+      @close="protoModalOpen = false"
     />
 
     <ShipmentDeleteDialog

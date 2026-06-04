@@ -16,6 +16,7 @@ defineProps<{
 const emit = defineEmits<{
   toggle: []
   addShipment: []
+  openProto: []
 }>()
 
 const formatDate = (d: string | null) => (d ? moment(d).format('YYYY-MM-DD') : '-')
@@ -60,10 +61,16 @@ const formatPrice = (p: number | null) =>
         <span class="text-xs text-gray-600 dark:text-gray-400">
           항목 ({{ partnerOrderItems.length }}건)
         </span>
-        <button
-          class="px-3 py-1 text-xs rounded-lg bg-indigo-600 text-white hover:bg-indigo-700 cursor-pointer"
-          @click.stop="emit('addShipment')"
-        >+ 선적 추가</button>
+        <div class="flex items-center gap-2">
+          <button
+            class="px-3 py-1 text-xs rounded-lg border border-amber-300 text-amber-700 hover:bg-amber-50 dark:border-amber-600/50 dark:text-amber-300 dark:hover:bg-amber-900/20 cursor-pointer"
+            @click.stop="emit('openProto')"
+          >📦 선적 진행(목업)</button>
+          <button
+            class="px-3 py-1 text-xs rounded-lg bg-indigo-600 text-white hover:bg-indigo-700 cursor-pointer"
+            @click.stop="emit('addShipment')"
+          >+ 선적 추가</button>
+        </div>
       </div>
       <div v-if="itemsLoading" class="py-2 text-xs text-center text-gray-400">
         항목 불러오는 중...

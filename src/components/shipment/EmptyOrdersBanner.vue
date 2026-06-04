@@ -16,6 +16,7 @@ defineProps<{
 const emit = defineEmits<{
   toggle: [partnerOrderId: number]
   addShipment: [partnerOrderId: number]
+  openProto: [partnerOrderId: number]
 }>()
 
 const opened = ref(false)
@@ -58,6 +59,7 @@ const opened = ref(false)
         :items-loading="loadingItIds.has(row.estimate.itId) && !itemsByPartnerOrderId.has(row.partnerOrder.id)"
         @toggle="emit('toggle', row.partnerOrder.id)"
         @add-shipment="emit('addShipment', row.partnerOrder.id)"
+        @open-proto="emit('openProto', row.partnerOrder.id)"
       />
     </div>
   </div>
