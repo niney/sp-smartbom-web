@@ -10,6 +10,7 @@
 | 협력사 견적요청 작업 | [RFQ](topics/rfq.md) |
 | 견적서 생성 또는 이메일 발송 수정 | [견적서](topics/estimate.md) |
 | 발주 추적 또는 비교 | [발주 관리](topics/purchase-orders.md) |
+| 선적 진행/분할 배정, AWB·Invoice 첨부, 6단계 흐름 작업 | [물류/선적](topics/shipment.md) |
 | 관리자 랜딩 페이지 또는 견적 목록 변경 | [견적관리](topics/quote-management.md) |
 | 인증 또는 API 호출 디버깅 | [서비스 & API](topics/services-api.md) |
 | 라우트 추가 또는 역할 권한 변경 | [라우팅 & 인증](topics/routing-auth.md) |

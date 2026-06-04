@@ -11,6 +11,8 @@
 - `src/services/fetchService.ts` — 인증된 fetch 래퍼 (`authFetch`)
 - `src/services/cookieService.ts` — 브라우저 쿠키 읽기/쓰기 유틸리티
 - `src/services/priceService.ts` — 가격 계산 엔진 (마진, MOQ, 세트수량, 오버라이드)
+- `src/services/uploadService.ts` — 외부 파일서버 익명 업로드 + 다운로드 URL (BOM 발주 첨부, 선적 AWB/Invoice)
+- `src/services/shipmentService.ts` — 선적 보드/진행 API + DTO 매핑 ([물류/선적](shipment.md) 전용)
 
 ## Talks To
 
@@ -19,6 +21,7 @@
   - `/bbs/login.php`로 리다이렉트 — 로그인 페이지
   - `/bbs/logout.php`로 리다이렉트 — 로그아웃
 - **검색 서버** (`VITE_SEARCH_SERVER_URL`) — 모든 데이터 API 호출이 `authFetch`를 통해 수행
+- **파일 서버** (`VITE_FILE_SERVER_URL`) — `uploadService`의 익명 업로드(`POST /api/uploadFileByAnonymous`) 및 다운로드(`GET /api/host/{pathToken}`)
 
 ## API Surface
 
@@ -45,6 +48,12 @@
 - `getSalePrice(item, globalMarginRate?)` — 마진 계층이 적용된 최종 판매가
 - `getSetAwarePrice(item, set, spare)` — 세트/예비수량 배수 반영 가격
 - `calculateMarginSummary(items, selected, ...)` — 집계 마진 통계
+
+### uploadService
+- `uploadBomFile(file)` — BOM 발주 첨부 업로드 (`serviceType='bom'`). BomOrder/PurchaseOrderHistory(+Partner)가 공유.
+- `uploadShipmentFile(file)` — 선적 AWB/Invoice 업로드 (`serviceType='bom_shipment'`).
+- `getBomFileDownloadUrl(pathToken)` / `getShipmentFileDownloadUrl` — pathToken 기준 다운로드 URL (serviceType 무관, 동일 패턴).
+- 내부 공용 `uploadFileByAnonymous(file, serviceType)`로 serviceType만 분기 — 호출자별 분류가 섞이지 않게 격리.
 
 ## Data
 
@@ -79,3 +88,4 @@
 - `src/services/fetchService.ts`
 - `src/services/cookieService.ts`
 - `src/services/priceService.ts`
+- `src/services/uploadService.ts`

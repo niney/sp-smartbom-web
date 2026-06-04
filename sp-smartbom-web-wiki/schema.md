@@ -1,0 +1,58 @@
+# Wiki Schema
+
+이 파일은 본 코드베이스 위키의 구조와 컨벤션을 정의한다. 첫 컴파일에서 생성되며 이후 사람·LLM이 함께 진화시킨다.
+
+**사람:** 토픽 이름 변경/병합, 컨벤션 추가, 문서 구조 변경을 여기서 편집할 수 있다. 컴파일러가 다음 실행에서 이를 존중한다.
+
+**컴파일러:** 소스를 분류하기 전에 이 파일을 읽고 컨벤션을 따른다. 새 토픽 발견 시 여기 추가하되, 사람 승인 없이 토픽을 제거하지 않는다.
+
+## Topics
+
+- `bom`: BOM 검토, 부품 매칭, 가격 산정, 마진 관리 (핵심 모듈)
+- `rfq`: 협력사 견적요청, 회신, 비교
+- `estimate`: 고객용 견적서 생성 및 이메일 발송
+- `purchase-orders`: 발주 추적, 협력사 이행, 가격 비교
+- `quote-management`: 관리자 랜딩 페이지 및 견적 목록
+- `shipment`: 협력사 발주서 단위 선적/물류 6단계 진행, 발주서당 N선적·항목 단위 배정, AWB/Invoice 첨부
+- `services-api`: 인증, fetch 래퍼, 쿠키, 가격 계산, 파일 업로드
+- `routing-auth`: 라우트 구조, 역할 기반 접근, 사용자 신원
+- `ui-foundation`: 레이아웃, 공유 컴포넌트, 컴포저블, 스타일링
+
+## Concepts
+
+- `price-hierarchy`: 가격 흐름 (오버라이드 > 개별 마진 > 전체 마진 > 원가) — connects [bom, services-api, estimate]
+- `role-based-access`: 3역할 시스템(ADMIN/PARTNER/GENERAL), 라우트 게이팅 + 물류/선적의 역할 교대 진행 — connects [routing-auth, rfq, purchase-orders, shipment]
+- `sso-auth`: SamplePCB PHP 백엔드와의 쿠키 기반 SSO — connects [services-api, routing-auth]
+
+## Article Structure
+
+이 위키는 `codebase` 모드이며 `.wiki-compiler.json`의 `article_sections`를 따른다. 각 토픽 문서 형식:
+- **Purpose** — 이 모듈/서비스가 하는 일과 의존하는 주체
+- **Architecture** — 주요 파일, 구조, 진입점
+- **Talks To** — 의존성, 통신 패턴, 서비스 간 호출
+- **API Surface** — 노출된 엔드포인트/내보내기 함수/인터페이스
+- **Data** — 소유한 타입/테이블/큐/상태
+- **Key Decisions** — 이렇게 만든 이유 (ADR/README 근거)
+- **Gotchas** — 알려진 이슈, 엣지 케이스, 실패 모드
+- **Sources** — 기여한 모든 소스 파일 (백틱 경로)
+
+> 기존 컨벤션상 coverage 태그·time-decay 주석은 사용하지 않는다(코드베이스 위키, 균일성 유지).
+
+## Naming Conventions
+
+- 토픽 슬러그: lowercase-kebab-case (예: `purchase-orders`, `shipment`)
+- 파일: `topics/{slug}.md`, 개념은 `concepts/{slug}.md`
+- 링크: markdown `[제목](상대경로.md)` — `topics/` 기준 상대경로 (obsidian 위키링크 아님)
+- 소스 표기: Sources 섹션은 백틱 코드 경로(`` `src/...` ``)로, 링크 아님
+
+## Cross-Reference Rules
+
+- 3개 이상 소스를 공유하는 토픽은 Purpose/Key Decisions에서 서로 참조
+- 여러 토픽에 영향을 주는 결정은 각 토픽의 Key Decisions에 기록
+- 여러 토픽에 걸친 gotcha는 각 토픽에 "(also in ...)" 식으로 표기
+- 공유 API(예: `_searchWithPartnerOrders`는 purchase-orders·shipment 공유)는 변경 시 하위호환 유지를 양쪽에 명시
+
+## Evolution Log
+
+- 2026-06-05: `shipment`(물류/선적) 토픽 추가 — 발주서당 N선적·항목 단위 배정·6단계 역할 교대 진행. `services-api`에 `uploadService`/`shipmentService`, `routing-auth`에 `/shipment-tracking` 반영, `role-based-access`에 역할 교대 진행 패턴 추가. 본 schema.md 신규 생성(기존 8토픽/3개념 + shipment).
+- 2026-04-14: 초기 컴파일 (8 토픽, 3 개념, 51 소스).

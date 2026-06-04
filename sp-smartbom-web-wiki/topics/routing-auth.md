@@ -25,6 +25,7 @@
   /purchase-order-history → PurchaseOrderHistory/Partner (ADMIN, PARTNER)
   /purchase-order-history/:itId → PurchaseOrderDetail (ADMIN, PARTNER)
   /purchase-order-history/:itId/comparison → PurchaseOrderComparison (ADMIN, PARTNER)
+  /shipment-tracking    → ShipmentTracking (ADMIN, PARTNER)   # 물류/선적 (구 /shipment-proto 목업은 제거됨)
   /rfq-history          → RfqHistory/Partner (ADMIN, PARTNER)
   /rfq-history/:id      → RfqDetail (ADMIN, PARTNER)
   /rfq-history/:id/comparison → QuoteComparison (ADMIN, PARTNER)

@@ -10,6 +10,7 @@
 | [RFQ (견적요청)](topics/rfq.md) | 협력사 견적요청, 회신, 비교 |
 | [견적서](topics/estimate.md) | 고객용 견적서 생성 및 이메일 발송 |
 | [발주 관리](topics/purchase-orders.md) | 발주 추적, 협력사 이행, 가격 비교 |
+| [물류/선적](topics/shipment.md) | 발주서 단위 선적 6단계 진행, N선적·항목 단위 배정, AWB/Invoice 첨부 (별칭: 선적, shipment, 물류, 배송, AWB) |
 | [견적관리](topics/quote-management.md) | 관리자 랜딩 페이지 및 견적 목록 |
 | [서비스 & API](topics/services-api.md) | 인증, fetch 래퍼, 쿠키, 가격 계산 엔진 |
 | [라우팅 & 인증](topics/routing-auth.md) | 라우트 구조, 역할 기반 접근, 사용자 신원 |
@@ -31,6 +32,10 @@
 - **상태 관리:** 컴포저블 싱글톤 (Pinia/Vuex 없음)
 - **인증:** sessionStorage의 JWT, SamplePCB PHP 세션을 통한 SSO
 
+## 최근 변경
+
+- 2026-06-05: **물류/선적** 토픽 신규 추가(발주서당 N선적·항목 단위 배정·6단계 역할 교대 진행). `서비스 & API`에 `uploadService`/`shipmentService`, `라우팅 & 인증`에 `/shipment-tracking`, `역할 기반 접근`에 역할 교대 진행 패턴 반영. `schema.md` 신규 생성.
+
 ---
 
-*컴파일: 2026-04-14 | 51개 소스 파일 | 8개 토픽 | 3개 개념*
+*컴파일: 2026-06-05 | 9개 토픽 | 3개 개념*
