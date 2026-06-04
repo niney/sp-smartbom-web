@@ -1,20 +1,22 @@
 // ──────────────────────────────────────────────────────────────────────────
-// 선적 진행 목업 (프론트 전용 프로토타입)
+// 선적 진행 — 발주서(partnerOrderDocumentId) 단위 단일 진행.
 //
-// ⚠ 백엔드 미연동. 모든 상태는 localStorage 에만 저장된다.
-// 같은 브라우저에서 관리자 ↔ 협력사 번갈아 로그인하며 "주고받는 척" 하는 데모용.
-// 데이터는 발주서(partnerOrderDocumentId) 단위로 저장하므로,
-// 로그인 사용자(역할)가 바뀌어도 같은 발주서를 열면 동일한 진행 상태를 본다.
+// 상태/전이/필수값 검증은 프론트가 담당하고(역할별 단계 주체), 서버는 영속화만 한다.
+// 데이터는 백엔드(GET/PUT /api/spPartnerOrders/{docId}/shipment)에 저장되며,
+// 관리자 ↔ 협력사가 같은 발주서를 열면 동일한 진행 상태를 공유한다.
+// 첨부(AWB/Invoice)는 외부 파일서버에 실제 업로드(serviceType='bom_shipment') 후 pathToken을 보관한다.
 // ──────────────────────────────────────────────────────────────────────────
 
 export type ProtoRole = 'ADMIN' | 'PARTNER'
 
-// 파일 첨부 목업 — 실제 업로드 없이 파일명/크기만 보관한다.
+// 선적 첨부 파일 — 외부 파일서버에 실제 업로드 후 메타데이터(pathToken)를 보관한다.
 export interface ProtoFile {
-  name: string
+  name: string // 원본 파일명
   size: number
   at: string // ISO — 첨부 시각
   by: ProtoRole // 첨부 주체
+  pathToken: string // 파일서버 다운로드 토큰
+  uploadFileName: string // 서버 저장 파일명
 }
 
 export interface ProtoHistoryEntry {
@@ -175,37 +177,4 @@ export function statusIndex(status: string): number {
 // 국내도착 이후(포함)에는 Air Waybill / Invoice 를 양쪽이 자유롭게 교체할 수 있다.
 export function canEditArrivalFiles(status: string): boolean {
   return statusIndex(status) >= statusIndex('국내도착')
-}
-
-const STORAGE_PREFIX = 'sp-shipment-proto:v1:'
-
-export function protoStorageKey(partnerOrderDocId: number): string {
-  return `${STORAGE_PREFIX}${partnerOrderDocId}`
-}
-
-export function loadProtoData(partnerOrderDocId: number): ProtoData {
-  try {
-    const raw = localStorage.getItem(protoStorageKey(partnerOrderDocId))
-    if (!raw) return createDefaultProtoData()
-    const parsed = JSON.parse(raw) as Partial<ProtoData>
-    return { ...createDefaultProtoData(), ...parsed }
-  } catch {
-    return createDefaultProtoData()
-  }
-}
-
-export function saveProtoData(partnerOrderDocId: number, data: ProtoData): void {
-  try {
-    localStorage.setItem(protoStorageKey(partnerOrderDocId), JSON.stringify(data))
-  } catch (e) {
-    console.error('[ShipmentProto] localStorage 저장 실패', e)
-  }
-}
-
-export function clearProtoData(partnerOrderDocId: number): void {
-  try {
-    localStorage.removeItem(protoStorageKey(partnerOrderDocId))
-  } catch (e) {
-    console.error('[ShipmentProto] localStorage 삭제 실패', e)
-  }
 }

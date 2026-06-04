@@ -11,12 +11,15 @@ import {
   actorForStatus,
   statusIndex,
   canEditArrivalFiles,
-  loadProtoData,
-  saveProtoData,
-  clearProtoData,
   createDefaultProtoData,
-} from '../../views/ShipmentProto.types'
-import type { ProtoData, ProtoFile, ProtoRole, ProtoFieldKey } from '../../views/ShipmentProto.types'
+} from '../../views/Shipment.types'
+import type { ProtoData, ProtoFile, ProtoRole, ProtoFieldKey } from '../../views/Shipment.types'
+import {
+  getShipmentProgress,
+  saveShipmentProgress,
+  resetShipmentProgress,
+} from '../../services/shipmentService'
+import { uploadShipmentFile, getShipmentFileDownloadUrl } from '../../services/uploadService'
 
 const props = defineProps<{
   partnerOrderDocId: number
@@ -34,6 +37,9 @@ const myRole = computed<ProtoRole>(() => (role.value === 'ADMIN' ? 'ADMIN' : 'PA
 const roleLabel = (r: ProtoRole) => (r === 'ADMIN' ? '관리자' : '협력사')
 
 const data = ref<ProtoData>(createDefaultProtoData())
+const loading = ref(false)
+const saving = ref(false)
+const uploading = ref<ProtoFieldKey | null>(null)
 
 // 전이 단계에서 입력 중인 값(임시) — 진행 확정 시 data 로 커밋한다.
 const form = reactive({
@@ -58,24 +64,17 @@ const fmtBytes = (b: number) => {
   return `${(b / 1024 / 1024).toFixed(1)} MB`
 }
 
-// 목업 다운로드 — 실제 파일 내용이 없으므로 안내용 텍스트를 원본 파일명으로 내려준다("돌아가는척").
-const downloadMockFile = (file: ProtoFile | null) => {
-  if (!file) return
-  const lines = [
-    '※ 선적 목업 파일입니다 (실제 첨부 내용은 저장되지 않습니다).',
-    `파일명: ${file.name}`,
-    `첨부자: ${roleLabel(file.by)}`,
-    `첨부시각: ${fmtDateTime(file.at)}`,
-  ].join('\n')
-  const blob = new Blob([lines], { type: 'text/plain;charset=utf-8' })
-  const url = URL.createObjectURL(blob)
+// 실제 파일 다운로드 — 파일서버 pathToken 기준 URL.
+const downloadFile = (file: ProtoFile | null) => {
+  if (!file?.pathToken) return
   const a = document.createElement('a')
-  a.href = url
-  a.download = file.name || 'mockup.txt'
+  a.href = getShipmentFileDownloadUrl(file.pathToken)
+  a.target = '_blank'
+  a.rel = 'noopener'
+  a.download = file.name || ''
   document.body.appendChild(a)
   a.click()
   a.remove()
-  URL.revokeObjectURL(url)
 }
 
 const copyText = async (t: string) => {
@@ -100,10 +99,18 @@ const initForm = () => {
   formError.value = ''
 }
 
-const reload = () => {
-  data.value = loadProtoData(props.partnerOrderDocId)
-  memoDraft.value = data.value.memo
-  initForm()
+const reload = async () => {
+  loading.value = true
+  try {
+    data.value = await getShipmentProgress(props.partnerOrderDocId)
+    memoDraft.value = data.value.memo
+    initForm()
+  } catch (e) {
+    console.error('[ShipmentProto] 진행 조회 실패', e)
+    showToast('선적 진행 정보를 불러오지 못했습니다', 'error')
+  } finally {
+    loading.value = false
+  }
 }
 
 onMounted(reload)
@@ -126,13 +133,35 @@ const stepState = (status: string): 'done' | 'current' | 'todo' => {
   return 'todo'
 }
 
-// ────────────── 파일 첨부(목업) ──────────────
-const onFormFile = (e: Event, key: 'invoiceFile' | 'airWaybillFile') => {
+// ────────────── 파일 업로드(파일서버) ──────────────
+const uploadToProtoFile = async (f: File): Promise<ProtoFile> => {
+  const resp = await uploadShipmentFile(f)
+  const info = resp.data?.[0]
+  if (!info) throw new Error('업로드 응답이 올바르지 않습니다')
+  return {
+    name: info.originFileName || f.name,
+    size: info.size ?? f.size,
+    at: now(),
+    by: myRole.value,
+    pathToken: info.pathToken,
+    uploadFileName: info.uploadFileName,
+  }
+}
+
+// 전이 폼 파일 선택 — 임시 form 에만 보관(진행 확정 시 커밋)
+const onFormFile = async (e: Event, key: 'invoiceFile' | 'airWaybillFile') => {
   const input = e.target as HTMLInputElement
   const f = input.files?.[0]
-  if (!f) return
-  form[key] = { name: f.name, size: f.size, at: now(), by: myRole.value }
   input.value = ''
+  if (!f) return
+  uploading.value = key
+  try {
+    form[key] = await uploadToProtoFile(f)
+  } catch (err) {
+    showToast((err as Error).message || '업로드에 실패했습니다', 'error')
+  } finally {
+    uploading.value = null
+  }
 }
 
 const touch = () => {
@@ -140,30 +169,49 @@ const touch = () => {
   data.value.updatedBy = myRole.value
 }
 
-const persist = () => {
-  saveProtoData(props.partnerOrderDocId, data.value)
-  emit('changed')
+// 서버 저장 — 성공 시 서버 정규값으로 교체, 실패 시 재조회로 롤백
+const persist = async (): Promise<boolean> => {
+  saving.value = true
+  try {
+    data.value = await saveShipmentProgress(props.partnerOrderDocId, data.value)
+    emit('changed')
+    return true
+  } catch (e) {
+    showToast((e as Error).message || '저장에 실패했습니다', 'error')
+    await reload()
+    return false
+  } finally {
+    saving.value = false
+  }
 }
 
-// 국내도착 이후 — 양쪽이 직접 교체
-const onArrivalFile = (e: Event, key: 'invoiceFile' | 'airWaybillFile') => {
+// 국내도착 이후 — 양쪽이 직접 교체(업로드 후 즉시 반영+저장)
+const onArrivalFile = async (e: Event, key: 'invoiceFile' | 'airWaybillFile') => {
   const input = e.target as HTMLInputElement
   const f = input.files?.[0]
-  if (!f) return
-  data.value[key] = { name: f.name, size: f.size, at: now(), by: myRole.value }
   input.value = ''
-  data.value.history.unshift({
-    at: now(),
-    by: myRole.value,
-    fromStatus: currentStatus.value,
-    toStatus: currentStatus.value,
-    note: `${FIELD_LABELS[key]} 파일 교체 (${f.name})`,
-  })
-  touch()
-  persist()
+  if (!f) return
+  uploading.value = key
+  try {
+    const pf = await uploadToProtoFile(f)
+    data.value[key] = pf
+    data.value.history.unshift({
+      at: now(),
+      by: myRole.value,
+      fromStatus: currentStatus.value,
+      toStatus: currentStatus.value,
+      note: `${FIELD_LABELS[key]} 파일 교체 (${pf.name})`,
+    })
+    touch()
+    await persist()
+  } catch (err) {
+    showToast((err as Error).message || '업로드에 실패했습니다', 'error')
+  } finally {
+    uploading.value = null
+  }
 }
 
-const removeArrivalFile = (key: 'invoiceFile' | 'airWaybillFile') => {
+const removeArrivalFile = async (key: 'invoiceFile' | 'airWaybillFile') => {
   if (!data.value[key]) return
   data.value[key] = null
   data.value.history.unshift({
@@ -174,12 +222,12 @@ const removeArrivalFile = (key: 'invoiceFile' | 'airWaybillFile') => {
     note: `${FIELD_LABELS[key]} 파일 제거`,
   })
   touch()
-  persist()
+  await persist()
 }
 
 // ────────────── 단계 진행(전이 커밋) ──────────────
-const advance = () => {
-  if (!isMyTurn.value || !nextStatus.value) return
+const advance = async () => {
+  if (!isMyTurn.value || !nextStatus.value || saving.value) return
   formError.value = ''
 
   // 필수값 검증
@@ -210,8 +258,8 @@ const advance = () => {
     note: `${roleLabel(myRole.value)}가 '${to}'(으)로 진행`,
   })
   touch()
-  persist()
-  initForm()
+  const ok = await persist()
+  if (ok) initForm()
 }
 
 // ────────────── 한 단계 되돌리기 (진행 실수 복구) ──────────────
@@ -223,8 +271,8 @@ const prevStatus = computed(() => {
 const canRevert = computed(
   () => prevStatus.value !== null && actorForStatus(currentStatus.value) === myRole.value,
 )
-const revert = () => {
-  if (!canRevert.value || !prevStatus.value) return
+const revert = async () => {
+  if (!canRevert.value || !prevStatus.value || saving.value) return
   const from = currentStatus.value
   const to = prevStatus.value
   data.value.status = to
@@ -236,24 +284,29 @@ const revert = () => {
     note: `${roleLabel(myRole.value)}가 '${from}' → '${to}'(으)로 되돌림`,
   })
   touch()
-  persist()
-  initForm()
+  const ok = await persist()
+  if (ok) initForm()
 }
 
 // ────────────── 메모(양쪽 항상) ──────────────
 const memoDirty = computed(() => memoDraft.value !== data.value.memo)
-const saveMemo = () => {
+const saveMemo = async () => {
+  if (saving.value) return
   data.value.memo = memoDraft.value
   touch()
-  persist()
+  await persist()
 }
 
-// ────────────── 데모 리셋 ──────────────
-const resetProto = () => {
-  if (!confirm('이 발주서의 선적 진행 목업 데이터를 초기화합니다. (localStorage에서 삭제)')) return
-  clearProtoData(props.partnerOrderDocId)
-  reload()
-  emit('changed')
+// ────────────── 진행 초기화 ──────────────
+const resetProto = async () => {
+  if (!confirm('이 발주서의 선적 진행 데이터를 초기화합니다.')) return
+  try {
+    await resetShipmentProgress(props.partnerOrderDocId)
+    await reload()
+    emit('changed')
+  } catch (e) {
+    showToast((e as Error).message || '초기화에 실패했습니다', 'error')
+  }
 }
 </script>
 
@@ -375,8 +428,8 @@ const resetProto = () => {
               <div v-else-if="f.key === 'invoiceFile' || f.key === 'airWaybillFile'">
                 <div class="flex items-center gap-2">
                   <label class="px-3 py-1.5 text-xs rounded-lg border border-gray-200 hover:bg-gray-50 dark:border-gray-600 dark:hover:bg-gray-700 cursor-pointer">
-                    파일 선택
-                    <input type="file" class="hidden" @change="onFormFile($event, f.key as 'invoiceFile' | 'airWaybillFile')" />
+                    {{ uploading === f.key ? '업로드 중...' : '파일 선택' }}
+                    <input type="file" class="hidden" :disabled="uploading !== null" @change="onFormFile($event, f.key as 'invoiceFile' | 'airWaybillFile')" />
                   </label>
                   <span v-if="(form as any)[f.key]" class="text-xs text-gray-700 dark:text-gray-300 truncate">
                     📎 {{ (form as any)[f.key].name }}
@@ -394,10 +447,11 @@ const resetProto = () => {
           </p>
 
           <button
-            class="w-full px-4 py-2 text-sm rounded-lg bg-indigo-600 text-white font-medium hover:bg-indigo-700 cursor-pointer"
+            class="w-full px-4 py-2 text-sm rounded-lg bg-indigo-600 text-white font-medium hover:bg-indigo-700 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
+            :disabled="saving || uploading !== null"
             @click="advance"
           >
-            '{{ nextStatus }}'(으)로 진행 →
+            {{ saving ? '저장 중...' : `'${nextStatus}'(으)로 진행 →` }}
           </button>
         </template>
 
@@ -453,7 +507,7 @@ const resetProto = () => {
             </span>
             <button
               class="shrink-0 text-[10px] px-1.5 py-0.5 rounded border border-gray-200 hover:bg-gray-50 dark:border-gray-600 dark:hover:bg-gray-700 cursor-pointer"
-              @click="downloadMockFile(data.airWaybillFile)"
+              @click="downloadFile(data.airWaybillFile)"
             >다운로드</button>
           </span>
           <span v-else class="text-gray-400 text-xs">미첨부</span>
@@ -467,15 +521,12 @@ const resetProto = () => {
             </span>
             <button
               class="shrink-0 text-[10px] px-1.5 py-0.5 rounded border border-gray-200 hover:bg-gray-50 dark:border-gray-600 dark:hover:bg-gray-700 cursor-pointer"
-              @click="downloadMockFile(data.invoiceFile)"
+              @click="downloadFile(data.invoiceFile)"
             >다운로드</button>
           </span>
           <span v-else class="text-gray-400 text-xs">미첨부</span>
         </div>
       </div>
-      <p class="text-[10px] text-gray-400 mt-1">
-        ※ 다운로드는 목업입니다 — 실제 파일 대신 안내용 파일이 받아집니다.
-      </p>
     </div>
 
     <!-- 국내도착 이후: 파일 교체 (양쪽 가능) -->
@@ -488,8 +539,8 @@ const resetProto = () => {
           <div class="text-[11px] text-gray-500 dark:text-gray-400 mb-1">{{ FIELD_LABELS[key] }}</div>
           <div class="flex items-center gap-2">
             <label class="px-2.5 py-1.5 text-xs rounded-lg border border-gray-200 hover:bg-gray-50 dark:border-gray-600 dark:hover:bg-gray-700 cursor-pointer shrink-0">
-              {{ data[key] ? '교체' : '첨부' }}
-              <input type="file" class="hidden" @change="onArrivalFile($event, key)" />
+              {{ uploading === key ? '업로드 중...' : (data[key] ? '교체' : '첨부') }}
+              <input type="file" class="hidden" :disabled="uploading !== null" @change="onArrivalFile($event, key)" />
             </label>
             <span v-if="data[key]" class="text-[11px] text-gray-600 dark:text-gray-300 truncate">{{ data[key]!.name }}</span>
             <button
@@ -546,7 +597,7 @@ const resetProto = () => {
       <button
         class="px-3 py-1.5 text-xs rounded-lg text-gray-400 hover:text-red-600 dark:hover:text-red-400 cursor-pointer"
         @click="resetProto"
-      >목업 초기화</button>
+      >진행 초기화</button>
       <span v-if="data.updatedAt" class="text-[11px] text-gray-400">
         마지막 변경: {{ roleLabel(data.updatedBy!) }} · {{ fmtDateTime(data.updatedAt) }}
       </span>

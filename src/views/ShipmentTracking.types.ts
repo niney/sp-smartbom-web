@@ -1,4 +1,7 @@
-// 선적 단건 (응답)
+// 물류/선적 목록(_searchWithPartnerOrders) 응답 DTO.
+// 진행 상세(ProtoData 등)는 Shipment.types.ts 참조.
+
+// 선적 단건 (목록 응답에 포함). 좌측 목록은 status 만 사용한다.
 export interface SpShipmentDTO {
   id: number
   partnerOrderDocumentId: number
@@ -13,20 +16,6 @@ export interface SpShipmentDTO {
   notes: string | null
   writeDate: string | null
   modifyDate: string | null
-  assignedItemIds: number[]
-}
-
-// 생성/수정 요청 본문
-export interface SpShipmentUpsertDTO {
-  status: string | null
-  carrier: string | null
-  trackingNumber: string | null
-  trackingUrl: string | null
-  shippedAt: string | null
-  customsClearedAt: string | null
-  arrivedAt: string | null
-  deliveredAt: string | null
-  notes: string | null
   assignedItemIds: number[]
 }
 
@@ -76,65 +65,3 @@ export interface SearchResponse {
   data: EstimateWithOrders[]
   totalCount: number
 }
-
-// byItId 응답의 항목 (orderItemId, orderStatus 포함)
-export interface PartnerOrderItem {
-  estimateItemId: number
-  pcbPartDocId: string
-  qty: number
-  partName: string | null
-  description: string | null
-  manufacturerName: string | null
-  partsPackaging: string | null
-  size: string | null
-  offerName: string | null
-  selectedPrice: any
-  orderItemId: number | null
-  orderSelectedPrice: any
-  orderStatus: string | null
-  orderMemo: string | null
-  orderDateCode: string | null
-  orderDeliveryDate: string | null
-  orderWriteDate: string | null
-  orderModifyDate: string | null
-}
-
-export interface PartnerOrderDetail {
-  estimateDocumentId: number
-  itId: string
-  itName: string
-  estimateStatus: string
-  id: number
-  mbNo: number
-  partnerName: string | null
-  status: string | null
-  orderPrice: number | null
-  memo: string | null
-  deliveryDate: string | null
-  writeDate: string | null
-  modifyDate: string | null
-  items: PartnerOrderItem[]
-}
-
-export interface PartnerOrderDetailResponse {
-  result: boolean
-  message: string
-  errorCode: number
-  data: PartnerOrderDetail[]
-}
-
-// 평탄화된 행 — 부모 reference 직접 임베드
-export interface FlattenedShipmentRow {
-  shipment: SpShipmentDTO
-  partnerOrder: PartnerOrderWithShipments
-  estimate: { id: number; itId: string; itName: string; status: string }
-}
-
-export interface EmptyOrderRow {
-  partnerOrder: PartnerOrderWithShipments
-  estimate: { id: number; itId: string; itName: string; status: string }
-}
-
-// status / carrier 추천값
-export const STATUS_SUGGESTIONS = ['출고준비', '선적중', '통관중', '입고완료']
-export const CARRIER_SUGGESTIONS = ['DHL', 'FedEx', 'UPS', '한진택배', 'CJ대한통운', 'EMS']
