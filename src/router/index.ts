@@ -105,7 +105,12 @@ const router = createRouter({
         {
           path: 'rfq-history/:id',
           name: 'RfqDetail',
-          component: () => import('../views/RfqDetail.vue'),
+          component: () => {
+            const { role } = useCurrentUser()
+            return role.value === 'MASTER_DEALER'
+              ? import('../views/RfqDetailMaster.vue')
+              : import('../views/RfqDetail.vue')
+          },
           meta: { requiredRoles: ['ADMIN', 'MASTER_DEALER', 'PARTNER'] },
         },
         {

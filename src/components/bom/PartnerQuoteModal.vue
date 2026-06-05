@@ -7,6 +7,8 @@ const props = defineProps<{
   samplepcbUrl: string
   totalItemCount: number
   selectedItemCount: number
+  // 지정 시 이 mb_no 후보만 노출(마스터딜러: 내 하위 협력사로 제한)
+  allowedMbNos?: number[]
 }>()
 
 const isAllItemSelected = computed(() => props.totalItemCount === props.selectedItemCount)
@@ -23,7 +25,10 @@ const leftSelected = ref<Set<string>>(new Set())
 const rightSelected = ref<Set<string>>(new Set())
 
 const selectedIds = computed(() => new Set(selectedPartners.value.map(p => p.mb_no)))
-const availablePartners = computed(() => allPartners.value.filter(p => !selectedIds.value.has(p.mb_no)))
+const allowedSet = computed(() => props.allowedMbNos ? new Set(props.allowedMbNos.map(Number)) : null)
+const availablePartners = computed(() => allPartners.value
+  .filter(p => !selectedIds.value.has(p.mb_no))
+  .filter(p => !allowedSet.value || allowedSet.value.has(Number(p.mb_no))))
 
 const fetchPartners = async () => {
   if (!props.samplepcbUrl) return
