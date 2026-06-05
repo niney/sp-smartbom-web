@@ -21,6 +21,8 @@ const estimates = ref<EstimateWithOrders[]>([])
 
 interface ShipmentListRow {
   partnerOrderId: number
+  mbNo: number
+  parentMbNo: number
   itName: string
   itId: string
   partnerName: string | null
@@ -40,6 +42,8 @@ const rows = computed<ShipmentListRow[]>(() => {
       const done = shs.filter((s) => s.status === '완료').length
       out.push({
         partnerOrderId: po.id,
+        mbNo: po.mbNo,
+        parentMbNo: po.parentMbNo,
         itName: est.itName,
         itId: est.itId,
         partnerName: po.partnerName,
@@ -76,10 +80,19 @@ const fetchList = async () => {
 // ────────────── 선택 ──────────────
 const selectedId = ref<number | null>(null)
 const selectedName = ref('')
+// 마스터딜러: 선택한 발주서 트랙에 따른 강제 역할 (자기 POD=협력사, 하위 POD=관리자)
+const selectedForcedRole = ref<'ADMIN' | 'PARTNER' | undefined>(undefined)
+const isMasterDealer = computed(() => role.value === 'MASTER_DEALER')
 
 const select = (r: ShipmentListRow) => {
   selectedId.value = r.partnerOrderId
   selectedName.value = `${r.itName} · ${r.partnerName || ''}`
+  if (isMasterDealer.value && user.value?.mbNo != null) {
+    // 하위 발주서(parent=나)면 내가 관리자 측, 자기 발주서(mb_no=나, parent=0)면 협력사 측
+    selectedForcedRole.value = r.parentMbNo === user.value.mbNo ? 'ADMIN' : 'PARTNER'
+  } else {
+    selectedForcedRole.value = undefined
+  }
 }
 
 const onPanelChanged = () => fetchList()
@@ -187,6 +200,7 @@ onMounted(fetchList)
           :key="selectedId"
           :partner-order-doc-id="selectedId"
           :partner-order-name="selectedName"
+          :forced-role="selectedForcedRole"
           @changed="onPanelChanged"
         />
       </div>

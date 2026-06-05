@@ -33,6 +33,7 @@ export interface PartnerOrderFile {
 export interface PartnerOrderWithShipments {
   id: number
   mbNo: number
+  parentMbNo: number
   partnerName: string | null
   status: string | null
   orderPrice: number | null

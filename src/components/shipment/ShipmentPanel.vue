@@ -20,6 +20,8 @@ import { uploadShipmentFile, getShipmentFileDownloadUrl } from '../../services/u
 // 선적 1건의 진행 패널. 데이터는 부모(보드)가 prop 으로 내려주고, 저장은 shipmentId 기준.
 const props = defineProps<{
   shipment: ProtoData
+  // 마스터딜러: 발주서 트랙에 따라 강제 역할(자기 POD=PARTNER, 하위 POD=ADMIN). 미지정 시 로그인 역할 사용.
+  forcedRole?: ProtoRole
 }>()
 
 // 저장 성공 시 갱신된 단일 선적을 부모(보드)에 올려 in-place 패치하게 한다.
@@ -31,7 +33,7 @@ const emit = defineEmits<{
 const { role } = useCurrentUser()
 const { showToast } = useToast()
 // GENERAL 은 이 화면에 도달하지 않지만, 안전하게 비-ADMIN 은 협력사로 취급한다.
-const myRole = computed<ProtoRole>(() => (role.value === 'ADMIN' ? 'ADMIN' : 'PARTNER'))
+const myRole = computed<ProtoRole>(() => props.forcedRole ?? (role.value === 'ADMIN' ? 'ADMIN' : 'PARTNER'))
 const roleLabel = (r: ProtoRole) => (r === 'ADMIN' ? '관리자' : '협력사')
 
 const data = ref<ProtoData>(createDefaultProtoData())

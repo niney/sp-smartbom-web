@@ -48,6 +48,7 @@ function loadUser(): void {
     mbId: pick(payload, 'mb_id', 'mbId', 'sub'),
     mbName: pick(payload, 'mb_name', 'mbName', 'name'),
     mbEmail: pick(payload, 'mb_email', 'mbEmail', 'email'),
+    mbNo: pickNumber(payload, 'mb_no', 'mbNo'),
     memberType,
     mbLevel,
     role: deriveRole(memberType, mbLevel),

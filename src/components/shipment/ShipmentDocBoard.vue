@@ -16,6 +16,8 @@ import type { ProtoData } from '../../views/Shipment.types'
 const props = defineProps<{
   partnerOrderDocId: number
   partnerOrderName?: string
+  // 마스터딜러: 이 발주서 트랙에서의 강제 역할(자기 POD=PARTNER, 하위 POD=ADMIN)
+  forcedRole?: import('../../views/Shipment.types').ProtoRole
 }>()
 
 const emit = defineEmits<{ changed: [] }>()
@@ -272,7 +274,7 @@ const saveEdit = async (shipmentId: number | null) => {
           <div v-else class="text-xs text-gray-400">배정된 항목 없음</div>
 
           <!-- 진행 패널 -->
-          <ShipmentPanel :shipment="s" @saved="onShipmentSaved" />
+          <ShipmentPanel :shipment="s" :forced-role="forcedRole" @saved="onShipmentSaved" />
         </div>
       </div>
     </template>

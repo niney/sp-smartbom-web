@@ -8,6 +8,7 @@ export interface UserInfo {
   mbId: string | null
   mbName: string | null
   mbEmail: string | null
+  mbNo: number | null
   memberType: MemberType
   mbLevel: number
   role: UserRole
