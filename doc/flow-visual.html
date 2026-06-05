@@ -1,0 +1,387 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>SmartBOM 업무 흐름 — 관리자 / 협력사 관점</title>
+<style>
+  :root{
+    --admin:#6366f1; --admin-bg:#eef2ff; --admin-bd:#c7d2fe;
+    --partner:#10b981; --partner-bg:#ecfdf5; --partner-bd:#a7f3d0;
+    --ink:#111827; --sub:#6b7280; --line:#e5e7eb; --bg:#f7f8fa; --card:#fff;
+    --warn:#b45309; --warn-bg:#fffbeb; --warn-bd:#fde68a;
+  }
+  html[data-dark]{
+    --admin:#818cf8; --admin-bg:#1e1b4b; --admin-bd:#3730a3;
+    --partner:#34d399; --partner-bg:#064e3b; --partner-bd:#065f46;
+    --ink:#e5e7eb; --sub:#9ca3af; --line:#374151; --bg:#0f1117; --card:#161a22;
+    --warn:#fbbf24; --warn-bg:#3a2e0c; --warn-bd:#854d0e;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;font-family:'Pretendard',-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,'Helvetica Neue',Arial,'Apple SD Gothic Neo','Malgun Gothic',sans-serif;background:var(--bg);color:var(--ink);line-height:1.5}
+  a{color:var(--admin);text-decoration:none}
+  a:hover{text-decoration:underline}
+  .wrap{max-width:1180px;margin:0 auto;padding:24px 20px 80px}
+  header.top{display:flex;align-items:center;gap:14px;flex-wrap:wrap;margin-bottom:6px}
+  header.top h1{font-size:22px;margin:0;font-weight:800;letter-spacing:-.4px}
+  .tagline{color:var(--sub);font-size:13px;margin:0 0 18px}
+  .controls{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-left:auto}
+  .seg{display:inline-flex;border:1px solid var(--line);border-radius:10px;overflow:hidden;background:var(--card)}
+  .seg button{border:0;background:transparent;color:var(--sub);padding:7px 14px;font-size:13px;font-weight:600;cursor:pointer}
+  .seg button.on[data-r=admin]{background:var(--admin);color:#fff}
+  .seg button.on[data-r=partner]{background:var(--partner);color:#fff}
+  .seg button.on[data-r=both]{background:#374151;color:#fff}
+  html[data-dark] .seg button.on[data-r=both]{background:#4b5563}
+  .icon-btn{border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:10px;padding:7px 12px;font-size:13px;cursor:pointer}
+  .legend{display:flex;gap:14px;flex-wrap:wrap;font-size:12px;color:var(--sub);margin:6px 0 22px}
+  .dot{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:5px;vertical-align:-1px}
+  .dot.a{background:var(--admin)} .dot.p{background:var(--partner)}
+
+  /* pipeline */
+  .pipe{display:flex;gap:10px;overflow-x:auto;padding:6px 2px 16px}
+  .step{flex:0 0 auto;min-width:150px;border:1px solid var(--line);background:var(--card);border-radius:14px;padding:12px;cursor:pointer;transition:.15s;position:relative}
+  .step:hover{border-color:var(--admin);transform:translateY(-2px)}
+  .step.active{border-color:var(--admin);box-shadow:0 6px 20px rgba(99,102,241,.18)}
+  .step .n{font-size:11px;color:var(--sub);font-weight:700}
+  .step .t{font-size:14px;font-weight:800;margin:3px 0 8px}
+  .who{display:flex;gap:5px;flex-wrap:wrap}
+  .pill{font-size:10px;font-weight:700;padding:2px 7px;border-radius:999px;border:1px solid}
+  .pill.a{color:var(--admin);background:var(--admin-bg);border-color:var(--admin-bd)}
+  .pill.p{color:var(--partner);background:var(--partner-bg);border-color:var(--partner-bd)}
+  .pill.none{color:var(--sub);background:transparent;border-color:var(--line)}
+  .arrow{flex:0 0 auto;align-self:center;color:var(--sub);font-size:18px}
+
+  /* detail */
+  .detail{border:1px solid var(--line);background:var(--card);border-radius:16px;padding:0;margin:8px 0 26px;overflow:hidden}
+  .detail h2{margin:0;padding:16px 20px;font-size:17px;border-bottom:1px solid var(--line);display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+  .route{font-size:12px;color:var(--sub);font-weight:600;background:var(--bg);border:1px solid var(--line);padding:2px 8px;border-radius:6px}
+  .cols{display:grid;grid-template-columns:1fr 1fr;gap:0}
+  .cols.solo{grid-template-columns:1fr}
+  .role-col{padding:16px 20px}
+  .role-col.admin{border-right:1px solid var(--line)}
+  .role-col h3{margin:0 0 10px;font-size:13px;font-weight:800;display:flex;align-items:center;gap:7px}
+  .role-col.admin h3{color:var(--admin)} .role-col.partner h3{color:var(--partner)}
+  .role-col ul{margin:0;padding-left:18px;font-size:13.5px}
+  .role-col li{margin:4px 0}
+  .role-col .empty{color:var(--sub);font-size:13px;font-style:italic}
+  .meta{padding:14px 20px;border-top:1px solid var(--line);background:var(--bg)}
+  .meta .row{display:grid;grid-template-columns:84px 1fr;gap:10px;font-size:12.5px;margin:7px 0}
+  .meta .k{color:var(--sub);font-weight:700}
+  .api code, .tbl code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:11.5px;background:var(--card);border:1px solid var(--line);padding:1px 6px;border-radius:5px;display:inline-block;margin:2px 4px 2px 0}
+  .badge{font-size:11px;font-weight:700;padding:2px 8px;border-radius:999px;display:inline-block;margin:2px 4px 2px 0;border:1px solid}
+  .doclink{font-size:12px}
+
+  /* status badges (statusStyle) */
+  .st{font-size:11px;font-weight:700;padding:2px 8px;border-radius:999px;display:inline-block;margin:2px 4px 2px 0}
+  .st.red{background:#fee2e2;color:#b91c1c} .st.violet{background:#ede9fe;color:#6d28d9}
+  .st.emerald{background:#d1fae5;color:#047857} .st.blue{background:#dbeafe;color:#1d4ed8}
+  .st.sky{background:#e0f2fe;color:#0369a1} .st.gray{background:#f3f4f6;color:#4b5563}
+  .st.indigo{background:#e0e7ff;color:#4338ca} .st.amber{background:#fef3c7;color:#b45309}
+
+  /* sections */
+  section.block{border:1px solid var(--line);background:var(--card);border-radius:16px;padding:20px;margin:22px 0}
+  section.block > h2{margin:0 0 4px;font-size:16px}
+  section.block > p.s{margin:0 0 16px;color:var(--sub);font-size:13px}
+
+  /* track diagram */
+  .tracks{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+  .track{border:1px solid var(--line);border-radius:12px;padding:14px}
+  .track.est{border-color:var(--admin-bd);background:var(--admin-bg)}
+  .track.ord{border-color:#fdba74;background:#fff7ed}
+  html[data-dark] .track.ord{background:#3a230c;border-color:#9a3412}
+  .track h4{margin:0 0 8px;font-size:13px;font-weight:800}
+  .track.est h4{color:var(--admin)} .track.ord h4{color:#c2410c}
+  html[data-dark] .track.ord h4{color:#fdba74}
+  .track code{font-family:ui-monospace,monospace;font-size:11px;background:var(--card);border:1px solid var(--line);padding:1px 6px;border-radius:5px;display:inline-block;margin:2px 3px 2px 0}
+  .track .note{font-size:12px;color:var(--sub);margin-top:8px}
+
+  /* ER */
+  .er{display:flex;gap:10px;flex-wrap:wrap;align-items:stretch}
+  .ent{border:1px solid var(--line);border-radius:10px;min-width:150px;flex:1;overflow:hidden}
+  .ent .hd{padding:7px 10px;font-size:12px;font-weight:800;background:var(--bg);border-bottom:1px solid var(--line)}
+  .ent .bd{padding:8px 10px;font-size:11px;color:var(--sub);font-family:ui-monospace,monospace;line-height:1.7}
+  .ent.est .hd{color:var(--admin)} .ent.ord .hd{color:#c2410c} .ent.ship .hd{color:var(--partner)}
+
+  /* shipment stepper */
+  .stepper{display:flex;align-items:flex-start;gap:4px;overflow-x:auto;padding:8px 0}
+  .sstep{flex:0 0 auto;text-align:center;min-width:96px}
+  .sstep .c{width:34px;height:34px;border-radius:50%;margin:0 auto;display:grid;place-items:center;font-weight:800;font-size:13px;border:2px solid var(--line);background:var(--card);color:var(--sub)}
+  .sstep .c.a{border-color:var(--admin);background:var(--admin-bg);color:var(--admin)}
+  .sstep .c.p{border-color:var(--partner);background:var(--partner-bg);color:var(--partner)}
+  .sstep .lb{font-size:11px;margin-top:5px;font-weight:700}
+  .sstep .ac{font-size:10px;margin-top:2px}
+  .sstep .ac.a{color:var(--admin)} .sstep .ac.p{color:var(--partner)} .sstep .ac.n{color:var(--sub)}
+  .sconn{flex:0 0 auto;height:2px;background:var(--line);width:18px;margin-top:25px}
+
+  .warn{border:1px solid var(--warn-bd);background:var(--warn-bg);color:var(--warn);border-radius:12px;padding:13px 16px;margin:10px 0;font-size:13px}
+  .warn b{color:var(--warn)}
+  .warn ul{margin:6px 0 0;padding-left:18px}
+  footer{color:var(--sub);font-size:12px;text-align:center;margin-top:30px}
+  @media(max-width:720px){.cols,.tracks{grid-template-columns:1fr}.role-col.admin{border-right:0;border-bottom:1px solid var(--line)}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="top">
+    <h1>SmartBOM 업무 흐름</h1>
+    <div class="controls">
+      <div class="seg" id="roleSeg">
+        <button data-r="admin">관리자</button>
+        <button data-r="partner">협력사</button>
+        <button data-r="both" class="on">둘 다</button>
+      </div>
+      <button class="icon-btn" id="darkBtn">🌙 다크</button>
+    </div>
+  </header>
+  <p class="tagline">고객 견적요청 → BOM 검토 → 협력사 견적 → 비교·선정 → 고객 주문 → 발주 → 물류/선적. 단계를 클릭하면 상세가 열립니다. 모든 내용은 <code style="font-size:11px">doc/</code> 분석 문서 근거.</p>
+  <div class="legend">
+    <span><span class="dot a"></span>관리자(ADMIN) — indigo</span>
+    <span><span class="dot p"></span>협력사(PARTNER) — emerald</span>
+    <span>· 견적 트랙 <code style="font-size:11px">selected_*</code> / 발주 트랙 <code style="font-size:11px">order_*</code> 분리</span>
+  </div>
+
+  <div class="pipe" id="pipe"></div>
+  <div id="detailHost"></div>
+
+  <!-- 데이터 트랙 -->
+  <section class="block">
+    <h2>🔀 견적 트랙 vs 발주 트랙 (고객 견적 무영향)</h2>
+    <p class="s">같은 <code>sp_estimate_item</code> 한 행이 두 트랙을 병렬 보관한다. 발주 단계에서 더 싼 협력사로 재선정해도 <b>고객 견적/확정가는 그대로</b>다.</p>
+    <div class="tracks">
+      <div class="track est">
+        <h4>견적 트랙 (BOM 검토 · 고객)</h4>
+        <code>selected_partner_estimate_item_id</code><code>selected_price</code><code>confirmed_price</code>
+        <div class="note">견적 비교 탭(orderMode=false)에서 선정. 고객에게 제시하는 확정 가격.</div>
+      </div>
+      <div class="track ord">
+        <h4>발주 트랙 (BOM 발주 · 협력사 발주용)</h4>
+        <code>order_partner_estimate_item_id</code><code>order_selected_price</code><code>order_confirmed_price</code>
+        <div class="note">발주 비교 탭(orderMode=true)에서 재선정. 실제 발주가. 견적 트랙 불변.</div>
+      </div>
+    </div>
+    <p class="s" style="margin-top:16px">금액 3종 (BOM 발주 상세): <b>주문단가 합계</b>=고객 확정가(<code>confirmed_price</code>, 고정) · <b>최종합계</b>=발주 원가(<code>order_*</code>, 재선정 시 변동) · <b>발주서 order_price</b>=POI 합산.</p>
+  </section>
+
+  <!-- ER -->
+  <section class="block">
+    <h2>🗄 협력사 견적 / 발주 / 선적 테이블 관계</h2>
+    <p class="s">견적(PED/PEI)·발주(POD/POI)·선적(sp_shipment)은 <b>서로 별개 테이블</b>. 발주항목(POI)이 선적에 배정되며 <code>shipment_id</code>/<code>ship_qty</code>로 연결된다.</p>
+    <div class="er">
+      <div class="ent est"><div class="hd">sp_estimate_document / item</div><div class="bd">견적서 · 견적항목<br>analysis_meta, selected_price<br>selected/order_partner_estimate_item_id</div></div>
+      <div class="ent est"><div class="hd">sp_partner_estimate_* (PED/PEI)</div><div class="bd">협력사 견적서/항목<br>UK(doc,mb_no)/(item,ped)<br>selected_price ← RFQ 회신</div></div>
+      <div class="ent ord"><div class="hd">sp_partner_order_* (POD/POI)</div><div class="bd">협력사 발주서/항목<br>order_price=Σ(unitPrice×qty)<br>shipment_id, ship_qty</div></div>
+      <div class="ent ship"><div class="hd">sp_shipment</div><div class="bd">선적 1건<br>status, history_json<br>첨부=sp_file(refType='shipment')</div></div>
+    </div>
+  </section>
+
+  <!-- 선적 6단계 -->
+  <section class="block">
+    <h2>🚢 선적 6단계 — 관리자 ↔ 협력사 교대</h2>
+    <p class="s">발주서(POD)별로 항목을 골라 선적 N건 생성. 단계별로 주체가 번갈아 진행하며, <b>상태/필수값 검증은 프론트가</b> 담당(서버는 영속화만).</p>
+    <div class="stepper" id="stepper"></div>
+  </section>
+
+  <!-- 주의 -->
+  <section class="block">
+    <h2>⚠️ 권한 격리 · 주의점</h2>
+    <div class="warn">
+      <b>협력사 데이터 격리</b> — 리스트 API는 <code>mbLevel != 10</code>이면 <code>partnerMbNo = 본인</code>으로 강제. 협력사는 자기 PED/POD가 달린 건만 조회.
+    </div>
+    <div class="warn">
+      <b>서버 검증 부재 (잠재 우회)</b>
+      <ul>
+        <li>RFQ 상세·선적 보드/진행/삭제는 <code>pedId</code>/<code>shipmentId</code>/<code>docId</code>만으로 동작 — 호출자 소유권 검증 없음(목록만 격리).</li>
+        <li>선적 진행은 프론트가 계산한 상태/이력을 통째로 저장(상태 역행·필수값·단계 주체 미검증).</li>
+        <li>RFQ 상세는 역할 분기가 없어 관리자가 협력사 견적을 대리 입력 가능.</li>
+      </ul>
+    </div>
+    <div class="warn">
+      <b>필수 협력사 3사</b> — Digikey(6035)·UniKeyIC(6036)·SamplePCB(6045)는 저장/비교탭 진입만으로 PED/PEI 자동 생성 + 외부 시세 24h 동기화. 일반 협력사는 견적요청 받은 건만 노출.
+    </div>
+  </section>
+
+  <footer>
+    근거: <a href="./README.md">doc/README.md</a> 인덱스의 BOM 검토 · RFQ · 견적 비교 · BOM 발주 · 물류/선적 전수 문서.<br>
+    이 페이지는 file:// 로컬에서 동작하는 자체완결 HTML입니다.
+  </footer>
+</div>
+
+<script>
+const STEPS = [
+  {
+    id:'review', n:'STEP 1', t:'BOM 검토', route:'/bom-review/:itId',
+    doc:'./bom-review.md',
+    admin:[
+      '고객 견적요청 건의 부품 리스트 검토(추가/변경/삭제)',
+      '개별 마진율 / 전체 마진율로 판매가 산정',
+      '<b>협력사 견적요청</b>(체크 부품 일괄) 또는 <b>RFQ</b>(개별 부품)',
+      '저장 시 itId 기준 상품·장바구니·견적서·항목 일괄 upsert',
+    ],
+    partner:[],
+    api:['GET /api/spEstimates/byItId/{itId}','POST /api/spEstimates','POST /api/spEstimates/{id}/status','POST /api/spPartnerEstimates/_batch'],
+    tbl:['sp_estimate_document','sp_estimate_item','g5_shop_item/cart/order'],
+    status:[['견적접수','gray'],['협력사 견적접수','sky'],['협력사 견적완료','violet']],
+  },
+  {
+    id:'rfq', n:'STEP 2', t:'협력사 견적요청 / RFQ', route:'/rfq-history',
+    doc:'./rfq-history.md',
+    admin:[
+      '견적서별로 <b>어떤 협력사에 요청했는지</b> 그룹으로 확인(기본 3사 분리)',
+      '협력사 행 클릭 → RFQ 상세에서 회신값 열람·필요 시 보정',
+    ],
+    partner:[
+      '자신에게 들어온 견적요청만 목록에서 확인(타 협력사 건 안 보임)',
+      '리스트 → 상세 진입(자기 PED)',
+    ],
+    api:['GET /api/spEstimates/_searchWithPartners (mbLevel로 격리)'],
+    tbl:['sp_partner_estimate_document (PED)'],
+    status:[['협력사 견적접수','sky'],['견적완료','violet']],
+  },
+  {
+    id:'rfqd', n:'STEP 3', t:'RFQ 상세 — 협력사 견적 입력', route:'/rfq-history/:pedId',
+    doc:'./rfq-detail.md',
+    admin:['협력사가 입력한 단가/재고/D-C/납기 열람','동일 화면에서 대리 수정 가능(역할 분기 없음)'],
+    partner:[
+      '부품별 <b>재고·Date Code·수량·단가·납기일</b> 입력',
+      '저장 → PEI.selected_price 채움, 상태 <b>협력사 견적완료</b>로 회신',
+    ],
+    api:['GET/POST /api/spPartnerEstimates/partnerEstimateDocuments/{pedId}'],
+    tbl:['sp_partner_estimate_document (PED)','sp_partner_estimate_item (PEI).selected_price'],
+    status:[['협력사 견적접수','sky'],['협력사 견적완료','violet']],
+  },
+  {
+    id:'compare', n:'STEP 4', t:'견적 비교 · 협력사 선정', route:'/bom-review?tab=comparison',
+    doc:'./quote-comparison.md',
+    admin:[
+      '부품별 협력사 견적 비교 — 시스템이 <b>최저 단가</b> 협력사 자동 추천',
+      '추천 그대로 두거나 직접 선택 → 저장(선정 확정)',
+      '<b>협력사 견적완료</b>로 변경 → 고객이 주문 가능(it24 미러)',
+    ],
+    partner:[],
+    api:['GET /api/spPartnerEstimates/estimateDocuments/{id}','POST /api/spEstimates/items/_batch/selectPartner'],
+    tbl:['sp_estimate_item.selected_partner_estimate_item_id','PEI.selected_price (비교 단가)'],
+    status:[['협력사 견적완료','violet']],
+  },
+  {
+    id:'order', n:'STEP 5', t:'고객 주문 → BOM 발주', route:'/shop-order · /bom-order/:odId/:itId',
+    doc:'./bom-order.md',
+    admin:[
+      '고객 주문 내역 조회(주문/입금/배송 등)',
+      '발주 비교 탭(<b>order 트랙</b>)에서 더 싼 협력사 재선정 — 고객 견적 무영향',
+      '협력사별 그룹핑 → 결제조건·송금·첨부 입력 → <b>발주서 생성</b>',
+    ],
+    partner:[],
+    api:['GET /api/g5ShopOrders/_search','POST /api/spPartnerOrders/_batch','POST .../selectPartner (orderPartnerEstimateItemId)'],
+    tbl:['g5_shop_order','sp_partner_order_document (POD)','sp_partner_order_item (POI)','order_selected_price'],
+    status:[['주문','blue'],['입금','indigo'],['발주접수','sky']],
+  },
+  {
+    id:'ship', n:'STEP 6', t:'물류 / 선적', route:'/shipment-tracking',
+    doc:'./shipment.md',
+    admin:[
+      '발주서별 선적 보드 — 발주항목을 골라 <b>선적 생성/배정</b>',
+      '단계 진행: <b>선적</b>(선적일·Tracking·AWB) · <b>통관</b> · <b>완료</b>',
+    ],
+    partner:[
+      '단계 진행: <b>선적 요청</b>(출고예정일·Invoice) · <b>국내도착</b>',
+      '자기 발주서만 조회(격리)',
+    ],
+    api:['GET /api/spPartnerOrders/_searchWithPartnerOrders','GET/POST /api/spPartnerOrders/{docId}/shipments','PUT /api/spShipments/{id}/progress · /items','DELETE /api/spShipments/{id}'],
+    tbl:['sp_shipment','sp_partner_order_item.shipment_id/ship_qty','sp_file(refType=shipment)'],
+    status:[['선적 준비','gray'],['선적 요청','blue'],['선적','blue'],['국내도착','indigo'],['통관','indigo'],['완료','emerald']],
+  },
+];
+
+const SHIP_STAGES = [
+  {lb:'선적 준비', ac:'생성 시', who:'n'},
+  {lb:'선적 요청', ac:'협력사', who:'p'},
+  {lb:'선적', ac:'관리자', who:'a'},
+  {lb:'국내도착', ac:'협력사', who:'p'},
+  {lb:'통관', ac:'관리자', who:'a'},
+  {lb:'완료', ac:'관리자', who:'a'},
+];
+
+let role = 'both';
+let active = 'review';
+
+function whoPills(s){
+  const a = s.admin.length>0, p = s.partner.length>0;
+  let h='';
+  if(a) h+='<span class="pill a">관리자</span>';
+  if(p) h+='<span class="pill p">협력사</span>';
+  if(!a&&!p) h+='<span class="pill none">시스템</span>';
+  return h;
+}
+
+function renderPipe(){
+  const host=document.getElementById('pipe'); host.innerHTML='';
+  STEPS.forEach((s,i)=>{
+    const el=document.createElement('div');
+    el.className='step'+(s.id===active?' active':'');
+    el.innerHTML=`<div class="n">${s.n}</div><div class="t">${s.t}</div><div class="who">${whoPills(s)}</div>`;
+    el.onclick=()=>{active=s.id;render();el.scrollIntoView({behavior:'smooth',block:'nearest',inline:'center'})};
+    host.appendChild(el);
+    if(i<STEPS.length-1){const a=document.createElement('div');a.className='arrow';a.textContent='→';host.appendChild(a);}
+  });
+}
+
+function col(roleKey,s){
+  const items = roleKey==='admin'?s.admin:s.partner;
+  const label = roleKey==='admin'?'관리자':'협력사';
+  let body;
+  if(items.length===0) body=`<div class="empty">이 단계에서 ${label}의 직접 작업은 없습니다.</div>`;
+  else body=`<ul>${items.map(x=>`<li>${x}</li>`).join('')}</ul>`;
+  return `<div class="role-col ${roleKey}"><h3>${roleKey==='admin'?'🟣':'🟢'} ${label}</h3>${body}</div>`;
+}
+
+function renderDetail(){
+  const s=STEPS.find(x=>x.id===active);
+  const host=document.getElementById('detailHost');
+  let colsHtml, solo='';
+  if(role==='both'){ colsHtml = col('admin',s)+col('partner',s); }
+  else if(role==='admin'){ colsHtml = col('admin',s); solo='solo'; }
+  else { colsHtml = col('partner',s); solo='solo'; }
+
+  const statusHtml = s.status.map(([t,c])=>`<span class="st ${c}">${t}</span>`).join('');
+  const apiHtml = s.api.map(a=>`<code>${a}</code>`).join('');
+  const tblHtml = s.tbl.map(t=>`<code>${t}</code>`).join('');
+
+  host.innerHTML=`<div class="detail">
+    <h2>${s.t} <span class="route">${s.route}</span> <a class="doclink" href="${s.doc}">📄 근거 문서</a></h2>
+    <div class="cols ${solo}">${colsHtml}</div>
+    <div class="meta">
+      <div class="row api"><span class="k">API</span><span>${apiHtml}</span></div>
+      <div class="row tbl"><span class="k">주요 테이블</span><span>${tblHtml}</span></div>
+      <div class="row"><span class="k">상태</span><span>${statusHtml}</span></div>
+    </div>
+  </div>`;
+}
+
+function renderStepper(){
+  const host=document.getElementById('stepper'); host.innerHTML='';
+  SHIP_STAGES.forEach((s,i)=>{
+    const el=document.createElement('div'); el.className='sstep';
+    el.innerHTML=`<div class="c ${s.who}">${i+1}</div><div class="lb">${s.lb}</div><div class="ac ${s.who}">${s.ac}</div>`;
+    host.appendChild(el);
+    if(i<SHIP_STAGES.length-1){const c=document.createElement('div');c.className='sconn';host.appendChild(c);}
+  });
+}
+
+function render(){ renderPipe(); renderDetail(); }
+
+document.getElementById('roleSeg').addEventListener('click',e=>{
+  const b=e.target.closest('button'); if(!b)return;
+  role=b.dataset.r;
+  [...e.currentTarget.children].forEach(x=>x.classList.toggle('on',x===b));
+  render();
+});
+document.getElementById('darkBtn').addEventListener('click',()=>{
+  const on=document.documentElement.toggleAttribute('data-dark');
+  document.getElementById('darkBtn').textContent = on?'☀️ 라이트':'🌙 다크';
+});
+
+renderStepper();
+render();
+</script>
+</body>
+</html>
