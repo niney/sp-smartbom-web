@@ -76,7 +76,12 @@ const router = createRouter({
         {
           path: 'purchase-order-history/:itId',
           name: 'PurchaseOrderDetail',
-          component: () => import('../views/PurchaseOrderDetail.vue'),
+          component: () => {
+            const { role } = useCurrentUser()
+            return role.value === 'MASTER_DEALER'
+              ? import('../views/PurchaseOrderDetailMaster.vue')
+              : import('../views/PurchaseOrderDetail.vue')
+          },
           meta: { requiredRoles: ['ADMIN', 'MASTER_DEALER', 'PARTNER'] },
         },
         {
