@@ -45,6 +45,12 @@ const router = createRouter({
           meta: { requiredRoles: ['ADMIN'] },
         },
         {
+          path: 'master-dealer-partners',
+          name: 'MasterDealerPartners',
+          component: () => import('../views/MasterDealerPartners.vue'),
+          meta: { requiredRoles: ['ADMIN'] },
+        },
+        {
           path: 'shop-order',
           name: 'ShopOrderList',
           component: () => import('../views/ShopOrderList.vue'),
@@ -65,25 +71,25 @@ const router = createRouter({
               ? import('../views/PurchaseOrderHistory.vue')
               : import('../views/PurchaseOrderHistoryPartner.vue')
           },
-          meta: { requiredRoles: ['ADMIN', 'PARTNER'] },
+          meta: { requiredRoles: ['ADMIN', 'MASTER_DEALER', 'PARTNER'] },
         },
         {
           path: 'purchase-order-history/:itId',
           name: 'PurchaseOrderDetail',
           component: () => import('../views/PurchaseOrderDetail.vue'),
-          meta: { requiredRoles: ['ADMIN', 'PARTNER'] },
+          meta: { requiredRoles: ['ADMIN', 'MASTER_DEALER', 'PARTNER'] },
         },
         {
           path: 'purchase-order-history/:itId/comparison',
           name: 'PurchaseOrderComparison',
           component: () => import('../views/PurchaseOrderComparison.vue'),
-          meta: { requiredRoles: ['ADMIN', 'PARTNER'] },
+          meta: { requiredRoles: ['ADMIN', 'MASTER_DEALER', 'PARTNER'] },
         },
         {
           path: 'shipment-tracking',
           name: 'ShipmentTracking',
           component: () => import('../views/ShipmentTracking.vue'),
-          meta: { requiredRoles: ['ADMIN', 'PARTNER'] },
+          meta: { requiredRoles: ['ADMIN', 'MASTER_DEALER', 'PARTNER'] },
         },
         {
           path: 'rfq-history',
@@ -94,19 +100,19 @@ const router = createRouter({
               ? import('../views/RfqHistory.vue')
               : import('../views/RfqHistoryPartner.vue')
           },
-          meta: { requiredRoles: ['ADMIN', 'PARTNER'] },
+          meta: { requiredRoles: ['ADMIN', 'MASTER_DEALER', 'PARTNER'] },
         },
         {
           path: 'rfq-history/:id',
           name: 'RfqDetail',
           component: () => import('../views/RfqDetail.vue'),
-          meta: { requiredRoles: ['ADMIN', 'PARTNER'] },
+          meta: { requiredRoles: ['ADMIN', 'MASTER_DEALER', 'PARTNER'] },
         },
         {
           path: 'rfq-history/:id/comparison',
           name: 'QuoteComparison',
           component: () => import('../views/QuoteComparison.vue'),
-          meta: { requiredRoles: ['ADMIN', 'PARTNER'] },
+          meta: { requiredRoles: ['ADMIN', 'MASTER_DEALER', 'PARTNER'] },
         },
       ],
     },

@@ -23,7 +23,7 @@ const allMenuItems: MenuItem[] = [
     roles: ['ADMIN'],
     children: [
       { name: 'BOM 검토', path: '/bom-review', icon: 'list-check', roles: ['ADMIN'] },
-      { name: 'RFQ 내역', path: '/rfq-history', icon: 'file-lines', roles: ['ADMIN', 'PARTNER'] },
+      { name: 'RFQ 내역', path: '/rfq-history', icon: 'file-lines', roles: ['ADMIN', 'MASTER_DEALER', 'PARTNER'] },
     ],
   },
   {
@@ -33,8 +33,17 @@ const allMenuItems: MenuItem[] = [
     roles: ['ADMIN'],
     children: [
       { name: 'BOM 발주', path: '/shop-order', icon: 'file-invoice', roles: ['ADMIN'] },
-      { name: '발주 내역', path: '/purchase-order-history', icon: 'clipboard-list', roles: ['ADMIN', 'PARTNER'] },
-      { name: '물류/선적', path: '/shipment-tracking', icon: 'ship', roles: ['ADMIN', 'PARTNER'] },
+      { name: '발주 내역', path: '/purchase-order-history', icon: 'clipboard-list', roles: ['ADMIN', 'MASTER_DEALER', 'PARTNER'] },
+      { name: '물류/선적', path: '/shipment-tracking', icon: 'ship', roles: ['ADMIN', 'MASTER_DEALER', 'PARTNER'] },
+    ],
+  },
+  {
+    name: '설정',
+    path: '/master-dealer-partners',
+    icon: 'sitemap',
+    roles: ['ADMIN'],
+    children: [
+      { name: '마스터딜러 소속', path: '/master-dealer-partners', icon: 'sitemap', roles: ['ADMIN'] },
     ],
   },
 ]
