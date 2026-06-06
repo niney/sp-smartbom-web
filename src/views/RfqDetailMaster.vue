@@ -65,17 +65,37 @@ const fetchAll = async () => {
   }
 }
 
-// 특정 견적항목에 대한 하위 협력사 후보 견적
-const candidatesOf = (eid: number) => {
-  const out: { partnerName: string | null; subPeiId: number; unitPrice: number | null; qty: number | null }[] = []
+interface SubCandidate {
+  partnerName: string | null
+  subPeiId: number
+  unitPrice: number | null
+  qty: number | null
+  stock: number | null
+  moq: number | null
+  pkg: string | null
+  breakQuantity: number | null
+  dateCode: string | null
+  deliveryDate: string | null
+}
+
+// 특정 견적항목에 대한 하위 협력사 후보 견적(전체 조건 비교용)
+const candidatesOf = (eid: number): SubCandidate[] => {
+  const out: SubCandidate[] = []
   for (const doc of subDocs.value) {
     for (const it of doc.items) {
       if (it.estimateItemId === eid && it.partnerEstimateItemId) {
+        const sp = it.partnerSelectedPrice
         out.push({
           partnerName: doc.partnerName,
           subPeiId: it.partnerEstimateItemId,
-          unitPrice: it.partnerSelectedPrice?.unitPrice ?? null,
-          qty: it.partnerSelectedPrice?.qty ?? it.qty ?? null,
+          unitPrice: sp?.unitPrice ?? null,
+          qty: sp?.qty ?? it.qty ?? null,
+          stock: sp?.stock ?? null,
+          moq: sp?.moq ?? null,
+          pkg: sp?.pkg ?? null,
+          breakQuantity: sp?.breakQuantity ?? null,
+          dateCode: it.partnerDateCode ?? null,
+          deliveryDate: it.partnerDeliveryDate ?? null,
         })
       }
     }
@@ -93,6 +113,13 @@ const finalUnit = (eid: number): number | null => {
 }
 
 const fmt = (n: number | null | undefined) => (n == null ? '-' : n.toLocaleString() + '원')
+const fmtNum = (n: number | null | undefined) => (n == null ? '-' : n.toLocaleString())
+const fmtDate = (d: string | null | undefined) => (d ? String(d).slice(0, 10) : '-')
+
+// 행 선택 토글
+const pick = (eid: number, subPeiId: number) => {
+  if (sel.value[eid]) sel.value[eid].subPeiId = subPeiId
+}
 
 // 하위 협력사 견적요청 모달
 const quoteOpen = ref(false)
@@ -211,59 +238,85 @@ onMounted(fetchAll)
       <p class="text-xs text-gray-500 dark:text-gray-400 mb-3">
         관리자가 요청한 항목별로, 내 하위 협력사 견적 중 하나를 선정하고 마진(%)을 입력하세요. 최종 단가가 관리자에게 회신됩니다.
       </p>
-      <div class="overflow-x-auto rounded-lg border border-gray-200 dark:border-gray-700">
-        <table class="w-full text-sm text-left">
-          <thead class="bg-gray-50 border-b border-gray-200 dark:bg-gray-800 dark:border-gray-700">
-            <tr class="text-xs text-gray-400 uppercase">
-              <th class="px-4 py-2.5">제품명</th>
-              <th class="px-4 py-2.5 w-16 text-right">수량</th>
-              <th class="px-4 py-2.5">하위 협력사 견적 (선정)</th>
-              <th class="px-4 py-2.5 w-24 text-right">마진(%)</th>
-              <th class="px-4 py-2.5 w-28 text-right">최종 단가</th>
-            </tr>
-          </thead>
-          <tbody class="divide-y divide-gray-100 dark:divide-gray-700">
-            <tr v-for="it in detail.items" :key="it.estimateItemId" class="hover:bg-gray-50 dark:hover:bg-gray-800/40">
-              <td class="px-4 py-3 text-gray-900 font-medium dark:text-white">{{ it.partName || '-' }}</td>
-              <td class="px-4 py-3 text-right text-gray-600 dark:text-gray-300">{{ it.qty ?? '-' }}</td>
-              <td class="px-4 py-3">
-                <div v-if="candidatesOf(it.estimateItemId).length === 0" class="text-xs text-gray-400">하위 협력사 견적 없음 — 견적요청 필요</div>
-                <div v-else class="flex flex-wrap gap-2">
-                  <label
-                    v-for="c in candidatesOf(it.estimateItemId)"
-                    :key="c.subPeiId"
-                    class="inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 cursor-pointer text-xs transition-colors"
-                    :class="sel[it.estimateItemId]?.subPeiId === c.subPeiId
-                      ? 'border-indigo-600 bg-indigo-600 text-white shadow-sm dark:border-indigo-500 dark:bg-indigo-500'
-                      : 'border-gray-200 bg-white text-gray-700 hover:border-indigo-300 dark:border-gray-600 dark:bg-gray-800 dark:text-gray-200 dark:hover:border-indigo-500/60'"
-                  >
-                    <input type="radio" :name="`sel-${it.estimateItemId}`" :value="c.subPeiId" v-model="sel[it.estimateItemId].subPeiId" class="sr-only" />
-                    <svg
-                      v-if="sel[it.estimateItemId]?.subPeiId === c.subPeiId"
-                      class="w-3 h-3 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="3"
-                    >
-                      <path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7" />
-                    </svg>
-                    <span
-                      v-else
-                      class="inline-block w-3 h-3 shrink-0 rounded-full border border-gray-300 dark:border-gray-500"
-                    ></span>
-                    <span>{{ c.partnerName || '-' }}</span>
-                    <span :class="sel[it.estimateItemId]?.subPeiId === c.subPeiId ? 'text-indigo-100' : 'text-gray-500 dark:text-gray-400'">{{ fmt(c.unitPrice) }}</span>
-                  </label>
-                </div>
-              </td>
-              <td class="px-4 py-3 text-right">
+      <div class="space-y-3">
+        <div
+          v-for="it in detail.items"
+          :key="it.estimateItemId"
+          class="rounded-lg border border-gray-200 dark:border-gray-700 overflow-hidden bg-white dark:bg-gray-900/40"
+        >
+          <!-- 부품 헤더: 마진 입력 + 최종 단가 -->
+          <div class="flex items-center gap-3 px-4 py-2.5 bg-gray-50 dark:bg-gray-800/60 border-b border-gray-200 dark:border-gray-700">
+            <span class="font-medium text-gray-900 dark:text-white">{{ it.partName || '-' }}</span>
+            <span class="text-[11px] text-gray-400">요청수량 {{ it.qty ?? '-' }}</span>
+            <div class="ml-auto flex items-center gap-4">
+              <label class="flex items-center gap-1.5 text-xs text-gray-500 dark:text-gray-400">
+                마진
                 <input
                   type="number" min="0" step="1"
                   v-model.number="sel[it.estimateItemId].margin"
-                  class="w-20 rounded border border-gray-200 px-2 py-1 text-sm text-right dark:border-gray-600 dark:bg-gray-800 dark:text-white"
+                  class="w-16 rounded border border-gray-200 px-2 py-1 text-sm text-right dark:border-gray-600 dark:bg-gray-800 dark:text-white"
                 />
-              </td>
-              <td class="px-4 py-3 text-right font-medium text-gray-900 dark:text-white">{{ fmt(finalUnit(it.estimateItemId)) }}</td>
-            </tr>
-          </tbody>
-        </table>
+                %
+              </label>
+              <span class="text-xs text-gray-500 dark:text-gray-400">최종 <span class="text-sm font-semibold text-gray-900 dark:text-white">{{ fmt(finalUnit(it.estimateItemId)) }}</span></span>
+            </div>
+          </div>
+
+          <!-- 하위 협력사 조건 비교표 -->
+          <div v-if="candidatesOf(it.estimateItemId).length === 0" class="px-4 py-4 text-xs text-amber-600 dark:text-amber-400">
+            하위 협력사 견적 없음 — 상단 [하위 협력사 견적요청] 필요
+          </div>
+          <div v-else class="overflow-x-auto">
+            <table class="w-full text-xs text-left">
+              <thead class="text-[11px] text-gray-400 uppercase border-b border-gray-100 dark:border-gray-700/60">
+                <tr>
+                  <th class="px-3 py-2 w-12 text-center">선정</th>
+                  <th class="px-3 py-2">협력사</th>
+                  <th class="px-3 py-2 text-right">단가</th>
+                  <th class="px-3 py-2 text-right">수량</th>
+                  <th class="px-3 py-2 text-right">재고</th>
+                  <th class="px-3 py-2 text-right">MOQ</th>
+                  <th class="px-3 py-2">D/C</th>
+                  <th class="px-3 py-2">패키지</th>
+                  <th class="px-3 py-2">납기일</th>
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-gray-100 dark:divide-gray-700/60">
+                <tr
+                  v-for="c in candidatesOf(it.estimateItemId)"
+                  :key="c.subPeiId"
+                  class="cursor-pointer transition-colors"
+                  :class="sel[it.estimateItemId]?.subPeiId === c.subPeiId
+                    ? 'bg-indigo-50 dark:bg-indigo-500/15'
+                    : 'hover:bg-gray-50 dark:hover:bg-gray-800/40'"
+                  @click="pick(it.estimateItemId, c.subPeiId)"
+                >
+                  <td class="px-3 py-2 text-center">
+                    <span
+                      class="inline-flex h-4 w-4 items-center justify-center rounded-full border"
+                      :class="sel[it.estimateItemId]?.subPeiId === c.subPeiId
+                        ? 'border-indigo-600 bg-indigo-600 text-white dark:border-indigo-500 dark:bg-indigo-500'
+                        : 'border-gray-300 dark:border-gray-500'"
+                    >
+                      <svg v-if="sel[it.estimateItemId]?.subPeiId === c.subPeiId" class="w-2.5 h-2.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="4"><path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7" /></svg>
+                    </span>
+                  </td>
+                  <td class="px-3 py-2 text-gray-800 dark:text-gray-100">{{ c.partnerName || '-' }}</td>
+                  <td class="px-3 py-2 text-right font-medium text-gray-900 dark:text-white">{{ fmt(c.unitPrice) }}</td>
+                  <td class="px-3 py-2 text-right text-gray-600 dark:text-gray-300">{{ fmtNum(c.qty) }}</td>
+                  <td
+                    class="px-3 py-2 text-right"
+                    :class="(c.stock != null && it.qty != null && c.stock < it.qty) ? 'text-red-500 dark:text-red-400 font-medium' : 'text-gray-600 dark:text-gray-300'"
+                  >{{ fmtNum(c.stock) }}</td>
+                  <td class="px-3 py-2 text-right text-gray-600 dark:text-gray-300">{{ fmtNum(c.moq) }}</td>
+                  <td class="px-3 py-2 text-gray-600 dark:text-gray-300">{{ c.dateCode || '-' }}</td>
+                  <td class="px-3 py-2 text-gray-600 dark:text-gray-300">{{ c.pkg || '-' }}</td>
+                  <td class="px-3 py-2 text-gray-600 dark:text-gray-300">{{ fmtDate(c.deliveryDate) }}</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
       </div>
     </template>
 
