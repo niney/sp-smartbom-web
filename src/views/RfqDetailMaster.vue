@@ -234,12 +234,22 @@ onMounted(fetchAll)
                     :key="c.subPeiId"
                     class="inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 cursor-pointer text-xs transition-colors"
                     :class="sel[it.estimateItemId]?.subPeiId === c.subPeiId
-                      ? 'border-indigo-300 bg-indigo-50 dark:border-indigo-500/40 dark:bg-indigo-500/10'
-                      : 'border-gray-200 dark:border-gray-600 hover:bg-gray-50 dark:hover:bg-gray-700/40'"
+                      ? 'border-indigo-600 bg-indigo-600 text-white shadow-sm dark:border-indigo-500 dark:bg-indigo-500'
+                      : 'border-gray-200 bg-white text-gray-700 hover:border-indigo-300 dark:border-gray-600 dark:bg-gray-800 dark:text-gray-200 dark:hover:border-indigo-500/60'"
                   >
-                    <input type="radio" :name="`sel-${it.estimateItemId}`" :value="c.subPeiId" v-model="sel[it.estimateItemId].subPeiId" class="cursor-pointer" />
-                    <span class="text-gray-700 dark:text-gray-200">{{ c.partnerName || '-' }}</span>
-                    <span class="text-gray-500 dark:text-gray-400">{{ fmt(c.unitPrice) }}</span>
+                    <input type="radio" :name="`sel-${it.estimateItemId}`" :value="c.subPeiId" v-model="sel[it.estimateItemId].subPeiId" class="sr-only" />
+                    <svg
+                      v-if="sel[it.estimateItemId]?.subPeiId === c.subPeiId"
+                      class="w-3 h-3 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="3"
+                    >
+                      <path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7" />
+                    </svg>
+                    <span
+                      v-else
+                      class="inline-block w-3 h-3 shrink-0 rounded-full border border-gray-300 dark:border-gray-500"
+                    ></span>
+                    <span>{{ c.partnerName || '-' }}</span>
+                    <span :class="sel[it.estimateItemId]?.subPeiId === c.subPeiId ? 'text-indigo-100' : 'text-gray-500 dark:text-gray-400'">{{ fmt(c.unitPrice) }}</span>
                   </label>
                 </div>
               </td>
