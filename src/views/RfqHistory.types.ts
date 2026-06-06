@@ -152,6 +152,9 @@ export interface ItemDTO {
   partnerDeliveryDate: string | null
   partnerWriteDate: string | null
   partnerModifyDate: string | null
+  // 마스터딜러 PEI 전용 — 선정/마진 복원용
+  selectedSubPartnerEstimateItemId?: number | null
+  marginRate?: number | null
   partnerFiles: FileDTO[]
 }
 

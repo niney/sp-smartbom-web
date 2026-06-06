@@ -41,9 +41,14 @@ const fetchAll = async () => {
     subDocs.value = sJson.result ? (sJson.data || []) : []
     myPartnerMbNos.value = pJson.result ? (pJson.data || []) : []
 
-    // 선정 상태 초기화(빈 값) — 복원은 추후
+    // 저장된 선정/마진 복원
     const init: Record<number, { subPeiId: number | null; margin: number }> = {}
-    for (const it of detail.value?.items || []) init[it.estimateItemId] = { subPeiId: null, margin: 0 }
+    for (const it of detail.value?.items || []) {
+      init[it.estimateItemId] = {
+        subPeiId: it.selectedSubPartnerEstimateItemId ?? null,
+        margin: it.marginRate ?? 0,
+      }
+    }
     sel.value = init
   } catch (e) {
     console.error('Failed to fetch master-dealer detail:', e)
