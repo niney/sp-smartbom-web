@@ -5,8 +5,15 @@ import { authFetch } from '../services/fetchService'
 import { useToast } from '../composables/useToast'
 import ToastMessage from '../components/ui/ToastMessage.vue'
 import PartnerQuoteModal from '../components/bom/PartnerQuoteModal.vue'
+import SelectBox from '../components/ui/SelectBox.vue'
+import type { SelectOption } from '../components/ui/SelectBox.vue'
 import type { EstimateDetail, EstimateDetailResponse, EstimateDetailListResponse } from './RfqHistory.types'
 import type { Partner } from '../types/bom'
+
+const statusOptions: SelectOption[] = [
+  { value: '협력사 견적접수', label: '협력사 견적접수' },
+  { value: '협력사 견적완료', label: '협력사 견적완료' },
+]
 
 const route = useRoute()
 const router = useRouter()
@@ -114,6 +121,28 @@ const handleQuoteSubmit = async (partners: Partner[]) => {
   }
 }
 
+// 상태 변경 (관리자에게 회신 완료 등)
+const handleStatusChange = async (newStatus: string) => {
+  if (!detail.value) return
+  try {
+    const res = await authFetch(`${searchServerUrl}/api/spPartnerEstimates/partnerEstimateDocuments/${id}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ mbNo: detail.value.mbNo, status: newStatus }),
+    })
+    const json = await res.json()
+    if (json.result) {
+      detail.value.status = newStatus
+      showToast('상태가 변경되었습니다.', 'success')
+    } else {
+      showToast('상태 변경에 실패했습니다.', 'error')
+    }
+  } catch (e) {
+    console.error('Failed to update status:', e)
+    showToast('상태 변경에 실패했습니다.', 'error')
+  }
+}
+
 const save = async () => {
   if (!detail.value || saving.value) return
   saving.value = true
@@ -153,6 +182,16 @@ onMounted(fetchAll)
       <h1 class="text-base font-bold text-gray-900 dark:text-white">마스터딜러 견적 — {{ detail?.itName || detail?.itId || '' }}</h1>
       <span class="text-[11px] font-medium px-2 py-1 rounded-full bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300">하위 협력사 비교·선정 + 마진</span>
       <div class="ml-auto flex items-center gap-2">
+        <SelectBox
+          v-if="detail"
+          :options="statusOptions"
+          :model-value="detail.status"
+          placeholder="상태 선택"
+          show-empty-option
+          empty-option-label="상태 없음"
+          auto-width
+          @update:model-value="handleStatusChange"
+        />
         <button
           @click="quoteOpen = true"
           class="cursor-pointer rounded-lg border px-3 py-1.5 text-xs font-medium border-teal-200 bg-teal-50 text-teal-600 hover:bg-teal-100 dark:border-teal-500/30 dark:bg-teal-500/10 dark:text-teal-400 dark:hover:bg-teal-500/20"
