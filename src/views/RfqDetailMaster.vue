@@ -291,9 +291,9 @@ onMounted(fetchAll)
                     : 'hover:bg-gray-50 dark:hover:bg-gray-800/40'"
                   @click="pick(it.estimateItemId, c.subPeiId)"
                 >
-                  <td class="px-3 py-2 text-center">
+                  <td class="px-3 py-2 text-center align-middle">
                     <span
-                      class="inline-flex h-4 w-4 items-center justify-center rounded-full border"
+                      class="inline-flex h-4 w-4 items-center justify-center rounded-full border align-middle"
                       :class="sel[it.estimateItemId]?.subPeiId === c.subPeiId
                         ? 'border-indigo-600 bg-indigo-600 text-white dark:border-indigo-500 dark:bg-indigo-500'
                         : 'border-gray-300 dark:border-gray-500'"
