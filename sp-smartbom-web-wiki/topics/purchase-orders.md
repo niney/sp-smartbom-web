@@ -48,15 +48,18 @@
 - **RFQ와 동일한 역할 전환 패턴:** 관리자와 협력사 화면을 라우터 레벨에서 깔끔하게 분리.
 - **확장 그룹 패턴:** 주문이 견적별로 그룹화되어 기본적으로 펼쳐진 상태이며, `Set<number>`로 접힘 상태를 관리.
 - **비교 화면 피벗 테이블:** 협력사별 데이터를 부품별 행 + 협력사 열로 변환하여 직관적인 가격 비교 제공.
+- **마스터딜러 발주 계층:** `MASTER_DEALER`는 `purchase-order-history/:itId` → `PurchaseOrderDetailMaster`로 분기한다. 발주 준비 API(`/masterDealer/orderPrep/{itId}`)가 견적 선정 하위(`selected_sub`)+견적가를 발주 기본값으로 끌어오고(수정 가능), 하위 협력사에 재발주 시 POD `parent_mb_no=마스터딜러`로 기록된다. POD도 견적과 동일한 `parent_mb_no` UK 패턴. → [마스터딜러](master-dealer.md)·[마스터딜러 중개 구조](../concepts/master-dealer-intermediation.md)
 
 ## Gotchas
 
 - 비교 화면 타입(`PartRow`)이 공유 타입 파일이 아닌 컴포넌트 내부에 정의되어 있다.
 - `PurchaseOrderDetail`과 `PurchaseOrderComparison`이 같은 `PartnerOrderDetail` / `OrderItem` 인터페이스를 각각 독립적으로 정의한다.
+- **마스터딜러 격리:** 발주 목록(`findEstimateListWithPartnerOrders`)에서 관리자는 `parent_mb_no=0`만, 마스터딜러는 `mb_no=나 OR parent_mb_no=나`(두 트랙). `_searchWithPartnerOrders`에 `masterDealerMbNo` 스코프 추가됨(물류와 공유).
 
 ## Sources
 
 - `src/views/PurchaseOrderHistory.vue`
 - `src/views/PurchaseOrderHistoryPartner.vue`
 - `src/views/PurchaseOrderDetail.vue`
+- `src/views/PurchaseOrderDetailMaster.vue`
 - `src/views/PurchaseOrderComparison.vue`

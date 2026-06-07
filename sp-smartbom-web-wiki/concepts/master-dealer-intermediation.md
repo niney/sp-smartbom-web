@@ -1,0 +1,50 @@
+---
+concept: 마스터딜러 중개 구조 (parent_mb_no 2단 중개)
+last_compiled: 2026-06-07
+topics_connected: [master-dealer, rfq, purchase-orders, shipment]
+status: active
+---
+
+# 마스터딜러 중개 구조 (parent_mb_no 2단 중개)
+
+## Pattern
+
+견적·발주·물류 세 영역이 **동일한 2단 중개 패턴**을 공유한다. 관리자 ↔ 협력사 1단 관계 사이에
+마스터딜러를 끼워 **관리자 ↔ 마스터딜러 ↔ 하위 협력사**로 만들되, 새 테이블/계층을 만드는 대신
+기존 협력사 문서(PED/POD)에 `parent_mb_no`(상위 주체) 한 컬럼을 더해 표현한다.
+
+- `parent_mb_no = 0` → 관리자 직접(기존 동작, 센티넬).
+- `parent_mb_no = 마스터딜러 mb_no` → 그 마스터딜러가 하위에 보낸 요청.
+
+같은 패턴이 PEI/POI의 자기참조 FK(`selected_sub_*`)와 `margin_rate`로도 반복된다 — 마스터딜러가
+하위 중 하나를 선정하고 마진을 얹어 상위에 회신하는 구조가 견적·발주에서 동형(同型)이다.
+
+## Instances
+
+- **2026-06 견적 계층** in [master-dealer](../topics/master-dealer.md)·[rfq](../topics/rfq.md):
+  PED `parent_mb_no` + PEI `selected_sub`/`margin_rate`. 마스터딜러가 하위 비교표에서 선정 + 마진(%)을
+  저장하면 회신가가 박제된다.
+- **2026-06 발주 계층** in [purchase-orders](../topics/purchase-orders.md): POD `parent_mb_no` 동일 패턴.
+  발주 준비 API가 견적 `selected_sub`를 기본값으로 끌어온다(POI 마진 컬럼은 마련만).
+- **2026-06 물류 두 트랙** in [shipment](../topics/shipment.md): 마스터딜러가 `mb_no=나 OR
+  parent_mb_no=나`로 두 트랙을 함께 조회하고, 발주서별로 ADMIN↔PARTNER 역할이 자동 전환된다.
+  화면은 주문건(itId) 단위로 입고→출고를 묶는다.
+
+## What This Means
+
+- **격리 규칙이 곧 가시성 정책이다.** `parent_mb_no` 한 컬럼이 "관리자는 직접 건만, 마스터딜러는 두
+  트랙"이라는 정책을 쿼리 한 줄로 표현한다. 새 화면/쿼리를 추가할 때 가장 먼저 "이 주체는 parent를 어떻게
+  봐야 하는가"를 정해야 한다.
+- **NULL을 피한 0 센티넬**은 레거시 MySQL의 UNIQUE-NULL 함정을 우회하면서 UK로 1직접요청을 보장하는
+  의도적 선택이다. NULL로 되돌리면 협력사당 중복 직접요청이 새어든다.
+- **마진은 박제된다.** 상위가 보는 가격과 하위가 보는 가격이 분리되어 저장되므로, 하위 단가가 나중에
+  바뀌어도 이미 회신한 상위 가격은 변하지 않는다. 가격을 다루는 변경은 이 박제 흐름을 깨지 않아야 한다.
+- **양면성은 역할 전환으로 구현된다.** 마스터딜러는 단일 역할이지만 발주서 트랙에 따라 협력사/관리자로
+  행동한다([역할 기반 접근](role-based-access.md)의 `forcedRole`).
+
+## Sources
+
+- [master-dealer](../topics/master-dealer.md)
+- [rfq](../topics/rfq.md)
+- [purchase-orders](../topics/purchase-orders.md)
+- [shipment](../topics/shipment.md)

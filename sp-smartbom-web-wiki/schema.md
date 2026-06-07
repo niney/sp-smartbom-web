@@ -13,15 +13,17 @@
 - `estimate`: 고객용 견적서 생성 및 이메일 발송
 - `purchase-orders`: 발주 추적, 협력사 이행, 가격 비교
 - `quote-management`: 관리자 랜딩 페이지 및 견적 목록
-- `shipment`: 협력사 발주서 단위 선적/물류 6단계 진행, 발주서당 N선적·항목 단위 배정, AWB/Invoice 첨부
+- `shipment`: 협력사 발주서 단위 선적/물류 6단계 진행, 발주서당 N선적·항목 단위 배정, AWB/Invoice 첨부, 마스터딜러 두 트랙(입고→출고)
+- `master-dealer`: 관리자 ↔ 마스터딜러 ↔ 하위 협력사 2단 중개(견적/발주/물류), parent_mb_no 계층, selected_sub/margin 박제, 두 레포(프론트+samplepcb_xpse 백엔드)
 - `services-api`: 인증, fetch 래퍼, 쿠키, 가격 계산, 파일 업로드
 - `routing-auth`: 라우트 구조, 역할 기반 접근, 사용자 신원
 - `ui-foundation`: 레이아웃, 공유 컴포넌트, 컴포저블, 스타일링
 
 ## Concepts
 
-- `price-hierarchy`: 가격 흐름 (오버라이드 > 개별 마진 > 전체 마진 > 원가) — connects [bom, services-api, estimate]
-- `role-based-access`: 3역할 시스템(ADMIN/PARTNER/GENERAL), 라우트 게이팅 + 물류/선적의 역할 교대 진행 — connects [routing-auth, rfq, purchase-orders, shipment]
+- `price-hierarchy`: 가격 흐름 (오버라이드 > 개별 마진 > 전체 마진 > 원가) + 마스터딜러 마진 박제 — connects [bom, services-api, estimate, master-dealer]
+- `role-based-access`: 4역할 시스템(ADMIN/MASTER_DEALER/PARTNER/GENERAL), 라우트 게이팅 + 물류/선적의 역할 교대 진행 + 마스터딜러 forcedRole — connects [routing-auth, rfq, purchase-orders, shipment, master-dealer]
+- `master-dealer-intermediation`: parent_mb_no 2단 중개 패턴(견적·발주·물류 동형), 0 센티넬, 마진 박제 — connects [master-dealer, rfq, purchase-orders, shipment]
 - `sso-auth`: SamplePCB PHP 백엔드와의 쿠키 기반 SSO — connects [services-api, routing-auth]
 
 ## Article Structure
@@ -54,5 +56,6 @@
 
 ## Evolution Log
 
+- 2026-06-07: `master-dealer` 토픽 + `master-dealer-intermediation` 개념 추가 — 관리자 ↔ 마스터딜러 ↔ 하위 협력사 2단 중개(견적/발주/물류), `parent_mb_no` 0 센티넬 계층, `selected_sub`/`margin_rate` 마진 박제. `role-based-access`를 4역할(MASTER_DEALER)+`forcedRole`로 확장, `price-hierarchy`에 마진 박제 추가. `rfq`/`purchase-orders`/`shipment`/`routing-auth`에 마스터딜러 분기·격리 교차참조, `shipment`에 주문건 그룹화(입고→출고) 반영. `doc/master-dealer*.md` 5개 전수 반영(10토픽/4개념).
 - 2026-06-05: `shipment`(물류/선적) 토픽 추가 — 발주서당 N선적·항목 단위 배정·6단계 역할 교대 진행. `services-api`에 `uploadService`/`shipmentService`, `routing-auth`에 `/shipment-tracking` 반영, `role-based-access`에 역할 교대 진행 패턴 추가. 본 schema.md 신규 생성(기존 8토픽/3개념 + shipment).
 - 2026-04-14: 초기 컴파일 (8 토픽, 3 개념, 51 소스).

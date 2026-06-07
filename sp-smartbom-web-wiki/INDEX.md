@@ -10,7 +10,8 @@
 | [RFQ (견적요청)](topics/rfq.md) | 협력사 견적요청, 회신, 비교 |
 | [견적서](topics/estimate.md) | 고객용 견적서 생성 및 이메일 발송 |
 | [발주 관리](topics/purchase-orders.md) | 발주 추적, 협력사 이행, 가격 비교 |
-| [물류/선적](topics/shipment.md) | 발주서 단위 선적 6단계 진행, N선적·항목 단위 배정, AWB/Invoice 첨부 (별칭: 선적, shipment, 물류, 배송, AWB) |
+| [물류/선적](topics/shipment.md) | 발주서 단위 선적 6단계 진행, N선적·항목 단위 배정, AWB/Invoice 첨부, 마스터딜러 두 트랙(입고→출고) (별칭: 선적, shipment, 물류, 배송, AWB) |
+| [마스터딜러](topics/master-dealer.md) | 관리자 ↔ 마스터딜러 ↔ 하위 협력사 2단 중개(견적/발주/물류), parent_mb_no 계층, 마진 박제 (별칭: master dealer, MASTER_DEALER, 2단 중개, 3자 중개, 소속, 하위 협력사) |
 | [견적관리](topics/quote-management.md) | 관리자 랜딩 페이지 및 견적 목록 |
 | [서비스 & API](topics/services-api.md) | 인증, fetch 래퍼, 쿠키, 가격 계산 엔진 |
 | [라우팅 & 인증](topics/routing-auth.md) | 라우트 구조, 역할 기반 접근, 사용자 신원 |
@@ -20,8 +21,9 @@
 
 | 개념 | 설명 |
 |------|------|
-| [가격 계층](concepts/price-hierarchy.md) | 가격 흐름: 오버라이드 > 개별 마진 > 전체 마진 > 원가 |
-| [역할 기반 접근](concepts/role-based-access.md) | 3역할 시스템 (ADMIN, PARTNER, GENERAL) 및 라우트 게이팅 |
+| [가격 계층](concepts/price-hierarchy.md) | 가격 흐름: 오버라이드 > 개별 마진 > 전체 마진 > 원가 (+ 마스터딜러 마진 박제) |
+| [역할 기반 접근](concepts/role-based-access.md) | 4역할 시스템 (ADMIN, MASTER_DEALER, PARTNER, GENERAL), 라우트 게이팅 + 역할 교대/forcedRole |
+| [마스터딜러 중개 구조](concepts/master-dealer-intermediation.md) | parent_mb_no 2단 중개 패턴 (견적·발주·물류 동형), 0 센티넬, 마진 박제 |
 | [SSO 인증](concepts/sso-auth.md) | SamplePCB PHP 백엔드와의 쿠키 기반 SSO |
 
 ## 빠른 참조
@@ -34,8 +36,9 @@
 
 ## 최근 변경
 
+- 2026-06-07: **마스터딜러** 토픽 + **마스터딜러 중개 구조** 개념 신규 추가(관리자 ↔ 마스터딜러 ↔ 하위 협력사 2단 중개, `parent_mb_no` 계층, 마진 박제). `역할 기반 접근`을 4역할(MASTER_DEALER 추가)+`forcedRole`로, `가격 계층`에 마진 박제 추가. `rfq`/`purchase-orders`/`shipment`/`라우팅 & 인증`에 마스터딜러 분기·격리 교차참조. `shipment`에 주문건 그룹화(입고→출고) 반영. `doc/master-dealer*.md` 5개 전수 반영.
 - 2026-06-05: **물류/선적** 토픽 신규 추가(발주서당 N선적·항목 단위 배정·6단계 역할 교대 진행). `서비스 & API`에 `uploadService`/`shipmentService`, `라우팅 & 인증`에 `/shipment-tracking`, `역할 기반 접근`에 역할 교대 진행 패턴 반영. `schema.md` 신규 생성.
 
 ---
 
-*컴파일: 2026-06-05 | 9개 토픽 | 3개 개념*
+*컴파일: 2026-06-07 | 10개 토픽 | 4개 개념*

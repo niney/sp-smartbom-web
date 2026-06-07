@@ -9,8 +9,9 @@
 ## Architecture
 
 **주요 파일:**
-- `src/views/ShipmentTracking.vue` — 메인 페이지(라우트 `/shipment-tracking`). 좌측: 발주서 목록(진행 집계 배지), 우측: 선택 발주서의 `ShipmentDocBoard`. 검색(q, 관리자만 partnerMbNo).
-- `src/components/shipment/ShipmentDocBoard.vue` — 발주서 1건의 **선적 보드**: ① 미배정 항목(체크박스 + "전체로/선택으로 선적 생성"), ② 선적 카드 N개(인라인 배정 피커·"→ 선적 #X" steal 배지·출고수량 입력·삭제), 각 카드에 진행 패널.
+- `src/views/ShipmentTracking.vue` — 메인 페이지(라우트 `/shipment-tracking`). 좌측: 발주서 목록(진행 집계 배지), 우측: 선택 발주서의 `ShipmentDocBoard`. 검색(q, 관리자만 partnerMbNo). **마스터딜러는 좌측이 주문건(itId) 단위 그룹**으로 바뀐다(① 하위에서 받기=입고 → ② 관리자에 보내기=출고).
+- `src/components/shipment/ShipmentListRowItem.vue` — 좌측 목록 행 컴포넌트(`flat`/`grouped` 모드). 평면 목록(관리자/협력사)과 마스터딜러 그룹 목록이 행 마크업을 공유.
+- `src/components/shipment/ShipmentDocBoard.vue` — 발주서 1건의 **선적 보드**: ① 미배정 항목(체크박스 + "전체로/선택으로 선적 생성"), ② 선적 카드 N개(인라인 배정 피커·"→ 선적 #X" steal 배지·출고수량 입력·삭제), 각 카드에 진행 패널. prop `forcedRole`을 받아 `ShipmentPanel`에 전달.
 - `src/components/shipment/ShipmentPanel.vue` — 선적 1건의 **6단계 진행 패널**(스텝퍼, 내 차례/대기, 전이 폼, 파일 첨부/교체, 메모, 변경 이력). prop `shipment: ProtoData`로 받고 저장은 shipmentId 기준.
 - `src/views/Shipment.types.ts` — 진행 도메인 타입과 **상태머신 로직**(상태 enum, 전이 규칙, 단계 주체, 단계별 입력 필드).
 - `src/views/ShipmentTracking.types.ts` — 좌측 목록/검색(`_searchWithPartnerOrders`) 응답 DTO.
@@ -62,6 +63,8 @@
 - **파일은 외부 파일서버 anonymous 업로드:** `serviceType='bom_shipment'`로 분리(기존 BOM 발주 `'bom'`과 격리). 백엔드는 메타데이터(pathToken)만 `sp_file`로 보관, 진행 저장 시 변경분만 동기화(diff 기반).
 - **출고수량은 기록용:** `ship_qty`는 "이 선적에서 몇 개 출고" 메모성 숫자. 한 항목은 한 선적에만 — **수량 분할(잔량 2차 선적)은 미지원**.
 - **명칭 통일 / 목업 정리:** 구 `ShipmentProto*`(localStorage 목업)를 `Shipment*` 실페이지로 통일하고 `/shipment-proto` 라우트·"선적 목업" 메뉴 제거. → [라우팅 & 인증](routing-auth.md)
+- **마스터딜러 두 트랙 + 발주서별 역할 자동 전환:** 마스터딜러는 `mb_no=나 OR parent_mb_no=나`로 자기 발주서(관리자와의 건)와 하위 발주서(협력사와의 건)를 함께 본다. 선택한 발주서의 `parent_mb_no === 내 mb_no`이면 ADMIN, 아니면 PARTNER로 `forcedRole`을 정해 단계 권한이 자동으로 뒤바뀐다(`ShipmentTracking`→`ShipmentDocBoard`→`ShipmentPanel`). 식별은 `g5_member.mb_1='MASTER_DEALER'`(`masterDealerMbNo` 스코프). → [마스터딜러](master-dealer.md)·[역할 기반 접근](../concepts/role-based-access.md)
+- **마스터딜러 주문건 그룹화(입고→출고):** 두 트랙이 한 리스트에 섞여 헷갈리던 것을 itId 단위로 묶어 `① 하위에서 받기(입고)` → `② 관리자에 보내기(출고)`로 분리. 입고 전건 완료 전엔 출고 섹션을 흐리게 + 안내(소프트 게이팅, 클릭은 허용). 관리자/협력사 화면은 평면 목록 유지.
 
 ## Gotchas
 
@@ -70,13 +73,15 @@
 - **날짜 타임존:** `shipDate/shippedAt`은 프론트 `YYYY-MM-DD` ↔ 백엔드 `Date(ISO)` 변환(`new Date(d+'T00:00:00')`). 같은 타임존 내 왕복은 안전하나 경계 주의.
 - **출고수량 비우기:** 배정 편집에서 빈칸은 `null`로 전송돼야 지워진다(체크 유지 시). 항목을 미배정으로 빼면 `ship_qty`는 자동 클리어.
 - **진행 도메인 타입의 `Proto*` 접두:** `ProtoData`/`ProtoFile`/`ProtoRole` 등 이름은 목업 시절 잔재이며 현재는 실데이터 타입이다.
-- **목록 API 공유:** `_searchWithPartnerOrders`는 [발주 관리](purchase-orders.md)와 공유하므로 `shipments[]` DTO 변경은 하위호환(필드 추가만) 유지 필요.
+- **목록 API 공유:** `_searchWithPartnerOrders`는 [발주 관리](purchase-orders.md)와 공유하므로 `shipments[]` DTO 변경은 하위호환(필드 추가만) 유지 필요. 마스터딜러용으로 `PartnerOrderDTO.parentMbNo`가 추가됐다(역할 판정용).
+- **마스터딜러 역할 검증도 프론트 한정:** `forcedRole`은 화면 표시/단계 권한만 바꾼다. 백엔드는 여전히 인증만 하므로(위 "백엔드 역할 인가 없음"과 동일), 두 트랙 격리는 쿼리(`mb_no`/`parent_mb_no`)로만 강제된다.
 
 ## Sources
 
 - `src/views/ShipmentTracking.vue`
 - `src/views/Shipment.types.ts`
 - `src/views/ShipmentTracking.types.ts`
+- `src/components/shipment/ShipmentListRowItem.vue`
 - `src/components/shipment/ShipmentDocBoard.vue`
 - `src/components/shipment/ShipmentPanel.vue`
 - `src/services/shipmentService.ts`

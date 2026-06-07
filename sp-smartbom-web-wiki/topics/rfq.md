@@ -56,20 +56,24 @@ RFQ 모듈은 협력사 견적요청의 전체 생명주기를 관리한다. BOM
 
 - **라우트 레벨 역할 전환:** 하나의 컴포넌트 내 조건부 렌더링 대신 역할별로 완전히 다른 Vue 파일을 로드하여 각 화면을 깔끔하게 유지.
 - **견적 비교 자동 선정:** 사전 선정된 협력사가 없으면 항목별 최저가 협력사를 추천으로 자동 선택.
-- **공유 타입 파일:** `RfqHistory.types.ts`에 RFQ 관련 타입을 중앙 관리하여 화면 간 중복 방지.
+- **공유 타입 파일:** `RfqHistory.types.ts`에 RFQ 관련 타입을 중앙 관리하여 화면 간 중복 방지. `ItemDTO`에 `selectedSubPartnerEstimateItemId`/`marginRate`(마스터딜러 선정/마진 복원용) 추가.
+- **마스터딜러 견적 계층:** `MASTER_DEALER`는 `rfq-history/:id` → `RfqDetailMaster`로 분기해, 같은 견적서의 하위 협력사 견적을 비교표로 보고 선정 + 마진을 저장한다(`/masterDealer/{id}/subs`·`/select`). 격리는 PED `parent_mb_no`로 처리(관리자=0만, 마스터딜러=자기 `mb_no`). → [마스터딜러](master-dealer.md)·[마스터딜러 중개 구조](../concepts/master-dealer-intermediation.md)
 
 ## Gotchas
 
 - `QuoteComparisonPanel` 컴포넌트가 두 컨텍스트(RFQ 비교 페이지, BOM 검토 인라인)에서 사용되어 데이터 형태나 상호작용 방식이 다를 수 있다.
 - `RfqHistory.vue`는 `_searchWithPartners` 엔드포인트(임베디드 협력사 데이터)를 사용하고, `QuoteComparison.vue`는 기본 견적과 협력사 데이터를 각각 조회한다 — 관련 기능인데 데이터 로딩 패턴이 다름.
+- **마스터딜러 격리:** 견적 비교탭(`getEstimateDocDetailForAllPartners`)·RFQ 내역 목록은 `parent_mb_no=0`만 보이므로, 관리자는 마스터딜러가 하위에 보낸 견적을 보지 않는다. 하위 비교는 마스터딜러 전용 API로만 조회.
 
 ## Sources
 
 - `src/views/RfqHistory.vue`
 - `src/views/RfqHistoryPartner.vue`
 - `src/views/RfqDetail.vue`
+- `src/views/RfqDetailMaster.vue`
 - `src/views/QuoteComparison.vue`
 - `src/views/RfqHistory.types.ts`
 - `src/components/rfq/RfqItemTable.vue`
 - `src/components/rfq/QuoteItemCardList.vue`
 - `src/components/rfq/QuoteComparisonPanel.vue`
+- `src/components/bom/PartnerQuoteModal.vue` (마스터딜러 후보 제한 `allowedMbNos`)

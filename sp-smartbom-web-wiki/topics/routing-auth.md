@@ -22,12 +22,13 @@
   /order                → OrderManagement (ADMIN)
   /shop-order           → ShopOrderList (ADMIN)
   /bom-order/:odId/:itId → BomOrder (ADMIN)
-  /purchase-order-history → PurchaseOrderHistory/Partner (ADMIN, PARTNER)
-  /purchase-order-history/:itId → PurchaseOrderDetail (ADMIN, PARTNER)
+  /master-dealer-partners → MasterDealerPartners (ADMIN)   # 마스터딜러 소속 관리
+  /purchase-order-history → PurchaseOrderHistory/Partner (ADMIN, MASTER_DEALER, PARTNER)
+  /purchase-order-history/:itId → PurchaseOrderDetail | PurchaseOrderDetailMaster(MASTER_DEALER) (ADMIN, MASTER_DEALER, PARTNER)
   /purchase-order-history/:itId/comparison → PurchaseOrderComparison (ADMIN, PARTNER)
-  /shipment-tracking    → ShipmentTracking (ADMIN, PARTNER)   # 물류/선적 (구 /shipment-proto 목업은 제거됨)
-  /rfq-history          → RfqHistory/Partner (ADMIN, PARTNER)
-  /rfq-history/:id      → RfqDetail (ADMIN, PARTNER)
+  /shipment-tracking    → ShipmentTracking (ADMIN, MASTER_DEALER, PARTNER)   # 물류/선적 (구 /shipment-proto 목업은 제거됨)
+  /rfq-history          → RfqHistory/Partner (ADMIN, MASTER_DEALER, PARTNER)
+  /rfq-history/:id      → RfqDetail | RfqDetailMaster(MASTER_DEALER) (ADMIN, MASTER_DEALER, PARTNER)
   /rfq-history/:id/comparison → QuoteComparison (ADMIN, PARTNER)
 /:pathMatch(.*)*        → /로 리다이렉트
 ```
@@ -41,13 +42,14 @@
 ## API Surface
 
 ### useCurrentUser 컴포저블
-- `user: Ref<UserInfo | null>` — 현재 사용자 정보 (mbId, mbName, mbEmail, memberType, mbLevel, role)
-- `role: ComputedRef<UserRole>` — 파생된 역할: `ADMIN` | `PARTNER` | `GENERAL`
+- `user: Ref<UserInfo | null>` — 현재 사용자 정보 (mbId, mbName, mbEmail, memberType, mbLevel, mbNo, role)
+- `role: ComputedRef<UserRole>` — 파생된 역할: `ADMIN` | `MASTER_DEALER` | `PARTNER` | `GENERAL`
 - `loadUser(): void` — JWT 디코드 후 사용자 상태 채움
 - `logout(): void` — 토큰 삭제 후 SamplePCB 로그아웃으로 리다이렉트
 
 ### 역할 파생 (`deriveRole`)
 - `mbLevel === 10` → `ADMIN`
+- `memberType === 'MASTER_DEALER'` → `MASTER_DEALER` (한때 ADMIN 임시 매핑 → 정식 분리)
 - `memberType === '파트너'` 또는 `'기업'` → `PARTNER`
 - 그 외 → `GENERAL`
 
@@ -62,14 +64,16 @@ interface UserInfo {
   mbId: string | null
   mbName: string | null
   mbEmail: string | null
-  memberType: MemberType  // '' | '기업' | '파트너' | '일반'
+  memberType: MemberType  // '' | '기업' | '파트너' | '일반' | 'MASTER_DEALER'
   mbLevel: number
+  mbNo: number | null     // JWT mb_no — 마스터딜러 물류 두 트랙 역할 판정에 사용
   role: UserRole
 }
 ```
 
 **역할별 기본 라우트:**
 - `ADMIN` → `/quote`
+- `MASTER_DEALER` → `/rfq-history`
 - `PARTNER` → `/rfq-history`
 - `GENERAL` → `/access-denied`
 
@@ -78,7 +82,7 @@ interface UserInfo {
 - **기본 거부(deny-by-default) 가드:** `requiredRoles` 메타가 없는 라우트는 접근 허용이 아닌 역할별 기본 라우트로 리다이렉트.
 - **클라이언트 측 JWT 디코드:** JWT 페이로드에서 직접 사용자 정보를 추출(`atob` base64 디코드)하여 별도 프로필 API 호출 불필요.
 - **싱글톤 사용자 상태:** `useCurrentUser`가 모듈 레벨 `ref`(컴포넌트별 아님)를 사용하여 모든 컴포넌트가 사용자 상태를 공유.
-- **역할별 동적 컴포넌트 import:** `/rfq-history`, `/purchase-order-history` 등의 라우트가 역할에 따라 다른 Vue 컴포넌트를 로드하여 각 역할의 화면을 독립적으로 유지.
+- **역할별 동적 컴포넌트 import:** `/rfq-history`, `/purchase-order-history` 등의 라우트가 역할에 따라 다른 Vue 컴포넌트를 로드하여 각 역할의 화면을 독립적으로 유지. `MASTER_DEALER`는 `rfq-history/:id` → `RfqDetailMaster`, `purchase-order-history/:itId` → `PurchaseOrderDetailMaster`로 분기하고, ADMIN 전용 `master-dealer-partners`(소속 관리) 라우트가 추가됐다. → [마스터딜러](master-dealer.md)
 - **캐치올 리다이렉트:** 매칭되지 않는 모든 라우트는 `/`로 리다이렉트되고, 이후 역할별 기본 라우트로 재리다이렉트.
 
 ## Gotchas

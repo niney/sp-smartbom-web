@@ -11,12 +11,14 @@
 | 견적서 생성 또는 이메일 발송 수정 | [견적서](topics/estimate.md) |
 | 발주 추적 또는 비교 | [발주 관리](topics/purchase-orders.md) |
 | 선적 진행/분할 배정, AWB·Invoice 첨부, 6단계 흐름 작업 | [물류/선적](topics/shipment.md) |
+| 마스터딜러(2단 중개) 견적/발주/물류, parent_mb_no, 마진, 소속 작업 | [마스터딜러](topics/master-dealer.md) |
 | 관리자 랜딩 페이지 또는 견적 목록 변경 | [견적관리](topics/quote-management.md) |
 | 인증 또는 API 호출 디버깅 | [서비스 & API](topics/services-api.md) |
 | 라우트 추가 또는 역할 권한 변경 | [라우팅 & 인증](topics/routing-auth.md) |
 | 레이아웃, 네비게이션, 공유 컴포넌트 수정 | [UI 기반](topics/ui-foundation.md) |
 | 가격/마진 로직 이해 | [가격 계층](concepts/price-hierarchy.md) |
 | 사용자 역할과 접근 권한 이해 | [역할 기반 접근](concepts/role-based-access.md) |
+| 2단 중개 격리·마진 박제 패턴 이해 | [마스터딜러 중개 구조](concepts/master-dealer-intermediation.md) |
 | 로그인/SSO 문제 디버깅 | [SSO 인증](concepts/sso-auth.md) |
 
 ## 아키텍처 개요

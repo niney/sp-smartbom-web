@@ -22,13 +22,26 @@ SmartBOM은 캐스케이딩 계층으로 판매가를 계산한다 (첫 번째 �
 
 즉, 세트/예비수량 변경으로 더 유리한 브레이크 수량 단계에 진입하면 단가가 *낮아질* 수 있다.
 
+## 마스터딜러 마진 박제
+
+[마스터딜러](../topics/master-dealer.md) 2단 중개에서는 위 계층과 **별개의 마진**이 한 겹 더 얹힌다.
+마스터딜러가 관리자에게 회신하는 가격 = **하위 협력사 선정가 × (1 + margin_rate/100)**.
+
+- 백엔드 `applyMargin(subSelectedPriceJson, marginRate)`이 하위 선정 PEI의 `selected_price` JSON에서
+  `unitPrice`만 마진 적용해 마스터딜러 PEI의 `selected_price`에 **박제 저장**한다.
+- 따라서 **상위가 보는 가격(마진 포함)과 하위가 보는 가격(마진 전)이 분리·고정**된다. 하위 단가가 나중에
+  바뀌어도 이미 회신한 상위 가격은 변하지 않는다.
+- 가격을 다루는 변경은 이 박제 흐름을 깨지 않아야 한다. 상세는 [마스터딜러 중개 구조](master-dealer-intermediation.md).
+
 ## 구현 위치
 
 - `src/services/priceService.ts` — 모든 계산 함수
 - `src/views/BomReview.vue` — 오버라이드, 마진, 세트/예비수량 설정 UI
 - `src/components/bom/BomOrderPanel.vue` — 마진 표시가 있는 주문 요약
+- (백엔드) `SpEstimateService.applyMargin` — 마스터딜러 마진 박제
 
 ## 관련 토픽
 
 - [BOM](../topics/bom.md) — 가격 계산의 주요 소비자
 - [서비스 & API](../topics/services-api.md) — priceService 구현 상세
+- [마스터딜러](../topics/master-dealer.md) — 중개 마진 박제
