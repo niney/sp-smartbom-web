@@ -3,35 +3,30 @@ import { ref, computed, onMounted } from 'vue'
 import { authFetch } from '../services/fetchService'
 import { useToast } from '../composables/useToast'
 import { useCurrentUser } from '../composables/useCurrentUser'
-import { statusStyle } from '../utils/statusStyle'
 import ShipmentDocBoard from '../components/shipment/ShipmentDocBoard.vue'
-import type { EstimateWithOrders, SearchResponse } from './ShipmentTracking.types'
+import ShipmentListRowItem from '../components/shipment/ShipmentListRowItem.vue'
+import type {
+  EstimateWithOrders,
+  SearchResponse,
+  ShipmentListRow,
+  MasterDealerGroup,
+} from './ShipmentTracking.types'
 
 const searchServerUrl = import.meta.env.VITE_SEARCH_SERVER_URL
 const { showToast } = useToast()
 const { role, user } = useCurrentUser()
 const isAdmin = computed(() => role.value === 'ADMIN')
-const roleLabel = computed(() => (isAdmin.value ? '관리자' : '협력사'))
+const isMasterDealer = computed(() => role.value === 'MASTER_DEALER')
+const myMbNo = computed(() => user.value?.mbNo ?? null)
+const roleLabel = computed(() =>
+  isAdmin.value ? '관리자' : isMasterDealer.value ? '마스터딜러' : '협력사',
+)
 
 // ────────────── 목록 ──────────────
 const q = ref('')
 const partnerMbNo = ref('')
 const loading = ref(false)
 const estimates = ref<EstimateWithOrders[]>([])
-
-interface ShipmentListRow {
-  partnerOrderId: number
-  mbNo: number
-  parentMbNo: number
-  itName: string
-  itId: string
-  partnerName: string | null
-  orderStatus: string | null
-  shipmentCount: number
-  doneCount: number
-  started: boolean
-  allDone: boolean
-}
 
 const rows = computed<ShipmentListRow[]>(() => {
   const out: ShipmentListRow[] = []
@@ -58,6 +53,41 @@ const rows = computed<ShipmentListRow[]>(() => {
   return out
 })
 
+// 마스터딜러: 주문건(itId) 단위로 묶어 입고(하위→나) / 출고(나→관리자) 분리
+const mdGroups = computed<MasterDealerGroup[]>(() => {
+  if (!isMasterDealer.value) return []
+  const map = new Map<string, MasterDealerGroup>()
+  for (const r of rows.value) {
+    let g = map.get(r.itId)
+    if (!g) {
+      g = {
+        itId: r.itId,
+        itName: r.itName,
+        inbound: [],
+        outbound: [],
+        inboundAllDone: true,
+        hasInbound: false,
+      }
+      map.set(r.itId, g)
+    }
+    // parent_mb_no=나 → 하위 협력사가 나에게 보내는 발주(입고), 그 외 → 내가 관리자에게(출고)
+    if (myMbNo.value != null && r.parentMbNo === myMbNo.value) g.inbound.push(r)
+    else g.outbound.push(r)
+  }
+  for (const g of map.values()) {
+    g.hasInbound = g.inbound.length > 0
+    g.inboundAllDone = g.inbound.every((r) => r.allDone)
+  }
+  return [...map.values()]
+})
+
+// 출고 게이팅: 입고가 있는데 아직 전건 완료 전이면 출고를 흐리게 (소프트)
+const isOutboundGated = (g: MasterDealerGroup) => g.hasInbound && !g.inboundAllDone
+
+const listCountLabel = computed(() =>
+  isMasterDealer.value ? `주문건 ${mdGroups.value.length}건` : `발주서 ${rows.value.length}건`,
+)
+
 const fetchList = async () => {
   loading.value = true
   try {
@@ -82,7 +112,6 @@ const selectedId = ref<number | null>(null)
 const selectedName = ref('')
 // 마스터딜러: 선택한 발주서 트랙에 따른 강제 역할 (자기 POD=협력사, 하위 POD=관리자)
 const selectedForcedRole = ref<'ADMIN' | 'PARTNER' | undefined>(undefined)
-const isMasterDealer = computed(() => role.value === 'MASTER_DEALER')
 
 const select = (r: ShipmentListRow) => {
   selectedId.value = r.partnerOrderId
@@ -111,12 +140,17 @@ onMounted(fetchList)
         class="text-[11px] font-medium px-2 py-1 rounded-full"
         :class="isAdmin
           ? 'bg-indigo-100 text-indigo-700 dark:bg-indigo-900/40 dark:text-indigo-300'
-          : 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300'"
+          : isMasterDealer
+            ? 'bg-amber-100 text-amber-700 dark:bg-amber-900/40 dark:text-amber-300'
+            : 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300'"
       >
         현재 로그인: {{ roleLabel }}<span v-if="user?.mbName"> ({{ user.mbName }})</span>
       </span>
     </div>
-    <p class="text-xs text-gray-500 dark:text-gray-400 mb-4">
+    <p v-if="isMasterDealer" class="text-xs text-gray-500 dark:text-gray-400 mb-4">
+      주문건별로 <b>① 하위 협력사에서 받기(입고)</b> → <b>② 관리자에 보내기(출고)</b> 순으로 진행합니다. 입고가 모두 완료되어야 출고를 진행하는 흐름입니다.
+    </p>
+    <p v-else class="text-xs text-gray-500 dark:text-gray-400 mb-4">
       발주서를 선택해 선적 진행을 단계별로 처리합니다. 관리자 ↔ 협력사가 같은 발주서를 열어 단계를 주고받습니다.
     </p>
 
@@ -148,45 +182,78 @@ onMounted(fetchList)
       <!-- 좌: 발주서 목록 -->
       <div class="w-[380px] shrink-0 rounded-lg border border-gray-200 dark:border-gray-700 overflow-hidden bg-white dark:bg-gray-900/40">
         <div class="px-3 py-2 text-[11px] font-medium uppercase tracking-wide text-gray-500 dark:text-gray-400 bg-gray-50 dark:bg-gray-800/40 border-b border-gray-200 dark:border-gray-700">
-          발주서 {{ rows.length }}건
+          {{ listCountLabel }}
         </div>
         <div v-if="loading" class="px-4 py-12 text-center text-sm text-gray-400">불러오는 중...</div>
         <div v-else-if="rows.length === 0" class="px-4 py-12 text-center text-sm text-gray-400">발주서가 없습니다.</div>
+
+        <!-- 마스터딜러: 주문건 단위 그룹 (입고 → 출고) -->
+        <div
+          v-else-if="isMasterDealer"
+          class="max-h-[calc(100vh-260px)] overflow-auto divide-y divide-gray-200 dark:divide-gray-700"
+        >
+          <div v-for="g in mdGroups" :key="g.itId">
+            <!-- 그룹 헤더 (주문건명) -->
+            <div class="px-3 py-1.5 bg-gray-100/70 dark:bg-gray-800/70 sticky top-0 z-10">
+              <span class="block truncate text-xs font-semibold text-gray-700 dark:text-gray-200">{{ g.itName }}</span>
+            </div>
+
+            <!-- ① 입고: 하위에서 받기 -->
+            <div class="px-3 pt-2 pb-1 flex items-center gap-1.5">
+              <span class="inline-flex items-center rounded px-1.5 py-0.5 text-[10px] font-medium bg-sky-100 text-sky-700 dark:bg-sky-900/40 dark:text-sky-300">
+                ① 하위에서 받기 (입고)
+              </span>
+              <span
+                v-if="g.hasInbound && g.inboundAllDone"
+                class="inline-flex items-center rounded px-1.5 py-0.5 text-[10px] font-medium bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300"
+              >입고 완료</span>
+            </div>
+            <ul v-if="g.inbound.length" class="divide-y divide-gray-100 dark:divide-gray-700/60">
+              <ShipmentListRowItem
+                v-for="r in g.inbound"
+                :key="r.partnerOrderId"
+                :row="r"
+                :selected="selectedId === r.partnerOrderId"
+                mode="grouped"
+                @select="select(r)"
+              />
+            </ul>
+            <div v-else class="px-3 py-1.5 text-[11px] text-gray-400">하위 발주 없음</div>
+
+            <!-- ② 출고: 관리자에 보내기 -->
+            <div class="px-3 pt-2 pb-1 flex items-center gap-1.5 flex-wrap">
+              <span class="inline-flex items-center rounded px-1.5 py-0.5 text-[10px] font-medium bg-amber-100 text-amber-700 dark:bg-amber-900/40 dark:text-amber-300">
+                ② 관리자에 보내기 (출고)
+              </span>
+              <span
+                v-if="isOutboundGated(g)"
+                class="inline-flex items-center rounded px-1.5 py-0.5 text-[10px] font-medium bg-gray-100 text-gray-500 dark:bg-gray-700 dark:text-gray-400"
+              >하위 입고 완료 후 진행</span>
+            </div>
+            <ul v-if="g.outbound.length" class="divide-y divide-gray-100 dark:divide-gray-700/60">
+              <ShipmentListRowItem
+                v-for="r in g.outbound"
+                :key="r.partnerOrderId"
+                :row="r"
+                :selected="selectedId === r.partnerOrderId"
+                mode="grouped"
+                :dimmed="isOutboundGated(g)"
+                @select="select(r)"
+              />
+            </ul>
+            <div v-else class="px-3 py-1.5 text-[11px] text-gray-400">받은 발주 없음</div>
+          </div>
+        </div>
+
+        <!-- 관리자/협력사: 평면 발주서 목록 -->
         <ul v-else class="max-h-[calc(100vh-260px)] overflow-auto divide-y divide-gray-100 dark:divide-gray-700/60">
-          <li
+          <ShipmentListRowItem
             v-for="r in rows"
             :key="r.partnerOrderId"
-            class="px-3 py-2.5 cursor-pointer transition-colors"
-            :class="selectedId === r.partnerOrderId
-              ? 'bg-indigo-50 dark:bg-indigo-900/20'
-              : 'hover:bg-gray-50 dark:hover:bg-gray-800/40'"
-            @click="select(r)"
-          >
-            <div class="flex items-center gap-2">
-              <span class="flex-1 min-w-0 truncate text-sm text-gray-900 dark:text-white">{{ r.itName }}</span>
-              <span
-                v-if="!r.started"
-                class="shrink-0 inline-block rounded-full px-2 py-0.5 text-[10px] text-gray-400 border border-dashed border-gray-300 dark:border-gray-600"
-              >미시작</span>
-              <span
-                v-else-if="r.allDone"
-                class="shrink-0 inline-block rounded-full px-2 py-0.5 text-[10px] font-medium"
-                :class="statusStyle('완료')"
-              >완료</span>
-              <span
-                v-else
-                class="shrink-0 inline-block rounded-full px-2 py-0.5 text-[10px] font-medium bg-indigo-100 text-indigo-700 dark:bg-indigo-900/40 dark:text-indigo-300"
-              >{{ r.doneCount }}/{{ r.shipmentCount }} 완료</span>
-            </div>
-            <div class="flex items-center gap-2 mt-0.5">
-              <span class="text-[11px] text-gray-500 dark:text-gray-400 truncate">{{ r.partnerName || '-' }}</span>
-              <span
-                v-if="r.orderStatus"
-                class="shrink-0 inline-block rounded-full px-1.5 py-0.5 text-[10px]"
-                :class="statusStyle(r.orderStatus)"
-              >{{ r.orderStatus }}</span>
-            </div>
-          </li>
+            :row="r"
+            :selected="selectedId === r.partnerOrderId"
+            @select="select(r)"
+          />
         </ul>
       </div>
 
