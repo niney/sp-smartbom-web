@@ -200,6 +200,42 @@
     </div>
   </section>
 
+  <!-- 마스터딜러 2단 중개 -->
+  <section class="block">
+    <h2>🧑‍💼 마스터딜러 2단 중개 — 관리자 ↔ 마스터딜러 ↔ 하위 협력사</h2>
+    <p class="s">PED/POD의 <code>parent_mb_no</code>로 "누가 보낸 요청인가"를 표현한다. <code>0</code>=관리자 직접(기존), <code>마스터딜러 mb_no</code>=마스터딜러가 하위에 보낸 요청. 근거: <a href="./master-dealer.md">master-dealer.md</a>.</p>
+    <div class="cols" style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:0;border:1px solid var(--line);border-radius:12px;overflow:hidden">
+      <div class="role-col admin">
+        <h3>① 관리자</h3>
+        <ul>
+          <li>마스터딜러에게 견적/발주 요청 (협력사처럼)</li>
+          <li>PED/POD <code>parent_mb_no=0</code></li>
+          <li>비교탭/목록은 <code>parent=0</code>만 (하위 미노출)</li>
+          <li>마스터딜러 견적가(마진 포함) 보고 선정</li>
+        </ul>
+      </div>
+      <div class="role-col partner" style="border-right:1px solid var(--line)">
+        <h3>② 마스터딜러</h3>
+        <ul>
+          <li>관리자엔 협력사 / 하위엔 관리자 (양면)</li>
+          <li>하위에 재요청 → <code>parent_mb_no=나</code></li>
+          <li>하위 비교·선정 + 마진(%) → <code>selected_price</code> 박제</li>
+          <li>PED 납기·금액 갱신(리스트 표시)</li>
+          <li>물류 두 트랙: 자기 POD=협력사역할 / 하위 POD=관리자역할 (자동 전환)</li>
+        </ul>
+      </div>
+      <div class="role-col partner">
+        <h3>③ 하위 협력사</h3>
+        <ul>
+          <li>마스터딜러에게 받은 건만 보임 (<code>mb_no=나</code>)</li>
+          <li>RfqDetail에서 평소처럼 견적 입력·회신</li>
+          <li>상위가 관리자/마스터딜러인지 몰라도 됨</li>
+        </ul>
+      </div>
+    </div>
+    <p class="s" style="margin-top:14px">격리: 관리자=<code>parent_mb_no=0</code> · 협력사=<code>mb_no=나</code> · 마스터딜러(물류)=<code>mb_no=나 OR parent_mb_no=나</code>(두 트랙). 마스터딜러 단건 식별=<code>g5_member.mb_1='MASTER_DEALER'</code>.</p>
+  </section>
+
   <footer>
     근거: <a href="./README.md">doc/README.md</a> 인덱스의 BOM 검토 · RFQ · 견적 비교 · BOM 발주 · 물류/선적 전수 문서.<br>
     이 페이지는 file:// 로컬에서 동작하는 자체완결 HTML입니다.

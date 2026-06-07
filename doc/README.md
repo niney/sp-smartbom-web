@@ -45,4 +45,15 @@
 | [shipment-backend.md](./shipment-backend.md) | 선적 백엔드 전수 (보드/생성/진행/배정/삭제, sp_shipment) | ✅ 작성 |
 | [shipment-data.md](./shipment-data.md) | 선적 테이블·DTO 매핑 + 6단계 + 흐름 | ✅ 작성 |
 
+### 마스터딜러 (MASTER_DEALER) 2단 중개
+| 문서 | 대상 | 상태 |
+|------|------|------|
+| [master-dealer.md](./master-dealer.md) | 개요 — 3자 구조·parent_mb_no·역할·단계별 요약·end-to-end·격리·운영주의 | ✅ 작성 |
+| [master-dealer-data.md](./master-dealer-data.md) | DB 변경 전수 — 소속 테이블·견적/발주 parent_mb_no/UK·selected_sub/margin·마이그레이션 SQL | ✅ 작성 |
+| [master-dealer-estimate.md](./master-dealer-estimate.md) | 견적 계층(1~4단계) — 역할분리·소속매핑·parent 기록·격리·비교/선정/마진·RFQ 상세 화면 | ✅ 작성 |
+| [master-dealer-order.md](./master-dealer-order.md) | 발주 계층(5단계) — POD parent·발주 준비 API·마스터딜러 발주 상세 화면 | ✅ 작성 |
+| [master-dealer-shipment.md](./master-dealer-shipment.md) | 물류(6단계) — 두 트랙 격리·parentMbNo 노출·발주서별 역할 자동 전환 | ✅ 작성 |
+
+> `63ac4e6` 이후 추가된 마스터딜러 2단 중개(관리자 ↔ 마스터딜러 ↔ 하위 협력사) 작업 전수입니다.
+
 > 새 페이지/기능을 분석할 때마다 문서를 추가하고 이 표를 갱신합니다.
