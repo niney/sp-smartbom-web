@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, computed, onMounted } from 'vue'
+import { ref, computed, onMounted, defineAsyncComponent } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { authFetch } from '../services/fetchService'
 import type { EstimateDetail, EstimateDetailResponse } from './RfqHistory.types'
@@ -8,6 +8,11 @@ import ToastMessage from '../components/ui/ToastMessage.vue'
 import SelectBox from '../components/ui/SelectBox.vue'
 import type { SelectOption } from '../components/ui/SelectBox.vue'
 import { useToast } from '../composables/useToast'
+import { useCurrentUser } from '../composables/useCurrentUser'
+
+// 관리자가 마스터딜러 협력사 PED 진입 시 — 하위 진행 상태까지 보이는 RfqDetailMaster를 readonly로 표시
+const RfqDetailMaster = defineAsyncComponent(() => import('./RfqDetailMaster.vue'))
+const { role } = useCurrentUser()
 
 const route = useRoute()
 const router = useRouter()
@@ -181,13 +186,19 @@ const handleSave = async () => {
   }
 }
 
+// ADMIN이 마스터딜러 PED를 클릭한 경우 → RfqDetailMaster readonly 위임
+const showMasterReadonly = computed(
+  () => role.value === 'ADMIN' && detail.value?.masterDealer === true,
+)
+
 onMounted(() => {
   fetchDetail()
 })
 </script>
 
 <template>
-  <div class="p-6">
+  <RfqDetailMaster v-if="showMasterReadonly" :ped-id="id" :readonly="true" />
+  <div v-else class="p-6">
     <!-- 헤더 -->
     <div class="mb-6 flex items-center justify-between">
       <div class="flex items-center gap-3">

@@ -169,6 +169,7 @@ export interface EstimateDetail {
   memo: string | null
   mbNo: number
   partnerName: string | null
+  masterDealer?: boolean // 협력사가 마스터딜러인지 (백엔드: g5_member.mb_1='MASTER_DEALER')
   writeDate: string | null
   modifyDate: string | null
   items: ItemDTO[]
