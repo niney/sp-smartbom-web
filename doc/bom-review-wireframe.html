@@ -1,0 +1,520 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <title>BOM 검토 — 영역 명명 와이어프레임</title>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 24px;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Malgun Gothic", sans-serif;
+      background: #f3f4f6;
+      color: #111827;
+    }
+    .doc-header {
+      max-width: 1280px;
+      margin: 0 auto 24px;
+    }
+    .doc-header h1 {
+      margin: 0 0 8px;
+      font-size: 22px;
+    }
+    .doc-header p {
+      margin: 0;
+      font-size: 13px;
+      color: #4b5563;
+      line-height: 1.6;
+    }
+    .doc-header code {
+      background: #fff;
+      padding: 2px 6px;
+      border-radius: 4px;
+      border: 1px solid #d1d5db;
+      font-size: 12px;
+    }
+    .wire {
+      max-width: 1280px;
+      margin: 0 auto;
+      background: #fff;
+      border: 1px solid #d1d5db;
+      border-radius: 12px;
+      padding: 16px;
+    }
+    .section-title {
+      max-width: 1280px;
+      margin: 32px auto 12px;
+      font-size: 14px;
+      font-weight: 700;
+      color: #374151;
+      letter-spacing: 0.5px;
+      text-transform: uppercase;
+    }
+    /* 영역 박스 공통 */
+    .area {
+      position: relative;
+      border-radius: 8px;
+      padding: 14px;
+      margin-bottom: 10px;
+      border: 2px dashed;
+    }
+    .area-label {
+      position: absolute;
+      top: -10px;
+      left: 12px;
+      padding: 1px 8px;
+      border-radius: 4px;
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.3px;
+      color: #fff;
+    }
+    .area-name {
+      font-size: 13px;
+      font-weight: 600;
+      margin-bottom: 6px;
+    }
+    .area-desc {
+      font-size: 11.5px;
+      color: #6b7280;
+      line-height: 1.55;
+    }
+    .row { display: flex; gap: 10px; }
+    .row > * { flex: 1; }
+    /* 색상 팔레트 (영역별) */
+    .c-header  { border-color: #6366f1; background: #eef2ff; }
+    .c-header  .area-label { background: #6366f1; }
+    .c-toolbar { border-color: #14b8a6; background: #ecfeff; }
+    .c-toolbar .area-label { background: #14b8a6; }
+    .c-summary { border-color: #f59e0b; background: #fffbeb; }
+    .c-summary .area-label { background: #f59e0b; }
+    .c-tabs    { border-color: #ec4899; background: #fdf2f8; }
+    .c-tabs    .area-label { background: #ec4899; }
+    .c-origin  { border-color: #64748b; background: #f1f5f9; }
+    .c-origin  .area-label { background: #64748b; }
+    .c-result  { border-color: #22c55e; background: #f0fdf4; }
+    .c-result  .area-label { background: #22c55e; }
+    .c-compare { border-color: #a855f7; background: #faf5ff; }
+    .c-compare .area-label { background: #a855f7; }
+    .c-modal   { border-color: #ef4444; background: #fef2f2; }
+    .c-modal   .area-label { background: #ef4444; }
+    .c-topbar  { border-color: #0f172a; background: #e2e8f0; }
+    .c-topbar  .area-label { background: #0f172a; }
+    .c-sidenav { border-color: #374151; background: #e5e7eb; }
+    .c-sidenav .area-label { background: #374151; }
+    .c-main    { border-color: #94a3b8; background: #f8fafc; }
+    .c-main    .area-label { background: #94a3b8; }
+    /* 헤더 줄 */
+    .header-line {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .pill, .btn, .tag {
+      display: inline-block;
+      padding: 4px 10px;
+      border-radius: 6px;
+      font-size: 11.5px;
+      border: 1px solid #d1d5db;
+      background: #fff;
+      color: #374151;
+    }
+    .btn-primary { background: #6366f1; color: #fff; border-color: #6366f1; }
+    .btn-danger  { background: #fef2f2; color: #b91c1c; border-color: #fecaca; }
+    .btn-action  { background: #ecfdf5; color: #047857; border-color: #a7f3d0; }
+    .btn-teal    { background: #f0fdfa; color: #0f766e; border-color: #99f6e4; }
+    .spacer { flex: 1; }
+    /* 뷰 모드 카드 */
+    .view-modes {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 12px;
+      max-width: 1280px;
+      margin: 0 auto;
+    }
+    .view-card {
+      background: #fff;
+      border: 1px solid #d1d5db;
+      border-radius: 10px;
+      padding: 14px;
+    }
+    .view-card h3 {
+      margin: 0 0 8px;
+      font-size: 13px;
+    }
+    .mini-panel {
+      display: flex;
+      gap: 6px;
+      height: 120px;
+    }
+    .mini-panel > div {
+      border-radius: 6px;
+      padding: 6px;
+      font-size: 10px;
+      color: #fff;
+      font-weight: 600;
+      display: flex;
+      align-items: flex-start;
+    }
+    .mini-origin { background: #64748b; flex: 1; }
+    .mini-result { background: #22c55e; flex: 1.4; }
+    .mini-resize {
+      width: 4px;
+      background: #cbd5e1;
+      cursor: col-resize;
+    }
+    /* 모달 목록 */
+    .modal-list {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 10px;
+      max-width: 1280px;
+      margin: 0 auto;
+    }
+    .legend {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 8px;
+      max-width: 1280px;
+      margin: 0 auto 24px;
+      background: #fff;
+      border: 1px solid #e5e7eb;
+      border-radius: 10px;
+      padding: 14px;
+    }
+    .legend-item {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 12px;
+    }
+    .legend-dot {
+      width: 14px;
+      height: 14px;
+      border-radius: 3px;
+    }
+    code.area-code {
+      font-family: ui-monospace, "Cascadia Code", Consolas, monospace;
+      background: rgba(0,0,0,0.06);
+      padding: 1px 5px;
+      border-radius: 3px;
+      font-size: 11px;
+    }
+  </style>
+</head>
+<body>
+
+<div class="doc-header">
+  <h1>BOM 검토 화면 — 영역 명명 와이어프레임</h1>
+  <p>
+    이 와이어프레임은 <strong>BOM 검토(<code>/bom-review/:itId</code>) 화면의 영역 이름을 합의</strong>하기 위한 문서입니다.
+    위치를 가리킬 때 영역 코드(예: <code>@toolbar</code>, <code>@result-detail</code>)를 사용하면 혼동 없이 소통할 수 있습니다.
+    실제 디자인이 아니라 <strong>구획과 명명</strong>만 표현합니다.
+  </p>
+</div>
+
+<!-- 색상 범례 -->
+<div class="legend">
+  <div class="legend-item"><span class="legend-dot" style="background:#0f172a"></span>@topbar — 공통 상단바</div>
+  <div class="legend-item"><span class="legend-dot" style="background:#374151"></span>@sidenav — 사이드 네비</div>
+  <div class="legend-item"><span class="legend-dot" style="background:#94a3b8"></span>@main — 본문(router-view)</div>
+  <div class="legend-item"><span class="legend-dot" style="background:#6366f1"></span>@header — 페이지 헤더</div>
+  <div class="legend-item"><span class="legend-dot" style="background:#14b8a6"></span>@toolbar — 액션 툴바</div>
+  <div class="legend-item"><span class="legend-dot" style="background:#f59e0b"></span>@summary — 요약/주문 패널</div>
+  <div class="legend-item"><span class="legend-dot" style="background:#ec4899"></span>@tabs — 탭 바</div>
+  <div class="legend-item"><span class="legend-dot" style="background:#64748b"></span>@origin — 원본 BOM 패널</div>
+  <div class="legend-item"><span class="legend-dot" style="background:#22c55e"></span>@result — 결과 테이블</div>
+  <div class="legend-item"><span class="legend-dot" style="background:#a855f7"></span>@comparison — 견적 비교</div>
+  <div class="legend-item"><span class="legend-dot" style="background:#ef4444"></span>@modal — 모달</div>
+</div>
+
+<!-- 공통 레이아웃 -->
+<div class="section-title">공통 레이아웃 (모든 페이지가 이 안에 들어감)</div>
+<div class="wire" style="padding:0;overflow:hidden">
+  <div style="display:flex;min-height:340px">
+
+    <!-- @sidenav -->
+    <div class="area c-sidenav" style="width:220px;margin:10px 0 10px 10px;flex-shrink:0">
+      <span class="area-label">@sidenav</span>
+      <div class="area-name">사이드 네비 <code class="area-code">SideNav.vue</code></div>
+      <div class="area-desc">
+        좌측 고정(w-60). 컴포넌트: <code>src/components/SideNav.vue</code>
+      </div>
+      <div style="height:12px"></div>
+      <div style="font-size:11px;color:#374151;line-height:1.7">
+        <div style="font-weight:700;margin-bottom:4px">@sidenav.brand</div>
+        <div style="padding:6px 8px;background:#fff;border:1px solid #d1d5db;border-radius:4px;font-weight:700">SmartBOM</div>
+        <div style="font-weight:700;margin:10px 0 4px">@sidenav.menu</div>
+        <div style="padding:6px 8px;background:#fff;border:1px solid #d1d5db;border-radius:4px">
+          📄 견적관리<br>
+          &nbsp;&nbsp;· BOM 검토<br>
+          &nbsp;&nbsp;· RFQ 내역<br>
+          🚚 주문관리<br>
+          &nbsp;&nbsp;· BOM 발주 / 발주 내역 / 물류·선적<br>
+          ⚙ 설정<br>
+          &nbsp;&nbsp;· 마스터딜러 소속
+        </div>
+      </div>
+    </div>
+
+    <!-- 우측 영역: @topbar + @main -->
+    <div style="flex:1;display:flex;flex-direction:column;margin:10px">
+
+      <!-- @topbar -->
+      <div class="area c-topbar" style="margin:0 0 10px 0">
+        <span class="area-label">@topbar</span>
+        <div class="area-name">공통 상단바 <code class="area-code">TopBar.vue</code></div>
+        <div class="area-desc">
+          sticky top-0, h-14. 컴포넌트: <code>src/components/TopBar.vue</code>
+        </div>
+        <div style="height:8px"></div>
+        <div class="header-line">
+          <span class="spacer"></span>
+          <span class="pill" title="@topbar.user">👤 사용자명 ▾</span>
+          <span class="pill" title="@topbar.theme">🌙 다크모드</span>
+        </div>
+        <div style="font-size:11px;color:#475569;margin-top:6px">
+          하위: <code class="area-code">@topbar.user</code> (사용자 메뉴/로그아웃 드롭다운) ·
+          <code class="area-code">@topbar.theme</code> (다크모드 토글)
+        </div>
+      </div>
+
+      <!-- @main -->
+      <div class="area c-main" style="margin:0;flex:1;min-height:180px">
+        <span class="area-label">@main</span>
+        <div class="area-name">본문 영역 <code class="area-code">&lt;main&gt;&lt;router-view/&gt;</code></div>
+        <div class="area-desc">
+          현재 라우트의 페이지가 여기에 렌더링된다. 아래 와이어프레임은 <code>/bom-review/:itId</code> 진입 시 <strong>@main 안에</strong> 그려지는 내용이다.
+        </div>
+        <div style="margin-top:10px;padding:10px;background:#fff;border:1px dashed #94a3b8;border-radius:6px;font-size:11px;color:#64748b;text-align:center">
+          ↓ 페이지별 내부 영역 (예: BOM 검토 → @header / @toolbar / @summary / …) ↓
+        </div>
+      </div>
+
+    </div>
+  </div>
+</div>
+
+<!-- 메인 와이어프레임 -->
+<div class="section-title">BOM 검토 페이지 내부 (@main 안에 그려지는 영역)</div>
+<div class="wire">
+
+  <!-- @header -->
+  <div class="area c-header">
+    <span class="area-label">@header</span>
+    <div class="area-name">페이지 헤더 <code class="area-code">page-header</code></div>
+    <div class="area-desc">뒤로가기 · 견적명(itName) · 고객 정보 칩 · 상태 SelectBox</div>
+    <div style="height: 8px"></div>
+    <div class="header-line">
+      <span class="pill">← 뒤로</span>
+      <span class="pill" style="background:#eef2ff;border-color:#c7d2fe;font-weight:600">[견적명 itName]</span>
+      <span class="pill">👤 고객명</span>
+      <span class="pill">상태 ▾</span>
+    </div>
+  </div>
+
+  <!-- @toolbar -->
+  <div class="area c-toolbar">
+    <span class="area-label">@toolbar</span>
+    <div class="area-name">액션 툴바 <code class="area-code">action-toolbar</code></div>
+    <div class="area-desc">@header 오른쪽 영역. 협력사 견적요청 · 부품 추가 · 원본 보기 토글 · 뷰 모드 토글 · 견적서 삭제</div>
+    <div style="height: 8px"></div>
+    <div class="header-line">
+      <span class="spacer"></span>
+      <span class="btn btn-teal">👥 협력사 견적요청</span>
+      <span class="btn btn-action">+ 부품 추가</span>
+      <span class="btn">원본 보기</span>
+      <span class="btn" style="display:inline-flex;gap:0;padding:0;overflow:hidden">
+        <span style="padding:4px 10px;background:#6366f1;color:#fff">기본</span>
+        <span style="padding:4px 10px;border-left:1px solid #d1d5db">확장</span>
+        <span style="padding:4px 10px;border-left:1px solid #d1d5db">상세</span>
+      </span>
+      <span class="btn btn-danger">🗑 견적서 삭제</span>
+    </div>
+  </div>
+
+  <!-- @summary -->
+  <div class="area c-summary">
+    <span class="area-label">@summary</span>
+    <div class="area-name">요약/주문 패널 <code class="area-code">BomOrderPanel</code></div>
+    <div class="area-desc">컴포넌트: <code>src/components/bom/BomOrderPanel.vue</code></div>
+    <div style="height: 10px"></div>
+    <div class="row">
+      <div class="area c-summary" style="margin:0;background:#fef3c7">
+        <span class="area-label" style="background:#d97706">@summary.count</span>
+        <div class="area-name">카운트 영역</div>
+        <div class="area-desc">PCB 항목 수 · 매칭 / 미매칭 · 매칭률 %</div>
+      </div>
+      <div class="area c-summary" style="margin:0;background:#fef3c7">
+        <span class="area-label" style="background:#d97706">@summary.order</span>
+        <div class="area-name">주문 정보</div>
+        <div class="area-desc">생산 수량 · 예비 수량 · 예상 납기 · 배송비 · 관리비 · 글로벌 마진율 · 메모</div>
+      </div>
+      <div class="area c-summary" style="margin:0;background:#fef3c7">
+        <span class="area-label" style="background:#d97706">@summary.total</span>
+        <div class="area-name">금액 요약</div>
+        <div class="area-desc">총액 · 최종액 · 마진 요약</div>
+      </div>
+      <div class="area c-summary" style="margin:0;background:#fef3c7">
+        <span class="area-label" style="background:#d97706">@summary.filter</span>
+        <div class="area-name">매칭 필터</div>
+        <div class="area-desc">전체 / 매칭 / 미매칭 + 저장 버튼</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- @tabs -->
+  <div class="area c-tabs">
+    <span class="area-label">@tabs</span>
+    <div class="area-name">탭 바 <code class="area-code">tabs</code></div>
+    <div class="area-desc">협력사 견적 비교가 활성화된 경우에만 노출 (<code>showComparisonTab</code>)</div>
+    <div style="height: 8px"></div>
+    <div class="header-line">
+      <span class="btn btn-primary">BOM 검토</span>
+      <span class="btn">견적 비교</span>
+    </div>
+  </div>
+
+  <!-- 본문: 듀얼 패널 -->
+  <div style="display:flex;gap:8px;align-items:stretch">
+    <!-- @origin -->
+    <div class="area c-origin" style="flex:1;min-height:280px">
+      <span class="area-label">@origin</span>
+      <div class="area-name">원본 BOM 패널 <code class="area-code">BomOriginTable</code></div>
+      <div class="area-desc">
+        고객이 업로드한 원본 BOM. 컴포넌트: <code>src/components/bom/BomOriginTable.vue</code><br>
+        · 원본 보기 토글로 표시/숨김 (<code>showOriginPanel</code>)<br>
+        · 사이에 <strong>리사이즈 핸들</strong>(<code>@resizer</code>) — 폭 드래그
+      </div>
+    </div>
+
+    <!-- @resizer -->
+    <div style="width:6px;background:#cbd5e1;border-radius:3px;align-self:stretch;position:relative" title="@resizer">
+      <span style="position:absolute;top:50%;left:50%;transform:translate(-50%,-50%) rotate(90deg);font-size:9px;font-weight:700;color:#475569;white-space:nowrap;background:#fff;padding:1px 4px;border-radius:3px;border:1px solid #cbd5e1">@resizer</span>
+    </div>
+
+    <!-- @result -->
+    <div class="area c-result" style="flex:1.4;min-height:280px">
+      <span class="area-label">@result</span>
+      <div class="area-name">결과 테이블 영역 <code class="area-code">result-panel</code></div>
+      <div class="area-desc">
+        뷰 모드(<code>viewMode</code>)에 따라 표시 컴포넌트 변경:<br>
+        · <code>@result-basic</code> → <code>BomResultTable</code> (기본 뷰)<br>
+        · <code>@result-expanded</code> → <code>BomExpandedTable</code> (확장 뷰)<br>
+        · <code>@result-detail</code> → <code>BomDetailTable</code> (상세 뷰)
+      </div>
+    </div>
+  </div>
+
+  <!-- @comparison (탭 전환시) -->
+  <div class="area c-compare" style="margin-top:10px">
+    <span class="area-label">@comparison</span>
+    <div class="area-name">견적 비교 패널 <code class="area-code">QuoteComparisonPanel</code></div>
+    <div class="area-desc">
+      <strong>@tabs</strong>에서 "견적 비교" 선택 시 본문 영역이 <strong>@origin + @result</strong> 대신 이 패널로 교체됨.<br>
+      컴포넌트: <code>src/components/rfq/QuoteComparisonPanel.vue</code> — 협력사별 견적 비교 + 선정.
+    </div>
+  </div>
+
+</div>
+
+<!-- 뷰 모드 변형 -->
+<div class="section-title">뷰 모드 변형 — <code>@result</code> 내부 컴포넌트만 교체</div>
+<div class="view-modes">
+
+  <div class="view-card">
+    <h3>① 기본 뷰 <code class="area-code">@result-basic</code></h3>
+    <div class="area-desc" style="margin-bottom:8px">
+      <code>BomResultTable.vue</code><br>듀얼 패널 매칭 결과
+    </div>
+    <div class="mini-panel">
+      <div class="mini-origin">@origin</div>
+      <div class="mini-resize"></div>
+      <div class="mini-result">@result-basic</div>
+    </div>
+  </div>
+
+  <div class="view-card">
+    <h3>② 확장 뷰 <code class="area-code">@result-expanded</code></h3>
+    <div class="area-desc" style="margin-bottom:8px">
+      <code>BomExpandedTable.vue</code><br>한 행 다중 컬럼 펼침
+    </div>
+    <div class="mini-panel">
+      <div class="mini-origin">@origin</div>
+      <div class="mini-resize"></div>
+      <div class="mini-result">@result-expanded</div>
+    </div>
+  </div>
+
+  <div class="view-card">
+    <h3>③ 상세 뷰 <code class="area-code">@result-detail</code></h3>
+    <div class="area-desc" style="margin-bottom:8px">
+      <code>BomDetailTable.vue</code><br>마진율·수량·가격 상세
+    </div>
+    <div class="mini-panel">
+      <div class="mini-origin">@origin</div>
+      <div class="mini-resize"></div>
+      <div class="mini-result">@result-detail</div>
+    </div>
+  </div>
+
+</div>
+
+<!-- 모달 -->
+<div class="section-title">모달 영역 — 본문 위에 오버레이</div>
+<div class="modal-list">
+
+  <div class="area c-modal" style="margin:0">
+    <span class="area-label">@modal.part-search</span>
+    <div class="area-name">부품 검색 모달 <code class="area-code">PartSearchModal</code></div>
+    <div class="area-desc">부품 추가/교체용 검색. <code>@toolbar</code>의 "부품 추가" 또는 @result 행의 교체 버튼에서 진입.</div>
+  </div>
+
+  <div class="area c-modal" style="margin:0">
+    <span class="area-label">@modal.part-manual</span>
+    <div class="area-name">부품 수기 등록 모달 <code class="area-code">PartManualAddModal</code></div>
+    <div class="area-desc">검색 결과 없을 때 수기로 부품 정보 입력.</div>
+  </div>
+
+  <div class="area c-modal" style="margin:0">
+    <span class="area-label">@modal.partner-quote</span>
+    <div class="area-name">협력사 견적요청 모달 <code class="area-code">PartnerQuoteModal</code></div>
+    <div class="area-desc"><code>@toolbar</code>의 "협력사 견적요청"으로 진입. 대상 협력사 선택 후 RFQ 발행.</div>
+  </div>
+
+  <div class="area c-modal" style="margin:0">
+    <span class="area-label">@modal.part-rfq</span>
+    <div class="area-name">부품 단건 RFQ 모달 <code class="area-code">PartRfqModal</code></div>
+    <div class="area-desc">@result 행의 RFQ 버튼으로 진입. 단일 부품에 대한 협력사 견적 요청.</div>
+  </div>
+
+  <div class="area c-modal" style="margin:0">
+    <span class="area-label">@modal.delete-confirm</span>
+    <div class="area-name">견적서 삭제 확인 <code class="area-code">ConfirmDialog</code></div>
+    <div class="area-desc"><code>@toolbar</code>의 "견적서 삭제"로 진입. 결제 건일 경우 2단계 확인.</div>
+  </div>
+
+  <div class="area c-modal" style="margin:0">
+    <span class="area-label">@modal.partner-release</span>
+    <div class="area-name">협력사 선정 해제 모달 <code class="area-code">partner-release</code></div>
+    <div class="area-desc">@result-detail의 선정 칩에서 해제 시 표시되는 인라인 모달.</div>
+  </div>
+
+</div>
+
+<!-- 명명 규칙 안내 -->
+<div class="section-title">호칭 규칙</div>
+<div class="legend" style="grid-template-columns: 1fr">
+  <div class="legend-item" style="display:block;line-height:1.8">
+    · 영역은 <code>@영역코드</code> 형식으로 부른다. 예: <code>@toolbar의 뷰 모드 토글</code>, <code>@summary.order의 마진율 인풋</code>.<br>
+    · 공통 레이아웃과 페이지 내부는 같은 형식이되 레벨이 다르다 — <code>@topbar</code>·<code>@sidenav</code>·<code>@main</code>은 <strong>모든 페이지 공통</strong>, <code>@header</code>·<code>@toolbar</code>·<code>@summary</code>·… 는 <strong>BOM 검토 페이지 내부</strong>.<br>
+    · 하위 구획은 점으로 연결한다. 예: <code>@topbar.user</code>, <code>@summary.filter</code>, <code>@result-detail의 RFQ 컬럼</code>.<br>
+    · 모달은 <code>@modal.이름</code>. 예: <code>@modal.partner-quote</code>.<br>
+    · 컴포넌트 파일명과 매칭이 명확한 경우 <code>BomOrderPanel</code>처럼 컴포넌트명을 그대로 써도 OK.<br>
+    · 새 영역이 생기면 이 와이어프레임을 갱신하고 코드를 합의한 뒤 사용한다.
+  </div>
+</div>
+
+</body>
+</html>
