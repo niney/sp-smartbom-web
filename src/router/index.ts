@@ -18,13 +18,7 @@ const router = createRouter({
       children: [
         {
           path: '',
-          redirect: '/quote',
-        },
-        {
-          path: 'quote',
-          name: 'QuoteManagement',
-          component: () => import('../views/QuoteManagement.vue'),
-          meta: { requiredRoles: ['ADMIN'] },
+          redirect: '/bom-review',
         },
         {
           path: 'bom-review',

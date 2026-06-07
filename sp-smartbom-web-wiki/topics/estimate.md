@@ -10,11 +10,11 @@
 - `src/components/estimate/EstimatePrintModal.vue` — 인쇄용 견적서를 렌더링하는 모달 ("견적서(v2)"로 열림)
 - `src/components/estimate/EstimateMailModal.vue` — 고객에게 견적서 이메일을 작성·발송하는 모달
 
-두 모달 모두 `QuoteManagement.vue`와 `BomReviewList.vue`에서 동일하게 사용된다.
+두 모달 모두 `BomReviewList.vue`에서 사용된다 (견적 목록 화면의 단일 진입점).
 
 ## Talks To
 
-- **QuoteManagement / BomReviewList** — 이 모달을 여는 상위 화면
+- **BomReviewList** — 이 모달을 여는 상위 화면
 - **검색 서버 API** — 렌더링용 견적 상세 데이터 조회
 - **이메일 API** — `EstimateMailModal`을 통한 견적서 이메일 발송
 
@@ -44,7 +44,7 @@
 ## Gotchas
 
 - 레거시 견적서 양식(`estimate_form.php`)은 SamplePCB URL로 `window.open`되는 완전히 별개의 시스템이다.
-- `QuoteManagement.vue`와 `BomReviewList.vue` 모두 동일한 패턴으로 이 모달들을 통합한다.
+- `BomReviewList.vue`가 이 모달들을 통합하는 단일 화면이다 (구 `QuoteManagement.vue`는 폐기됨).
 
 ## Sources
 

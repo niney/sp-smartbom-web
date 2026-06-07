@@ -23,7 +23,7 @@ export function deriveRole(memberType: MemberType, mbLevel: number): UserRole {
 }
 
 export const ROLE_DEFAULT_ROUTE: Record<UserRole, string> = {
-  ADMIN: '/quote',
+  ADMIN: '/bom-review',
   MASTER_DEALER: '/rfq-history',
   PARTNER: '/rfq-history',
   GENERAL: '/access-denied',

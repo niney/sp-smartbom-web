@@ -72,7 +72,6 @@ BomReview에서 제공하는 주요 기능:
 ## Gotchas
 
 - `BomReview.vue`와 `BomOrder.vue`는 코드가 상당 부분 중복된다 (같은 import, 유사한 상태 관리). 한쪽 수정 시 다른 쪽도 확인 필요.
-- `BomReviewList.vue`와 `QuoteManagement.vue`는 거의 동일한 목록 화면이다. 페이지 제목만 다름 ("BOM 검토" vs "견적관리").
 - `savedPrice`는 프론트엔드 비교용 필드로 서버에 전송되지 않는다.
 - `analysisMeta` 객체에 백엔드 분석 결과와 프론트엔드 UI 상태(`checked`, `deleted`, `rfqChecked`)가 혼재되어 있어, 저장 시 전체 객체가 서버로 전송된다.
 

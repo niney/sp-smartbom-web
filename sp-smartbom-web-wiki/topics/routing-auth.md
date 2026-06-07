@@ -15,8 +15,7 @@
 **라우트 구조:**
 ```
 /access-denied          → AccessDenied (인증 불필요)
-/                       → DefaultLayout 래퍼
-  /quote                → QuoteManagement (ADMIN)
+/                       → DefaultLayout 래퍼 (기본 진입: /bom-review)
   /bom-review           → BomReviewList (ADMIN)
   /bom-review/:itId     → BomReview (ADMIN)
   /order                → OrderManagement (ADMIN)

@@ -29,11 +29,10 @@
                     ┌─────────────────┼──────────────────┐
                     │                 │                   │
               견적관리 흐름       주문관리 흐름       공통 인프라
-              ├─ QuoteManagement  ├─ ShopOrderList    ├─ Services
-              ├─ BomReviewList    ├─ BomOrder         ├─ Router/Auth
-              ├─ BomReview        ├─ PurchaseOrder*   ├─ UI Foundation
-              ├─ RFQ*             └─ Comparison       └─ Types
-              └─ Estimate*
+              ├─ BomReviewList    ├─ ShopOrderList    ├─ Services
+              ├─ BomReview        ├─ BomOrder         ├─ Router/Auth
+              ├─ RFQ*             ├─ PurchaseOrder*   ├─ UI Foundation
+              └─ Estimate*        └─ Comparison       └─ Types
 ```
 
 ## 주요 환경 변수

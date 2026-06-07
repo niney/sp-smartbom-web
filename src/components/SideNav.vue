@@ -18,7 +18,7 @@ interface MenuItem {
 const allMenuItems: MenuItem[] = [
   {
     name: '견적관리',
-    path: '/quote',
+    path: '/bom-review',
     icon: 'file-invoice-dollar',
     roles: ['ADMIN'],
     children: [
@@ -63,9 +63,6 @@ const isActive = (item: { name: string; path: string }) => {
   }
   if (item.name === 'RFQ 내역') {
     return route.path.startsWith('/rfq-history')
-  }
-  if (item.name === '견적관리') {
-    return route.path === '/quote'
   }
   if (item.name === 'BOM 발주') {
     return route.path.startsWith('/shop-order') || route.path.startsWith('/bom-order')
