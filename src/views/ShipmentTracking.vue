@@ -10,6 +10,7 @@ import type {
   SearchResponse,
   ShipmentListRow,
   MasterDealerGroup,
+  ShipmentOrderGroup,
 } from './ShipmentTracking.types'
 
 const searchServerUrl = import.meta.env.VITE_SEARCH_SERVER_URL
@@ -84,9 +85,26 @@ const mdGroups = computed<MasterDealerGroup[]>(() => {
 // 출고 게이팅: 입고가 있는데 아직 전건 완료 전이면 출고를 흐리게 (소프트)
 const isOutboundGated = (g: MasterDealerGroup) => g.hasInbound && !g.inboundAllDone
 
-const listCountLabel = computed(() =>
-  isMasterDealer.value ? `주문건 ${mdGroups.value.length}건` : `발주서 ${rows.value.length}건`,
-)
+// 관리자: 주문건(itId) 단위로 묶어 협력사별 발주서를 함께 표시 (방향 구분/게이팅 없음)
+const adminGroups = computed<ShipmentOrderGroup[]>(() => {
+  if (!isAdmin.value) return []
+  const map = new Map<string, ShipmentOrderGroup>()
+  for (const r of rows.value) {
+    let g = map.get(r.itId)
+    if (!g) {
+      g = { itId: r.itId, itName: r.itName, orders: [] }
+      map.set(r.itId, g)
+    }
+    g.orders.push(r)
+  }
+  return [...map.values()]
+})
+
+const listCountLabel = computed(() => {
+  if (isMasterDealer.value) return `주문건 ${mdGroups.value.length}건`
+  if (isAdmin.value) return `주문건 ${adminGroups.value.length}건`
+  return `발주서 ${rows.value.length}건`
+})
 
 const fetchList = async () => {
   loading.value = true
@@ -245,7 +263,31 @@ onMounted(fetchList)
           </div>
         </div>
 
-        <!-- 관리자/협력사: 평면 발주서 목록 -->
+        <!-- 관리자: 주문건(itId) 단위 그룹 (협력사별 발주서) -->
+        <div
+          v-else-if="isAdmin"
+          class="max-h-[calc(100vh-260px)] overflow-auto divide-y divide-gray-200 dark:divide-gray-700"
+        >
+          <div v-for="g in adminGroups" :key="g.itId">
+            <!-- 그룹 헤더 (주문건명) -->
+            <div class="px-3 py-1.5 bg-gray-100/70 dark:bg-gray-800/70 sticky top-0 z-10 flex items-center gap-2">
+              <span class="flex-1 min-w-0 truncate text-xs font-semibold text-gray-700 dark:text-gray-200">{{ g.itName }}</span>
+              <span class="shrink-0 text-[10px] text-gray-400">협력사 {{ g.orders.length }}</span>
+            </div>
+            <ul class="divide-y divide-gray-100 dark:divide-gray-700/60">
+              <ShipmentListRowItem
+                v-for="r in g.orders"
+                :key="r.partnerOrderId"
+                :row="r"
+                :selected="selectedId === r.partnerOrderId"
+                mode="grouped"
+                @select="select(r)"
+              />
+            </ul>
+          </div>
+        </div>
+
+        <!-- 협력사: 평면 발주서 목록 -->
         <ul v-else class="max-h-[calc(100vh-260px)] overflow-auto divide-y divide-gray-100 dark:divide-gray-700/60">
           <ShipmentListRowItem
             v-for="r in rows"

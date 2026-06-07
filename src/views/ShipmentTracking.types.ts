@@ -91,3 +91,10 @@ export interface MasterDealerGroup {
   inboundAllDone: boolean // 입고 전건 완료 여부 (출고 게이팅 기준)
   hasInbound: boolean
 }
+
+// 관리자 전용: 주문건(itId) 단위 묶음 — 협력사별 발주서 (방향 구분 없음)
+export interface ShipmentOrderGroup {
+  itId: string
+  itName: string
+  orders: ShipmentListRow[]
+}
