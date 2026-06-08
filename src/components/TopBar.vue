@@ -1,10 +1,25 @@
 <script setup lang="ts">
 import { ref, onMounted, onUnmounted } from 'vue'
+import { useRouter } from 'vue-router'
 import { useDarkMode } from '../composables/useDarkMode'
 import { useCurrentUser } from '../composables/useCurrentUser'
+import { useAppMode, type AppMode } from '../composables/useAppMode'
 
+const router = useRouter()
 const { isDark, toggleDark } = useDarkMode()
 const { user, loadUser, logout } = useCurrentUser()
+const { mode, setMode } = useAppMode()
+
+const MODE_DEFAULT_PATH: Record<AppMode, string> = {
+  BOM: '/bom-review',
+  PCB: '/pcb-review',
+}
+
+function switchMode(next: AppMode) {
+  if (mode.value === next) return
+  setMode(next)
+  router.push(MODE_DEFAULT_PATH[next])
+}
 
 const isUserMenuOpen = ref(false)
 const userMenuRef = ref<HTMLElement | null>(null)
@@ -32,9 +47,27 @@ onUnmounted(() => document.removeEventListener('click', onDocumentClick))
 </script>
 
 <template>
-  <header class="sticky top-0 z-10 flex h-14 items-center justify-end gap-3 border-b border-gray-200 bg-white px-6 dark:border-gray-700 dark:bg-gray-800">
+  <header class="sticky top-0 z-10 flex h-14 items-center gap-3 border-b border-gray-200 bg-white px-6 dark:border-gray-700 dark:bg-gray-800">
+    <!-- 모드 토글 -->
+    <div class="inline-flex rounded-lg border border-gray-200 overflow-hidden dark:border-gray-600">
+      <button
+        @click="switchMode('BOM')"
+        class="cursor-pointer px-3 py-1.5 text-xs font-medium transition-colors"
+        :class="mode === 'BOM'
+          ? 'bg-indigo-500 text-white'
+          : 'bg-transparent text-gray-600 hover:bg-gray-50 dark:text-gray-400 dark:hover:bg-gray-700'"
+      >BOM</button>
+      <button
+        @click="switchMode('PCB')"
+        class="cursor-pointer px-3 py-1.5 text-xs font-medium transition-colors border-l border-gray-200 dark:border-gray-600"
+        :class="mode === 'PCB'
+          ? 'bg-indigo-500 text-white'
+          : 'bg-transparent text-gray-600 hover:bg-gray-50 dark:text-gray-400 dark:hover:bg-gray-700'"
+      >PCB</button>
+    </div>
+
     <!-- 사용자 정보 -->
-    <div v-if="user" ref="userMenuRef" class="relative">
+    <div v-if="user" ref="userMenuRef" class="relative ml-auto">
       <button
         @click="toggleUserMenu"
         class="flex items-center gap-2 rounded-lg px-3 py-2 text-gray-600 hover:bg-gray-100 dark:text-gray-300 dark:hover:bg-gray-700"

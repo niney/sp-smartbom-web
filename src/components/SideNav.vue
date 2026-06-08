@@ -2,10 +2,12 @@
 import { computed } from 'vue'
 import { useRoute } from 'vue-router'
 import { useCurrentUser } from '../composables/useCurrentUser'
+import { useAppMode } from '../composables/useAppMode'
 import type { UserRole } from '../types/auth'
 
 const route = useRoute()
 const { role } = useCurrentUser()
+const { mode } = useAppMode()
 
 interface MenuItem {
   name: string
@@ -15,7 +17,7 @@ interface MenuItem {
   children?: { name: string; path: string; icon: string; roles: UserRole[] }[]
 }
 
-const allMenuItems: MenuItem[] = [
+const bomMenuItems: MenuItem[] = [
   {
     name: '견적관리',
     path: '/bom-review',
@@ -48,8 +50,21 @@ const allMenuItems: MenuItem[] = [
   },
 ]
 
+const pcbMenuItems: MenuItem[] = [
+  {
+    name: '견적관리',
+    path: '/pcb-review',
+    icon: 'file-invoice-dollar',
+    roles: ['ADMIN'],
+    children: [
+      { name: 'PCB 검토', path: '/pcb-review', icon: 'list-check', roles: ['ADMIN'] },
+    ],
+  },
+]
+
 const menuItems = computed(() => {
-  return allMenuItems
+  const source = mode.value === 'PCB' ? pcbMenuItems : bomMenuItems
+  return source
     .map(item => {
       const visibleChildren = item.children?.filter(c => c.roles.includes(role.value))
       return { ...item, children: visibleChildren }
@@ -63,6 +78,9 @@ const isActive = (item: { name: string; path: string }) => {
   }
   if (item.name === 'RFQ 내역') {
     return route.path.startsWith('/rfq-history')
+  }
+  if (item.name === 'PCB 검토') {
+    return route.path.startsWith('/pcb-review')
   }
   if (item.name === 'BOM 발주') {
     return route.path.startsWith('/shop-order') || route.path.startsWith('/bom-order')

@@ -33,6 +33,12 @@ const router = createRouter({
           meta: { requiredRoles: ['ADMIN'] },
         },
         {
+          path: 'pcb-review',
+          name: 'PcbReview',
+          component: () => import('../views/PcbReview.vue'),
+          meta: { requiredRoles: ['ADMIN'] },
+        },
+        {
           path: 'order',
           name: 'OrderManagement',
           component: () => import('../views/OrderManagement.vue'),
