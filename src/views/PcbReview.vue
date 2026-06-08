@@ -1,9 +1,11 @@
 <script setup lang="ts">
 import { ref, onMounted, computed } from 'vue'
+import { useRouter } from 'vue-router'
 import moment from 'moment'
 import { authFetch } from '../services/fetchService'
 import { statusStyle } from '../utils/statusStyle'
 
+const router = useRouter()
 const searchServerUrl = import.meta.env.VITE_SEARCH_SERVER_URL
 
 interface ShopCart {
@@ -140,6 +142,14 @@ onMounted(fetchCarts)
               </div>
               <div v-if="cart.itemCompanyName" class="mt-0.5 text-xs text-gray-500 dark:text-gray-400">
                 {{ cart.itemCompanyName }}
+              </div>
+              <div class="mt-1">
+                <button
+                  @click="router.push({ name: 'PcbReviewDetail', params: { itId: cart.itId } })"
+                  class="cursor-pointer rounded-lg border border-gray-200 px-3 py-1 text-xs font-medium text-gray-600 hover:bg-gray-50 dark:border-gray-600 dark:text-gray-400 dark:hover:bg-gray-700"
+                >
+                  상세보기
+                </button>
               </div>
             </td>
             <td class="px-4 py-3 text-center text-gray-700 dark:text-gray-300">{{ cart.ctQty ?? 0 }}</td>
