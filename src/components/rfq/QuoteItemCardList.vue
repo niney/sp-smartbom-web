@@ -18,6 +18,8 @@ export interface PartnerRow {
   pkg: string | null
   isLowestPrice: boolean
   isShortestDelivery: boolean
+  // 회신 수량 < 세트 반영 필요수량
+  isUnderNeeded: boolean
   selectedPrice: import('../../types/bom').SelectedPrice | null
 }
 
@@ -27,6 +29,9 @@ export interface ItemCard {
   description: string | null
   manufacturerName: string | null
   qty: number
+  // 세트 반영 필요수량 (세트 정보 없으면 null → 기존 qty 표시)
+  neededQty: number | null
+  neededQtyTooltip: string | null
   baseUnitPrice: number | null
   estimateItemId: number | null
   partners: PartnerRow[]
@@ -52,6 +57,10 @@ const isRecommended = (partner: PartnerRow) => {
 }
 
 const isDisabled = (card: ItemCard) => !card.pcbPartDocId
+
+// 현재 선정(추천 포함)된 공급처가 필요수량 미달인지
+const selectedUnderNeeded = (card: ItemCard): boolean =>
+  card.partners.some((p) => isSelected(p) && p.isUnderNeeded)
 
 const cardStatus = (card: ItemCard) => {
   if (!card.pcbPartDocId) return 'disabled'
@@ -95,11 +104,28 @@ const formatDelivery = (value: string | null) => {
       <div class="flex items-center justify-between px-5 py-3 border-b border-gray-100 dark:border-gray-700">
         <div class="flex items-center gap-3">
           <span class="text-base font-bold text-gray-900 dark:text-white">{{ card.partName || card.pcbPartDocId }}</span>
-          <span class="inline-flex items-center rounded-md bg-gray-100 px-2 py-0.5 text-xs font-medium text-gray-600 dark:bg-gray-700 dark:text-gray-300">
+          <template v-if="card.neededQty != null">
+            <span
+              class="inline-flex items-center rounded-md bg-indigo-50 px-2 py-0.5 text-xs font-medium text-indigo-600 dark:bg-indigo-500/10 dark:text-indigo-400"
+              :title="card.neededQtyTooltip ?? undefined"
+            >
+              필요수량: {{ card.neededQty.toLocaleString() }} EA
+            </span>
+            <span v-if="card.neededQty !== card.qty" class="text-xs text-gray-400 dark:text-gray-500">
+              주문수량 {{ card.qty.toLocaleString() }}
+            </span>
+          </template>
+          <span v-else class="inline-flex items-center rounded-md bg-gray-100 px-2 py-0.5 text-xs font-medium text-gray-600 dark:bg-gray-700 dark:text-gray-300">
             필요수량: {{ card.qty }} EA
           </span>
         </div>
-        <div>
+        <div class="flex items-center gap-2">
+          <span
+            v-if="selectedUnderNeeded(card)"
+            class="inline-flex items-center rounded-full bg-rose-50 px-2.5 py-0.5 text-xs font-medium text-rose-600 dark:bg-rose-500/10 dark:text-rose-400"
+          >
+            선정 수량 미달
+          </span>
           <span
             v-if="cardStatus(card) === 'disabled'"
             class="inline-flex items-center rounded-full bg-gray-100 px-2.5 py-0.5 text-xs font-medium text-gray-400 dark:bg-gray-700 dark:text-gray-500"
@@ -202,7 +228,11 @@ const formatDelivery = (value: string | null) => {
               <td class="px-4 py-2.5 text-right text-gray-700 dark:text-gray-300">
                 {{ partner.stock != null ? partner.stock.toLocaleString() : '-' }}
               </td>
-              <td class="px-4 py-2.5 text-right text-gray-700 dark:text-gray-300">
+              <td
+                class="px-4 py-2.5 text-right"
+                :class="partner.isUnderNeeded ? 'text-rose-500 dark:text-rose-400 font-medium' : 'text-gray-700 dark:text-gray-300'"
+                :title="partner.isUnderNeeded ? '세트 반영 필요수량 미달' : undefined"
+              >
                 {{ partner.qty != null ? partner.qty.toLocaleString() : '-' }}
               </td>
               <td class="px-4 py-2.5 text-right font-medium text-gray-900 dark:text-white">
@@ -233,6 +263,12 @@ const formatDelivery = (value: string | null) => {
                     class="inline-flex items-center rounded px-1.5 py-0.5 text-xs font-medium bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300"
                   >
                     최저가
+                  </span>
+                  <span
+                    v-if="partner.isUnderNeeded"
+                    class="inline-flex items-center rounded px-1.5 py-0.5 text-xs font-medium bg-rose-100 text-rose-700 dark:bg-rose-900/40 dark:text-rose-300"
+                  >
+                    수량 미달
                   </span>
                 </div>
               </td>
