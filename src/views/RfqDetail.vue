@@ -4,6 +4,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { authFetch } from '../services/fetchService'
 import type { EstimateDetail, EstimateDetailResponse } from './RfqHistory.types'
 import RfqItemTable from '../components/rfq/RfqItemTable.vue'
+import { getNeededQty } from '../components/rfq/rfqQty'
 import ToastMessage from '../components/ui/ToastMessage.vue'
 import SelectBox from '../components/ui/SelectBox.vue'
 import type { SelectOption } from '../components/ui/SelectBox.vue'
@@ -30,11 +31,23 @@ const statusOptions: SelectOption[] = [
   { value: '협력사 견적완료', label: '협력사 견적완료' },
 ]
 
+// 세트수량 정보가 내려온 견적서만 set-aware 동작 (기존 견적서는 변화 없음)
+const hasSetInfo = computed(
+  () => detail.value != null && (detail.value.setQuantity != null || detail.value.spareQuantity != null),
+)
+
+// 입력 전 기본 수량 — 세트 반영 필요수량 미만이면 필요수량으로 보정
+const getDefaultQty = (item: EstimateDetail['items'][number]): number => {
+  const base = item.selectedPrice?.qty ?? item.qty ?? 0
+  if (!hasSetInfo.value || !detail.value) return base
+  return Math.max(base, getNeededQty(item, detail.value.setQuantity, detail.value.spareQuantity))
+}
+
 const getDefaultSelectedPrice = (item: EstimateDetail['items'][number]) => ({
   pkg: item.selectedPrice?.pkg ?? null,
   breakQuantity: 0,
   unitPrice: 0,
-  qty: item.selectedPrice?.qty ?? item.qty ?? 0,
+  qty: getDefaultQty(item),
   moq: 0,
   stock: item.qty || 0,
 })
@@ -214,6 +227,11 @@ onMounted(() => {
         <template v-if="detail">
           <span class="text-gray-300 dark:text-gray-600">|</span>
           <span class="text-sm text-gray-500 dark:text-gray-400">{{ detail.itName || detail.itId }}</span>
+          <span
+            v-if="hasSetInfo"
+            class="rounded-full bg-indigo-50 px-2 py-0.5 text-[11px] font-medium text-indigo-600 dark:bg-indigo-500/10 dark:text-indigo-400"
+            title="필요수량 = BOM수량 × (세트 + 예비)"
+          >세트 {{ detail.setQuantity ?? 1 }} · 예비 {{ detail.spareQuantity ?? 0 }}</span>
         </template>
       </div>
       <div v-if="detail" class="flex items-center gap-2">
@@ -247,6 +265,8 @@ onMounted(() => {
       <RfqItemTable
         v-if="detail.items?.length"
         :items="detail.items"
+        :set-quantity="detail.setQuantity"
+        :spare-quantity="detail.spareQuantity"
         @update-unit-price="handleUnitPriceUpdate"
         @update-qty="handleQtyUpdate"
         @update-stock="handleStockUpdate"

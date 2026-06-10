@@ -167,6 +167,8 @@ export interface EstimateDetail {
   totalAmount: number | null
   finalAmount: number | null
   memo: string | null
+  setQuantity?: number | null
+  spareQuantity?: number | null
   mbNo: number
   partnerName: string | null
   masterDealer?: boolean // 협력사가 마스터딜러인지 (백엔드: g5_member.mb_1='MASTER_DEALER')

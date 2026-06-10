@@ -21,7 +21,7 @@
 - `statusOptions`(:23-26): `협력사 견적접수` / `협력사 견적완료`.
 
 ### 1.2 항목 입력 모델 (partnerSelectedPrice 누적)
-- `getDefaultSelectedPrice`(:28-35): 빈 기본값(pkg/qty는 base 견적에서, 나머지 0).
+- `getDefaultSelectedPrice`: 빈 기본값(pkg/qty는 base 견적에서, 나머지 0). 단 **세트 정보가 있는 견적서는 qty 기본값을 세트 반영 필요수량으로 보정**(`getDefaultQty` = max(base qty, `getNeededQty`)) — §2.5.
 - `getEffectiveSelectedPrice`(:37-52): 기존 `partnerSelectedPrice` 위에 base 머지 — 입력 시작점.
 - 항목별 핸들러가 각 입력을 `item.partnerSelectedPrice`에 반영:
   - `handleUnitPriceUpdate`(단가) / `handleQtyUpdate`(수량) / `handleStockUpdate`(재고) → selectedPrice의 unitPrice/qty/stock 갱신.
@@ -63,15 +63,28 @@ POST /api/spPartnerEstimates/partnerEstimateDocuments/{id}  body { mbNo, status 
 | **재고(stock)** | 입력(숫자만) → `update-stock` |
 | **D/C(dateCode)** | 입력(텍스트) → `update-date-code` |
 | MOQ | 표시만 (`getPrice(item).moq`) |
-| **수량(qty)** | 입력(숫자만) → `update-qty` |
+| 필요수량 | 세트 정보 있을 때만 표시. `getNeededQty` = BOM수량 × (세트+예비), 툴팁에 계산 근거 |
+| **수량(qty)** | 입력(숫자만) → `update-qty`. 필요수량 미달이면 rose 테두리 + "필요수량 미달" 표시 |
 | **단가(unitPrice)** | 입력(숫자만) → `update-unit-price` |
 | 합계금액 | `unitPrice × qty` (계산 표시) |
 | **납기일(deliveryDate)** | `<input type=date>` → `update-delivery-date` |
 
-- `getPrice`(:17-20): `partnerSelectedPrice` 우선, 없으면 base 견적(qty/pkg) 기반 기본값.
+- `getPrice`(:17-20): `partnerSelectedPrice` 우선, 없으면 base 견적(qty/pkg) 기반 기본값(qty는 세트 보정, §2.5).
 - 숫자 입력은 `keydown`에서 숫자 외 차단 + `input`에서 `replace(/[^0-9]/g,'')`.
-- tfoot에 총 합계금액(`totalEstimatePrice`).
+- tfoot에 총 합계금액(`totalEstimatePrice`) + 세트 정보 있을 때 "필요수량 미달 N건" rose 배지.
 - 협력사가 채우는 핵심 4값: **재고·D/C·수량·단가·납기일** (제품 정보는 관리자가 정한 base 그대로 읽기).
+
+## 2.5 세트수량 반영 (필요수량 보정·경고)
+
+세트수량/예비수량은 견적서 문서 레벨(`sp_estimate_document.set_quantity/spare_quantity`)에 저장되며, RFQ 상세 응답 `SpPartnerEstimateDocDetailDTO`에 `setQuantity`/`spareQuantity`로 내려온다(`buildEstimateDocDetail`에서 복사).
+
+- **설계 원칙**: 합계 공식(`unitPrice × 입력 qty`)은 바꾸지 않는다 — 수량은 협력사의 입력값이고, 합계 = `PED.estimatePrice` 박제 = Σ(행 합계) 정합이 유지되어야 한다. 세트 반영은 **수량 기본값 보정 + 경고**로 한다.
+- **활성 조건**: `hasSetInfo` = `setQuantity != null || spareQuantity != null`. 세트 정보가 없는 기존 견적서는 동작 변화 없음.
+- **필요수량**: `getNeededQty`(`components/rfq/rfqQty.ts`) = `analysisMeta.qty`(BOM 1세트당 수량, 없으면 1) × `getQuantityMultiplier`(세트+예비, priceService 공유).
+- **기본값 보정**: 협력사 미입력 항목의 qty 기본값 = max(base qty, 필요수량) — `RfqDetail.getDefaultQty` ↔ `RfqItemTable.defaultQty` 동일 로직(양쪽이 같아야 표시·저장 일치).
+- **소급 한계**: 이미 `partnerSelectedPrice`가 있는 항목은 그 qty가 우선이므로 보정이 소급되지 않음 → **미달 경고**(행 rose 테두리 + footer "필요수량 미달 N건")로만 커버.
+- 헤더에 "세트 N · 예비 M" indigo 칩 표시(RfqDetail).
+- 관리자 대리 입력도 같은 화면이므로 동일하게 동작.
 
 ## 3. 요청 DTO — SpPartnerEstimateDocUpdateDTO
 - 문서: `mbNo`(필수), `estimatePrice`, `status`, `memo`, `deliveryDate`, `items[]`.

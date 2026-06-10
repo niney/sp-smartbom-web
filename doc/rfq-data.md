@@ -60,7 +60,8 @@ mb_no(PK), mb_id, mb_name, mb_nick, mb_email, mb_hp, mb_tel, **mb_2**(협력사 
 
 `CCObjectResult<SpPartnerEstimateDocDetailDTO>`. 프론트 `EstimateDetail`.
 
-문서: id(estimate_document.id), itId, itName(shopItem.it_name), status(**PED.status**), expectedDelivery/totalAmount/finalAmount/memo(estimate_document), partnerName(ped.member.mb_name), mbNo(PED), write/modifyDate, items[], files[].
+문서: id(estimate_document.id), itId, itName(shopItem.it_name), status(**PED.status**), expectedDelivery/totalAmount/finalAmount/memo/**setQuantity/spareQuantity**(estimate_document), partnerName(ped.member.mb_name), mbNo(PED), write/modifyDate, items[], files[].
+- setQuantity/spareQuantity는 RFQ 상세의 세트 반영 필요수량 계산용([rfq-detail.md](./rfq-detail.md) §2.5).
 
 `items[]` = `ItemDTO`(estimate_item ⨝ pcb_parts ⨝ partner_estimate_item flat):
 | 필드 | 소스 |
