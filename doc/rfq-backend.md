@@ -105,7 +105,6 @@ RFQ 내역 화면은 아니지만 RFQ "요청"의 백엔드(흐름 연결):
 ### 6.2 파생 쿼리 메서드 (Repository 인터페이스)
 - `findByEstimateItemId`, `findByEstimateItemIdIn`(삭제 cleanup), `findByEstimateItemIdAndMbNo`(batch delete 키), `findByEstimateItemIdAndPartnerEstimateDocumentId`(상세 저장 시 PEI 매칭), `countByPartnerEstimateDocumentId`(PED 잔여 PEI), `findByPartnerEstimateDocumentId`(PED 하위 PEI).
 - `findByPartnerEstimateDocumentIdInWithPart`(JPQL, :26-30): PEI + estimateItem + pcbPart fetch join. **외부 시세 동기화(syncExternalSelectedPrices)** 전용.
-- `syncExternalSelectedPrices`의 가격구간 계산 수량은 **세트 반영**(`resolveSetAwareQty` = max(주문수량, analysisMeta.qty × (세트+예비))) — 협력사가 RFQ 상세에서 회신하는 수량 기준과 일치시킴. 세트 정보 없는 견적서는 주문수량 그대로.
 
 ## 7. 엔티티 (테이블) — RFQ 핵심
 컬럼 전체는 [rfq-data.md](./rfq-data.md) / [bom-review-detail-data.md](./bom-review-detail-data.md).

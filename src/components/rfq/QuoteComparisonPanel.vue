@@ -13,7 +13,6 @@ import type {
 } from '../../views/RfqHistory.types'
 import QuoteItemCardList from './QuoteItemCardList.vue'
 import type { ItemCard, PartnerRow, PartnerSource } from './QuoteItemCardList.vue'
-import { getBomQty, getNeededQty } from './rfqQty'
 import { useToast } from '../../composables/useToast'
 
 const props = defineProps<{
@@ -100,13 +99,6 @@ const fetchData = async () => {
     // BOM 검토에서 체크된 아이템만 필터링
     const checkedBaseItems = base.items.filter((item) => isCheckedItem(item.analysisMeta))
 
-    // 세트수량 반영 필요수량 (세트 정보 없는 견적서는 null → 기존 동작)
-    const setQty = base.setQuantity ?? null
-    const spareQty = base.spareQuantity ?? null
-    const hasSetInfo = setQty != null || spareQty != null
-    const neededOf = (item: BaseEstimateItem): number | null =>
-      hasSetInfo ? getNeededQty(item, setQty, spareQty) : null
-
     // 선정 초기화
     const initMap = new Map<number, number>()
     const recMap = new Map<number, number>()
@@ -122,24 +114,17 @@ const fetchData = async () => {
         }
         continue
       }
-      // 추천: 필요수량 충족 협력사 중 최저 단가 우선, 충족자가 없으면 전체 최저 단가
-      const needed = neededOf(baseItem)
-      type Candidate = { estimateItemId: number; partnerEstimateItemId: number; unitPrice: number }
-      let bestItem: Candidate | null = null
-      let bestSatisfying: Candidate | null = null
+      let bestItem: { estimateItemId: number; partnerEstimateItemId: number; unitPrice: number } | null = null
       for (const doc of partners) {
         const pItem = doc.items.find((i) => i.pcbPartDocId === baseItem.pcbPartDocId)
         if (!pItem?.partnerEstimateItemId || !pItem.partnerSelectedPrice?.unitPrice) continue
-        const cand = { estimateItemId: pItem.estimateItemId, partnerEstimateItemId: pItem.partnerEstimateItemId, unitPrice: pItem.partnerSelectedPrice.unitPrice }
-        if (!bestItem || cand.unitPrice < bestItem.unitPrice) bestItem = cand
-        if (needed != null && (pItem.partnerSelectedPrice.qty ?? 0) >= needed) {
-          if (!bestSatisfying || cand.unitPrice < bestSatisfying.unitPrice) bestSatisfying = cand
+        if (!bestItem || pItem.partnerSelectedPrice.unitPrice < bestItem.unitPrice) {
+          bestItem = { estimateItemId: pItem.estimateItemId, partnerEstimateItemId: pItem.partnerEstimateItemId, unitPrice: pItem.partnerSelectedPrice.unitPrice }
         }
       }
-      const pick = bestSatisfying ?? bestItem
-      if (pick) {
-        initMap.set(pick.estimateItemId, pick.partnerEstimateItemId)
-        recMap.set(pick.estimateItemId, pick.partnerEstimateItemId)
+      if (bestItem) {
+        initMap.set(bestItem.estimateItemId, bestItem.partnerEstimateItemId)
+        recMap.set(bestItem.estimateItemId, bestItem.partnerEstimateItemId)
       }
     }
     selectedPartners.value = initMap
@@ -148,7 +133,6 @@ const fetchData = async () => {
     // 카드 생성 (체크된 아이템만)
     cards.value = checkedBaseItems.map((baseItem) => {
       const baseParsed = parseSelectedPrice(resolveSelectedPrice(baseItem))
-      const needed = neededOf(baseItem)
       const rows: PartnerRow[] = []
       let firstPartnerItem: ItemDTO | null = null
 
@@ -177,7 +161,6 @@ const fetchData = async () => {
           pkg: partnerPrice?.pkg ?? null,
           isLowestPrice: false,
           isShortestDelivery: false,
-          isUnderNeeded: needed != null && unitPrice != null && (qty ?? 0) < needed,
           selectedPrice: partnerPrice ?? null,
         })
       }
@@ -211,21 +194,6 @@ const fetchData = async () => {
         else if (fastestP) recommendation = `${fastestP.partnerName}이(가) 최단납기로 일정 준수에 적합합니다.`
       }
 
-      // 세트 반영 필요수량 충족 여부를 추천 문구에 반영
-      if (needed != null) {
-        const priced = rows.filter((p) => p.unitPrice != null)
-        const satisfying = priced.filter((p) => !p.isUnderNeeded)
-        if (priced.length > 0 && satisfying.length === 0) {
-          recommendation = `${recommendation} 모든 공급처가 필요수량(${needed.toLocaleString()}개) 미달입니다 — 수량 재요청 검토가 필요합니다.`.trim()
-        } else {
-          const lowestP = priced.find((p) => p.isLowestPrice)
-          if (lowestP?.isUnderNeeded && satisfying.length > 0) {
-            const okLowest = satisfying.reduce((a, b) => (a.unitPrice! <= b.unitPrice! ? a : b))
-            recommendation = `${recommendation} 최저가 ${lowestP.partnerName}은(는) 필요수량 미달이라 수량을 충족하는 ${okLowest.partnerName}을(를) 추천합니다.`.trim()
-          }
-        }
-      }
-
       const basePart = baseItem.pcbPart
       return {
         pcbPartDocId: baseItem.pcbPartDocId,
@@ -233,10 +201,6 @@ const fetchData = async () => {
         description: basePart?.description ?? firstPartnerItem?.description ?? null,
         manufacturerName: basePart?.manufacturerName ?? firstPartnerItem?.manufacturerName ?? null,
         qty: baseItem.qty,
-        neededQty: needed,
-        neededQtyTooltip: needed != null
-          ? `BOM ${getBomQty(baseItem)}개 × (세트 ${setQty ?? 1} + 예비 ${spareQty ?? 0}) = ${needed.toLocaleString()}개`
-          : null,
         baseUnitPrice: baseParsed?.unitPrice ?? firstPartnerItem?.selectedPrice?.unitPrice ?? null,
         estimateItemId: firstPartnerItem?.estimateItemId ?? baseItem.id ?? null,
         partners: rows,

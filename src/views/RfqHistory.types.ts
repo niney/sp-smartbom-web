@@ -219,8 +219,6 @@ export interface BaseEstimateDetail {
   finalAmount: number | null
   memo: string | null
   globalMarginRate: number | null
-  setQuantity?: number | null
-  spareQuantity?: number | null
   writeDate: string | null
   modifyDate: string | null
   items: BaseEstimateItem[]
