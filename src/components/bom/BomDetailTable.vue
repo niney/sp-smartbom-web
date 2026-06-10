@@ -16,6 +16,9 @@ import {
   applyPriceOverride,
   applyPackageSelection,
   applyItemMarginRate,
+  getQuantityMultiplier,
+  getSetAwarePrice,
+  getSetAwareSalePrice,
 } from '../../services/priceService'
 
 const props = withDefaults(defineProps<{
@@ -131,11 +134,51 @@ const getMarginColorClass = (item: SpEstimateItemDTO): string => {
   return 'text-emerald-400'
 }
 
-const getFormattedRowTotal = (item: SpEstimateItemDTO): string => {
-  if (!item.selectedPrice) return '-'
-  const sale = getSalePrice(item, props.globalMarginRate)
-  return formatPrice(Math.round(sale * item.selectedPrice.qty))
+// 소계: 세트수량 반영 — 하단 요약(totalAmount)과 동일한 set-aware 로직을 공유해 소계 합 = 총액이 성립한다.
+// purchase 모드는 세트수량 입력 자체가 없으므로 기존(selectedPrice.qty) 기준 유지.
+const isSetAware = computed(() => props.mode !== 'purchase')
+
+const getNeededQty = (item: SpEstimateItemDTO): number =>
+  (item.analysisMeta.qty || 1) * getQuantityMultiplier(props.setQuantity, props.spareQuantity)
+
+const isSetAffected = (item: SpEstimateItemDTO): boolean =>
+  isSetAware.value && !!item.selectedPrice && getNeededQty(item) > item.selectedPrice.qty
+
+const getRowSubtotal = (item: SpEstimateItemDTO): number => {
+  if (!item.selectedPrice) return 0
+  if (!isSetAware.value) return Math.round(getSalePrice(item, props.globalMarginRate) * item.selectedPrice.qty)
+  const { qty } = getSetAwarePrice(item, props.setQuantity, props.spareQuantity)
+  const sale = getSetAwareSalePrice(item, props.setQuantity, props.spareQuantity, props.globalMarginRate)
+  return Math.round(sale * qty)
 }
+
+const getLegacyRowSubtotal = (item: SpEstimateItemDTO): number =>
+  item.selectedPrice ? Math.round(getSalePrice(item, props.globalMarginRate) * item.selectedPrice.qty) : 0
+
+const getSetSubtotalTooltip = (item: SpEstimateItemDTO): string => {
+  if (!item.selectedPrice) return ''
+  const bomQty = item.analysisMeta.qty || 1
+  const { unitPrice, qty } = getSetAwarePrice(item, props.setQuantity, props.spareQuantity)
+  const lines = [`BOM ${bomQty}개 × (세트 ${props.setQuantity ?? 1} + 예비 ${props.spareQuantity ?? 0}) = ${getNeededQty(item)}개`]
+  if (unitPrice !== item.selectedPrice.unitPrice) {
+    lines.push(`단가 ${item.selectedPrice.unitPrice} → ${unitPrice}원 (가격구간 변경)`)
+  } else {
+    lines.push(`구매수량 ${qty}개 × 단가 ${unitPrice}원`)
+  }
+  return lines.join('\n')
+}
+
+// 선택 행 기준 소계 합계 (BomReview.totalAmount와 동일 누적 방식 — 행별 반올림 없이 합산 후 반올림)
+const subtotalSum = computed(() => {
+  let sum = 0
+  props.pcbItemList.forEach((item, idx) => {
+    if (!props.selectedRows.has(idx) || !item.selectedPrice) return
+    const { qty } = getSetAwarePrice(item, props.setQuantity, props.spareQuantity)
+    const sale = getSetAwareSalePrice(item, props.setQuantity, props.spareQuantity, props.globalMarginRate)
+    sum += sale * qty
+  })
+  return Math.round(sum)
+})
 
 // SUPPLIER 컬럼: 선정 협력사명(member.mb2) > 라이브 선정 임시 이름(partnerName) > 부품 출처(serviceType)
 // 게이트는 상위에서 처리됨 — 발주는 effectiveItems가 selectedPartnerEstimateItemDetail에 order detail을 합성, 검토는 레거시 detail.
@@ -521,11 +564,23 @@ defineExpose({ scrollEl })
               <template v-else>-</template>
             </td>
 
-            <!-- 소계 -->
+            <!-- 소계 (세트수량 반영) -->
             <td class="px-3 text-right tabular-nums">
               <template v-if="item.analysisMeta.isPcb && item.selectedPrice">
-                <span class="font-medium text-gray-800 dark:text-gray-200">
-                  {{ getFormattedRowTotal(item) }}
+                <template v-if="isSetAffected(item)">
+                  <span
+                    class="font-medium text-indigo-600 dark:text-indigo-400"
+                    :title="getSetSubtotalTooltip(item)"
+                  >{{ formatPrice(getRowSubtotal(item)) }}</span>
+                  <div class="text-[10px] text-gray-400 dark:text-gray-500 line-through">
+                    {{ formatPrice(getLegacyRowSubtotal(item)) }}
+                  </div>
+                  <div v-if="item.selectedPartnerEstimateItemDetail" class="text-[10px] text-rose-500 dark:text-rose-400">
+                    협력사 견적수량 초과
+                  </div>
+                </template>
+                <span v-else class="font-medium text-gray-800 dark:text-gray-200">
+                  {{ formatPrice(getRowSubtotal(item)) }}
                 </span>
               </template>
               <template v-else>-</template>
@@ -611,6 +666,17 @@ defineExpose({ scrollEl })
             </td>
           </tr>
         </tbody>
+        <tfoot v-if="isSetAware && subtotalSum > 0" class="sticky bottom-0 z-10">
+          <tr class="h-[40px] bg-gray-50 dark:bg-gray-800 border-t border-gray-200 dark:border-gray-700">
+            <td colspan="12" class="px-3 text-right text-xs font-medium text-gray-400 uppercase">
+              선택 항목 소계 합계
+            </td>
+            <td class="px-3 text-right tabular-nums font-semibold text-gray-800 dark:text-gray-200">
+              {{ formatPrice(subtotalSum) }}
+            </td>
+            <td :colspan="ordered ? 5 : 3"></td>
+          </tr>
+        </tfoot>
       </table>
     </div>
   </div>
