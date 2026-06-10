@@ -4,7 +4,7 @@ import { useRoute, useRouter } from 'vue-router'
 import type { SpEstimateItemDTO, CCResult, OrderSummary, SpPartnerEstimateItemCreateDTO, SpEstimateDetailDTO, PartnerEstimateItemDetail, SelectedPrice } from '../types/bom'
 import { useResizePanel } from '../composables/useResizePanel'
 import { useScrollSync } from '../composables/useScrollSync'
-import { getSetAwarePrice, getSetAwareSalePrice, calculateMarginSummary } from '../services/priceService'
+import { getSalePrice, updateItemQty, getQuantityMultiplier, calculateMarginSummary } from '../services/priceService'
 import { getCookie, setCookie } from '../services/cookieService'
 import { authFetch } from '../services/fetchService'
 import BomOriginTable from '../components/bom/BomOriginTable.vue'
@@ -457,15 +457,12 @@ const handleStatusChange = async (newStatus: string) => {
 }
 
 // 금액 계산 (판매가 기준: priceOverride > itemMarginRate > globalMarginRate > 원가)
+// 수량(selectedPrice.qty)이 단일 진실 — 세트수량은 applySetQuantities가 수량 자체에 반영한다.
 const totalAmount = computed(() =>
   pcbItemList.value
     .filter((_, idx) => selectedRows.value.has(idx))
     .filter(item => item.selectedPrice)
-    .reduce((sum, item) => {
-      const { qty } = getSetAwarePrice(item, orderSummary.value.setQuantity, orderSummary.value.spareQuantity)
-      const sale = getSetAwareSalePrice(item, orderSummary.value.setQuantity, orderSummary.value.spareQuantity, orderSummary.value.globalMarginRate)
-      return sum + sale * qty
-    }, 0)
+    .reduce((sum, item) => sum + getSalePrice(item, orderSummary.value.globalMarginRate) * item.selectedPrice!.qty, 0)
 )
 
 const finalAmount = computed(() =>
@@ -473,8 +470,48 @@ const finalAmount = computed(() =>
 )
 
 const marginSummary = computed(() =>
-  calculateMarginSummary(pcbItemList.value, selectedRows.value, orderSummary.value.globalMarginRate, orderSummary.value.setQuantity, orderSummary.value.spareQuantity)
+  calculateMarginSummary(pcbItemList.value, selectedRows.value, orderSummary.value.globalMarginRate)
 )
+
+// 세트/예비수량 변경 → 행 수량을 max(필요수량, MOQ)로 일괄 재설정(양방향 추종) + 가격구간 재계산.
+// 필요수량 = BOM수량 × (세트+예비). MOQ 미만으로는 내리지 않는다(패키지 최소 주문 수량 유지).
+// 협력사 확정 항목은 회신 수량 기준 견적이므로 수량을 건드리지 않는다(미달 시 행 표시로 재요청 유도).
+// 저장된 문서 로드 시에는 호출하지 않는다 — 세트수량 재입력 또는 [수량 일괄 반영] 버튼으로만 반영.
+const applySetQuantities = () => {
+  let changed = 0
+  pcbItemList.value.forEach(item => {
+    if (!item.analysisMeta.isPcb || item.analysisMeta.deleted || !item.selectedPrice) return
+    if (item.selectedPartnerEstimateItemDetail) return
+    const needed = (item.analysisMeta.qty || 1) * getQuantityMultiplier(orderSummary.value.setQuantity, orderSummary.value.spareQuantity)
+    const target = Math.max(needed, item.selectedPrice.moq || 1)
+    if (item.selectedPrice.qty === target) return
+    updateItemQty(item, target)
+    if (item.selectedPrice.qty !== target) item.selectedPrice.qty = target // 가격구간 데이터 없는 항목
+    changed++
+  })
+  if (changed > 0) showToast(`세트수량 반영: ${changed}개 항목 수량 재설정`, 'success')
+}
+
+// 세트 정보 대비 필요수량 미반영(미달) 항목 수 — 구버전 저장 문서 안내 배너용 (협력사 확정 항목 제외)
+const setUnderNeededCount = computed(() => {
+  const os = orderSummary.value
+  if (os.setQuantity == null && os.spareQuantity == null) return 0
+  return pcbItemList.value.filter(item =>
+    item.analysisMeta.isPcb && !item.analysisMeta.deleted && item.selectedPrice &&
+    !item.selectedPartnerEstimateItemDetail &&
+    item.selectedPrice.qty < (item.analysisMeta.qty || 1) * getQuantityMultiplier(os.setQuantity, os.spareQuantity)
+  ).length
+})
+
+const handleSetQuantityUpdate = (value?: number) => {
+  orderSummary.value.setQuantity = value
+  applySetQuantities()
+}
+
+const handleSpareQuantityUpdate = (value?: number) => {
+  orderSummary.value.spareQuantity = value
+  applySetQuantities()
+}
 
 const savedFinalAmount = ref<number | null>(null)
 const hasUnsavedChanges = computed(() =>
@@ -627,6 +664,32 @@ const fetchItem = async (silent = false) => {
 // 견적 비교 탭
 const showComparisonTab = computed(() => !!estimateId.value)
 const activeTab = ref<'bom' | 'comparison'>(route.query.tab === 'comparison' ? 'comparison' : 'bom')
+
+// 비교탭 전환 가드 — 비교탭은 서버 저장본을 조회하고, BOM 탭 복귀 시 재조회로 미저장 변경이 유실되므로
+// 미저장 변경이 있으면 저장을 선행한 뒤 이동한다.
+const comparisonSaveConfirmOpen = ref(false)
+const comparisonSaving = ref(false)
+
+const handleComparisonTabClick = () => {
+  if (activeTab.value === 'comparison') return
+  if (hasUnsavedChanges.value) {
+    comparisonSaveConfirmOpen.value = true
+    return
+  }
+  activeTab.value = 'comparison'
+}
+
+const confirmComparisonSave = async () => {
+  comparisonSaving.value = true
+  try {
+    const ok = await handleSave()
+    if (!ok) return
+    comparisonSaveConfirmOpen.value = false
+    activeTab.value = 'comparison'
+  } finally {
+    comparisonSaving.value = false
+  }
+}
 const comparisonPanelRef = ref<InstanceType<typeof QuoteComparisonPanel> | null>(null)
 
 const handleSaveWithComparison = async () => {
@@ -854,11 +917,35 @@ onMounted(() => {
       @update:expected-delivery="orderSummary.expectedDelivery = $event"
       @update:memo="orderSummary.memo = $event"
       @update:global-margin-rate="orderSummary.globalMarginRate = $event"
-      @update:set-quantity="orderSummary.setQuantity = $event"
-      @update:spare-quantity="orderSummary.spareQuantity = $event"
+      @update:set-quantity="handleSetQuantityUpdate"
+      @update:spare-quantity="handleSpareQuantityUpdate"
       @update:match-filter="matchFilter = $event"
       @save="handleSaveWithComparison"
     />
+
+    <!-- 세트수량 미반영(구버전 저장 문서) 안내 배너 -->
+    <div
+      v-if="setUnderNeededCount > 0"
+      class="flex items-center gap-3 px-4 py-2 mt-4 rounded-lg text-[13px]
+        bg-indigo-50 border border-indigo-200 text-indigo-700
+        dark:bg-indigo-500/[0.08] dark:border-indigo-500/20 dark:text-indigo-300"
+    >
+      <svg class="w-4 h-4 shrink-0 opacity-70" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="1.5">
+        <path stroke-linecap="round" stroke-linejoin="round" d="M11.25 11.25l.041-.02a.75.75 0 011.063.852l-.708 2.836a.75.75 0 001.063.853l.041-.021M21 12a9 9 0 11-18 0 9 9 0 0118 0zm-9-3.75h.008v.008H12V8.25z" />
+      </svg>
+      <span>
+        세트수량 {{ orderSummary.setQuantity ?? 1 }}{{ (orderSummary.spareQuantity ?? 0) > 0 ? ` + 예비 ${orderSummary.spareQuantity}` : '' }} 기준
+        필요수량이 반영되지 않은 항목 <b>{{ setUnderNeededCount }}건</b>
+      </span>
+      <button
+        class="ml-auto text-xs px-2.5 py-1 rounded border transition-colors cursor-pointer whitespace-nowrap
+          bg-white border-indigo-300 text-indigo-600 hover:bg-indigo-50
+          dark:bg-transparent dark:border-indigo-500/40 dark:text-indigo-300 dark:hover:bg-indigo-500/20"
+        @click="applySetQuantities"
+      >
+        수량 일괄 반영
+      </button>
+    </div>
 
     <!-- 탭 -->
     <div v-if="showComparisonTab" class="flex gap-1 my-4">
@@ -875,7 +962,7 @@ onMounted(() => {
           :class="activeTab === 'comparison'
             ? 'bg-indigo-500 text-white'
             : 'bg-transparent text-gray-600 hover:bg-gray-50 dark:text-gray-400 dark:hover:bg-gray-700'"
-          @click="activeTab = 'comparison'"
+          @click="handleComparisonTabClick"
         >견적 비교</button>
       </div>
     </div>
@@ -1117,6 +1204,17 @@ onMounted(() => {
       :submitting="deletingEstimate"
       @close="onDeleteDialogClose"
       @confirm="onDeleteDialogConfirm"
+    />
+
+    <!-- 비교탭 이동 전 저장 확인 -->
+    <ConfirmDialog
+      :is-open="comparisonSaveConfirmOpen"
+      title="저장 후 이동"
+      message="저장하지 않은 변경이 있습니다. 견적서를 저장한 뒤 견적 비교 탭으로 이동합니다."
+      confirm-label="저장 후 이동"
+      :submitting="comparisonSaving"
+      @close="comparisonSaveConfirmOpen = false"
+      @confirm="confirmComparisonSave"
     />
 
     <!-- 협력사 해제 모달 -->

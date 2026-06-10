@@ -17,8 +17,6 @@ import {
   applyPackageSelection,
   applyItemMarginRate,
   getQuantityMultiplier,
-  getSetAwarePrice,
-  getSetAwareSalePrice,
 } from '../../services/priceService'
 
 const props = withDefaults(defineProps<{
@@ -134,48 +132,42 @@ const getMarginColorClass = (item: SpEstimateItemDTO): string => {
   return 'text-emerald-400'
 }
 
-// 소계: 세트수량 반영 — 하단 요약(totalAmount)과 동일한 set-aware 로직을 공유해 소계 합 = 총액이 성립한다.
-// purchase 모드는 세트수량 입력 자체가 없으므로 기존(selectedPrice.qty) 기준 유지.
+// 수량(selectedPrice.qty)이 단일 진실 — 세트수량은 BomReview.applySetQuantities가 수량 자체에 반영하므로
+// 소계는 단순 판매가 × 수량. purchase 모드는 세트수량 개념 없음(isSetAware로 미달 표시만 게이트).
 const isSetAware = computed(() => props.mode !== 'purchase')
 
 const getNeededQty = (item: SpEstimateItemDTO): number =>
   (item.analysisMeta.qty || 1) * getQuantityMultiplier(props.setQuantity, props.spareQuantity)
 
-const isSetAffected = (item: SpEstimateItemDTO): boolean =>
-  isSetAware.value && !!item.selectedPrice && getNeededQty(item) > item.selectedPrice.qty
+// 요청 세트 수 (세트 + 예비)
+const requestedSets = computed(() => getQuantityMultiplier(props.setQuantity, props.spareQuantity))
 
-const getRowSubtotal = (item: SpEstimateItemDTO): number => {
-  if (!item.selectedPrice) return 0
-  if (!isSetAware.value) return Math.round(getSalePrice(item, props.globalMarginRate) * item.selectedPrice.qty)
-  const { qty } = getSetAwarePrice(item, props.setQuantity, props.spareQuantity)
-  const sale = getSetAwareSalePrice(item, props.setQuantity, props.spareQuantity, props.globalMarginRate)
-  return Math.round(sale * qty)
-}
+// 수량이 필요수량 미달 — 재고 부족 등으로 수동 축소했거나, 세트수량 미반영 구버전 문서
+const isUnderNeeded = (item: SpEstimateItemDTO): boolean =>
+  isSetAware.value && !!item.selectedPrice && item.selectedPrice.qty < getNeededQty(item)
 
-const getLegacyRowSubtotal = (item: SpEstimateItemDTO): number =>
-  item.selectedPrice ? Math.round(getSalePrice(item, props.globalMarginRate) * item.selectedPrice.qty) : 0
+// 현재 수량으로 조립 가능한 세트 수
+const getAssemblableSets = (item: SpEstimateItemDTO): number =>
+  item.selectedPrice ? Math.floor(item.selectedPrice.qty / (item.analysisMeta.qty || 1)) : 0
 
-const getSetSubtotalTooltip = (item: SpEstimateItemDTO): string => {
+const getUnderNeededTooltip = (item: SpEstimateItemDTO): string => {
   if (!item.selectedPrice) return ''
   const bomQty = item.analysisMeta.qty || 1
-  const { unitPrice, qty } = getSetAwarePrice(item, props.setQuantity, props.spareQuantity)
-  const lines = [`BOM ${bomQty}개 × (세트 ${props.setQuantity ?? 1} + 예비 ${props.spareQuantity ?? 0}) = ${getNeededQty(item)}개`]
-  if (unitPrice !== item.selectedPrice.unitPrice) {
-    lines.push(`단가 ${item.selectedPrice.unitPrice} → ${unitPrice}원 (가격구간 변경)`)
-  } else {
-    lines.push(`구매수량 ${qty}개 × 단가 ${unitPrice}원`)
-  }
-  return lines.join('\n')
+  return [
+    `필요 ${getNeededQty(item)}개 = BOM ${bomQty}개 × (세트 ${props.setQuantity ?? 1} + 예비 ${props.spareQuantity ?? 0})`,
+    `현재 ${item.selectedPrice.qty}개 ÷ BOM ${bomQty}개 = 조립 가능 ${getAssemblableSets(item)}세트`,
+  ].join('\n')
 }
+
+const getRowSubtotal = (item: SpEstimateItemDTO): number =>
+  item.selectedPrice ? Math.round(getSalePrice(item, props.globalMarginRate) * item.selectedPrice.qty) : 0
 
 // 선택 행 기준 소계 합계 (BomReview.totalAmount와 동일 누적 방식 — 행별 반올림 없이 합산 후 반올림)
 const subtotalSum = computed(() => {
   let sum = 0
   props.pcbItemList.forEach((item, idx) => {
     if (!props.selectedRows.has(idx) || !item.selectedPrice) return
-    const { qty } = getSetAwarePrice(item, props.setQuantity, props.spareQuantity)
-    const sale = getSetAwareSalePrice(item, props.setQuantity, props.spareQuantity, props.globalMarginRate)
-    sum += sale * qty
+    sum += getSalePrice(item, props.globalMarginRate) * item.selectedPrice.qty
   })
   return Math.round(sum)
 })
@@ -196,21 +188,11 @@ const isPartnerLocked = (item: SpEstimateItemDTO): boolean => {
   return false
 }
 
+// 수동 축소 허용(재고 부족 등) — BOM수량은 건드리지 않고, 미달이면 행에 조립 가능 세트 수를 표시한다.
 const handleQtyUpdate = (item: SpEstimateItemDTO, index: number, qty: number | string) => {
   if (isPartnerLocked(item)) return
   const numQty = typeof qty === 'string' ? parseInt(qty) : qty
   if (numQty <= 0) return
-
-  const multiplier = (props.setQuantity ?? 1) + (props.spareQuantity ?? 0)
-  const bomQty = item.analysisMeta.qty || 1
-  const neededQty = bomQty * multiplier
-
-  if (numQty < neededQty) {
-    const newBomQty = Math.max(1, Math.floor(numQty / multiplier))
-    if (!confirm(`BOM 필요수량(${neededQty})보다 적습니다.\nBOM 수량이 ${bomQty} → ${newBomQty}로 변경됩니다.\n계속하시겠습니까?`)) return
-    item.analysisMeta.qty = newBomQty
-  }
-
   updateItemQty(item, numQty)
   emit('update-qty', index)
   emit('item-changed')
@@ -376,6 +358,13 @@ defineExpose({ scrollEl })
                 @update:model-value="handleQtyUpdate(item, index, $event)"
               />
               <span v-else class="text-gray-400">-</span>
+              <div
+                v-if="isUnderNeeded(item)"
+                class="mt-0.5 text-[10px] text-rose-500 dark:text-rose-400 whitespace-nowrap"
+                :title="getUnderNeededTooltip(item)"
+              >
+                조립 가능 {{ getAssemblableSets(item) }}/{{ requestedSets }}세트<template v-if="item.selectedPartnerEstimateItemDetail"> · 협력사 재요청 검토</template>
+              </div>
             </td>
 
             <!-- MPN -->
@@ -564,22 +553,10 @@ defineExpose({ scrollEl })
               <template v-else>-</template>
             </td>
 
-            <!-- 소계 (세트수량 반영) -->
+            <!-- 소계 (판매가 × 수량 — 세트수량은 수량 자체에 반영됨) -->
             <td class="px-3 text-right tabular-nums">
               <template v-if="item.analysisMeta.isPcb && item.selectedPrice">
-                <template v-if="isSetAffected(item)">
-                  <span
-                    class="font-medium text-indigo-600 dark:text-indigo-400"
-                    :title="getSetSubtotalTooltip(item)"
-                  >{{ formatPrice(getRowSubtotal(item)) }}</span>
-                  <div class="text-[10px] text-gray-400 dark:text-gray-500 line-through">
-                    {{ formatPrice(getLegacyRowSubtotal(item)) }}
-                  </div>
-                  <div v-if="item.selectedPartnerEstimateItemDetail" class="text-[10px] text-rose-500 dark:text-rose-400">
-                    협력사 견적수량 초과
-                  </div>
-                </template>
-                <span v-else class="font-medium text-gray-800 dark:text-gray-200">
+                <span class="font-medium text-gray-800 dark:text-gray-200">
                   {{ formatPrice(getRowSubtotal(item)) }}
                 </span>
               </template>

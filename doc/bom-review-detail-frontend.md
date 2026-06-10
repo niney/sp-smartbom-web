@@ -93,7 +93,7 @@ BomReview.vue
 - `POST /api/spEstimates/{estimateId}/status` → 성공 시 `status` 갱신.
 
 ### 1.10 금액 계산 (priceService 사용)
-- `totalAmount`(:460-469): `selectedRows`에 든, `selectedPrice` 있는 항목만 → set-aware `getSetAwarePrice`로 qty, `getSetAwareSalePrice`로 판매단가 → `Σ sale*qty`.
+- `totalAmount`: `selectedRows`에 든, `selectedPrice` 있는 항목만 → `Σ getSalePrice × selectedPrice.qty` (수량이 단일 진실 — 세트수량은 `applySetQuantities`가 수량 자체에 반영).
 - `finalAmount`(:471) = totalAmount + shippingFee + managementFee.
 - `marginSummary`(:475) = `calculateMarginSummary(...)`.
 - `savedFinalAmount`/`hasUnsavedChanges`(:479-482) — 저장 전 변경 표시.
@@ -170,7 +170,7 @@ BomReview.vue
 ## 3. 상단 패널 — BomOrderPanel.vue
 - props: 카운트(pcbItemCount/matched/unmatched/matchedPercent), orderSummary, totalAmount, finalAmount, marginSummary, customerInfo, hasUnsavedComparison, mode('estimate'|'purchase'), matchFilter. `mode` 기본 estimate(BOM검토). purchase면 Margin/세트·예비/운송·관리비/마진 컬럼 숨김.
 - 4구획: Customer / Analysis(카운트 버튼 클릭 → `toggleMatchFilter`, 같은 값 재클릭 시 all로 해제, :37-39) / Margin(원가·마진액·마진율, 색상 `getMarginColorClass`) / Estimate.
-- Estimate 입력(:184-291): 합계(read), 예상납기(text), 세트수량(`handleSetQuantityInput` min1 floor), 예비수량(min0 floor), 운송료, 전체마진율(빈값 undefined), 관리비. 각 입력 `update:*` emit.
+- Estimate 입력(:184-291): 합계(read), 예상납기(text), 세트수량(`handleSetQuantityInput` min1 floor, **@change** — 확정 시 BomReview.applySetQuantities로 행 수량 일괄 박제), 예비수량(min0 floor, @change), 운송료, 전체마진율(빈값 undefined), 관리비. 각 입력 `update:*` emit.
 - 최종합계 카드(:297-320) — hasUnsavedComparison이면 amber "저장 전". 저장하기 버튼 → `save` emit.
 - 메모 접이식(:354-396) — `update:memo`.
 
@@ -259,7 +259,7 @@ BomReview.vue
 - `getCustomerUnitPrice`(:173-181): 발주 단계 — `confirmedPrice.unitPrice` 기준에 마진.
 - `getMarginRate`(:186-191): (sale-cost)/cost*100.
 - `applyPriceOverride`(:196): override 설정 + itemMarginRate 클리어. `applyItemMarginRate`(:204): 반대.
-- set-aware: `getQuantityMultiplier=(set??1)+(spare??0)`, `getEffectiveQty`, `getSetAwareCostTotal`, `getSetAwarePrice`(필요수량>현재면 구간 재계산), `getSetAwareSalePrice`(마진 적용), `calculateMarginSummary`(선택 항목 합산).
+- 세트 관련: `getQuantityMultiplier=(set??1)+(spare??0)`만 유지(필요수량 계산 공유 — BomReview.applySetQuantities · BomDetailTable 미달 표시 · rfqQty). `getSetAware*`/`getEffectiveQty` 파생 계산 계열은 수량 박제 전환으로 제거. `calculateMarginSummary`(선택 항목, 단순 단가×수량 합산).
 
 ### 7.2 fetchService.ts (authFetch)
 - `ensureAuth()`로 토큰 획득 → `Authorization: Bearer` 부착. 401이면 토큰 클리어 후 1회 재시도, 또 401이면 `redirectToLogin()`(영영 resolve 안 되는 Promise 반환)(:10-21).

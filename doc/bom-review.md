@@ -151,7 +151,7 @@ priceOverride(직접 입력 단가) > itemMarginRate(개별 마진율) > globalM
 
 - `priceOverride`와 `itemMarginRate`는 상호 배타 — 하나를 적용하면 다른 하나를 클리어(`applyPriceOverride`/`applyItemMarginRate`).
 - 원가(`getCostPrice`) = `selectedPrice.unitPrice`. 협력사 선정 시 협력사 단가로 치환됨.
-- **세트수량/예비수량 반영(set-aware)**: 필요수량 = `BOM수량 × (세트수량 + 예비수량)`. 필요수량이 현재 주문수량보다 크면 가격 단계를 재계산(`getSetAwarePrice`). 합계/마진은 모두 이 set-aware 값으로 계산.
+- **세트수량/예비수량 반영(수량 박제)**: 세트/예비수량 입력 확정(blur/Enter) 시 `applySetQuantities`가 행 수량(`selectedPrice.qty`)을 필요수량 = `BOM수량 × (세트+예비)`로 **일괄 재설정(양방향 추종)** + 가격구간 재계산(`updateItemQty`) + toast 안내. 수량이 단일 진실이므로 소계/합계/마진은 단순 `판매가 × 수량`. 협력사 확정 항목은 회신 수량 유지. 행 수량 수동 축소(재고 부족 등)는 허용하며, 필요수량 미달 행은 QTY 아래 rose "조립 가능 N/M세트" 표시(M = 세트+예비, 협력사 확정 항목이면 "협력사 재요청 검토" 병기). 저장된 문서 로드 시에는 수량을 건드리지 않음 — 세트수량을 다시 입력하는 순간에만 반영.
 - **최종금액** = 선택 항목 소계 합계(`totalAmount`) + 운송료 + 관리비.
 - **발주 단계 고객단가**(`getCustomerUnitPrice`): 매입 확정단가(`confirmedPrice`)에 마진을 얹어 산출 — 견적 단계와 별개 트랙.
 

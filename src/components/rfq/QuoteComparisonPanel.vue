@@ -200,7 +200,8 @@ const fetchData = async () => {
         partName: basePart?.partName ?? firstPartnerItem?.partName ?? null,
         description: basePart?.description ?? firstPartnerItem?.description ?? null,
         manufacturerName: basePart?.manufacturerName ?? firstPartnerItem?.manufacturerName ?? null,
-        qty: baseItem.qty,
+        // 박제된 주문수량(selected_price.qty) 우선 — qty 컬럼은 저장 주체에 따라 의미가 다름(vueline: BOM 수량)
+        qty: baseParsed?.qty ?? baseItem.qty,
         baseUnitPrice: baseParsed?.unitPrice ?? firstPartnerItem?.selectedPrice?.unitPrice ?? null,
         estimateItemId: firstPartnerItem?.estimateItemId ?? baseItem.id ?? null,
         partners: rows,

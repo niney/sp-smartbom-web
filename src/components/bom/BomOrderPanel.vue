@@ -214,7 +214,7 @@ const handleSpareQuantityInput = (event: Event) => {
                     bg-white border border-gray-200 text-indigo-600 focus:border-indigo-400
                     dark:bg-white/[0.06] dark:border-white/10 dark:text-indigo-400 dark:focus:border-indigo-500/50
                     [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
-                  @input="handleSetQuantityInput($event)"
+                  @change="handleSetQuantityInput($event)"
                 />
                 <span class="text-[10px] text-gray-400 dark:text-gray-500">세트</span>
               </div>
@@ -232,7 +232,7 @@ const handleSpareQuantityInput = (event: Event) => {
                     bg-white border border-gray-200 text-indigo-600 focus:border-indigo-400
                     dark:bg-white/[0.06] dark:border-white/10 dark:text-indigo-400 dark:focus:border-indigo-500/50
                     [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
-                  @input="handleSpareQuantityInput($event)"
+                  @change="handleSpareQuantityInput($event)"
                 />
                 <span class="text-[10px] text-gray-400 dark:text-gray-500">세트</span>
               </div>
