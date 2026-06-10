@@ -4,8 +4,17 @@ import { useRouter } from 'vue-router'
 import moment from 'moment'
 import { authFetch } from '../services/fetchService'
 import { statusStyle } from '../utils/statusStyle'
+import PcbEstimatePrintModal from '../components/pcb/PcbEstimatePrintModal.vue'
 
 const router = useRouter()
+
+const estimateModalOpen = ref(false)
+const estimateModalItId = ref('')
+
+const openEstimateModal = (itId: string) => {
+  estimateModalItId.value = itId
+  estimateModalOpen.value = true
+}
 const searchServerUrl = import.meta.env.VITE_SEARCH_SERVER_URL
 
 interface ShopCart {
@@ -143,12 +152,18 @@ onMounted(fetchCarts)
               <div v-if="cart.itemCompanyName" class="mt-0.5 text-xs text-gray-500 dark:text-gray-400">
                 {{ cart.itemCompanyName }}
               </div>
-              <div class="mt-1">
+              <div class="mt-1 flex gap-1">
                 <button
                   @click="router.push({ name: 'PcbReviewDetail', params: { itId: cart.itId } })"
                   class="cursor-pointer rounded-lg border border-gray-200 px-3 py-1 text-xs font-medium text-gray-600 hover:bg-gray-50 dark:border-gray-600 dark:text-gray-400 dark:hover:bg-gray-700"
                 >
                   상세보기
+                </button>
+                <button
+                  @click="openEstimateModal(cart.itId)"
+                  class="cursor-pointer rounded-lg border border-indigo-200 bg-indigo-50 px-3 py-1 text-xs font-medium text-indigo-600 hover:bg-indigo-100 dark:border-indigo-500/30 dark:bg-indigo-500/10 dark:text-indigo-400 dark:hover:bg-indigo-500/20"
+                >
+                  견적서
                 </button>
               </div>
             </td>
@@ -208,5 +223,12 @@ onMounted(fetchCarts)
         다음
       </button>
     </div>
+
+    <!-- 견적서 인쇄 모달 -->
+    <PcbEstimatePrintModal
+      :is-open="estimateModalOpen"
+      :it-id="estimateModalItId"
+      @close="estimateModalOpen = false"
+    />
   </div>
 </template>

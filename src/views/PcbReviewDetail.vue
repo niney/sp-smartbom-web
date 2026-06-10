@@ -3,103 +3,26 @@ import { ref, computed, onMounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import moment from 'moment'
 import { authFetch } from '../services/fetchService'
+import PcbEstimatePrintModal from '../components/pcb/PcbEstimatePrintModal.vue'
+import type { PcbCartDetail } from '../types/pcbCart'
+import { SPEC_ROWS, rowValue, isRowVisible, resolveCompanyName, resolveFileName } from '../types/pcbCart'
 
 const route = useRoute()
 const router = useRouter()
 const searchServerUrl = import.meta.env.VITE_SEARCH_SERVER_URL
 
-interface PriceSummary {
-  sellPrice: number
-  vatPrice: number
-  sendCost: number
-  totalPrice: number
-}
-
-interface PcbCartDetail {
-  ctId: number
-  itId: string
-  itName: string
-  ctTime: string
-  ctQty: number
-  ctStatus: string
-  ctSendCost: number
-  itScType: number
-  itBasic: string
-  itPrice: number
-  caId: string
-  // PCB 스펙
-  file: string
-  length: string
-  width: string
-  layers: string
-  qty: string
-  pcbThickness: string
-  material: string
-  panel: string
-  minTraceSpacing: string
-  minHole: string
-  solderMask: string
-  silkscreen: string
-  surfaceFinish: string
-  viaProcess: string
-  copperWeights: string
-  kindpcb: string
-  goldfingers: string
-  finishedCopperAdvance: string
-  menu: string
-  status: string
-  diffDesign: string
-  impedence: string
-  etest: string
-  halfHole: string
-  stiffener: string
-  tape3m: string
-  framework: string
-  stencilSide: string
-  stThickness: string
-  fiducial: string
-  electrop: string
-  eta: string
-  metalCore: string
-  edgerail: string
-  placeOfOrigin: string
-  size: string
-  cutting: string
-  mqty: string
-  orderCategory: string
-  // 상품 담당자
-  itCompanyName: string
-  itMemberName: string
-  itMemberTel: string
-  itMemberMail: string
-  writeDate: string
-  // 주문자
-  name: string
-  email: string
-  phone: string
-  mb1: string
-  mb2: string
-  // 가격 합계
-  priceSummary: PriceSummary | null
-}
-
-interface DetailResponse {
-  result: boolean
-  data: PcbCartDetail | null
-  message?: string
-}
-
 const itId = route.params.itId as string
 const loading = ref(false)
 const error = ref<string | null>(null)
 const detail = ref<PcbCartDetail | null>(null)
+const estimateModalOpen = ref(false)
 
 const fetchDetail = async () => {
   loading.value = true
   error.value = null
   try {
     const res = await authFetch(`${searchServerUrl}/api/g5ShopCarts/byItId/${encodeURIComponent(itId)}`)
-    const json: DetailResponse = await res.json()
+    const json: { result: boolean; data: PcbCartDetail | null; message?: string } = await res.json()
     if (!json.result || !json.data) {
       error.value = json.message || '데이터를 찾을 수 없습니다.'
       return
@@ -114,118 +37,48 @@ const fetchDetail = async () => {
 
 onMounted(fetchDetail)
 
-// 회사명 fallback (PHP estimate_header.php:275-278)
-const companyName = computed(() => {
-  const d = detail.value
-  if (!d) return ''
-  if (d.itCompanyName) return d.itCompanyName
-  if (d.mb1 === '기업' && d.mb2) return d.mb2
-  return ''
-})
-
+const companyName = computed(() => detail.value ? resolveCompanyName(detail.value) : '')
 const memberName = computed(() => detail.value?.itMemberName || detail.value?.name || '')
 const memberTel = computed(() => detail.value?.itMemberTel || detail.value?.phone || '')
 const memberMail = computed(() => detail.value?.itMemberMail || detail.value?.email || '')
-
-// 파일명 basename (PHP estimate_header.php:283)
-const fileName = computed(() => {
-  const f = detail.value?.file
-  if (!f) return ''
-  const parts = f.split('/')
-  return parts[parts.length - 1] || f
-})
-
+const fileName = computed(() => resolveFileName(detail.value?.file))
 const orderNumber = computed(() => detail.value ? 'Q' + detail.value.itId : '')
 
 const writeDate = computed(() =>
   detail.value?.writeDate ? moment(detail.value.writeDate).format('YYYY-MM-DD HH:mm') : ''
 )
+const ctTime = computed(() =>
+  detail.value?.ctTime ? moment(detail.value.ctTime).format('YYYY-MM-DD HH:mm') : ''
+)
 
-const formatPrice = (price: number | undefined | null) =>
-  (price ?? 0).toLocaleString('ko-KR')
+const formatPrice = (price: number | undefined | null) => (price ?? 0).toLocaleString('ko-KR')
 
-// PCB 구분 수량 셀: "mqty/qty" 또는 "qty"
 const qtyDisplay = computed(() => {
   const d = detail.value
   if (!d) return ''
-  if (d.mqty) return `${d.mqty}/${d.qty || ''}`
+  if (d.mqty) return `${d.mqty} / ${d.qty || ''}`
   return d.qty || ''
 })
 
-// PCB 스펙 행 정의 — PHP estimate_form_ca10.php 순서 그대로
-// 값이 truthy인 행만 표시 (PHP isset && !empty)
-interface SpecRow {
-  label: string
-  key?: keyof PcbCartDetail
-  composite?: (d: PcbCartDetail) => string
-  showWhen?: (d: PcbCartDetail) => boolean
-  colspan?: number
-}
-
-const SPEC_ROWS: SpecRow[] = [
-  { label: 'PCB구분',
-    composite: (d) => d.menu + (d.orderCategory ? `(${d.orderCategory})` : ''),
-    showWhen: (d) => !!d.menu },
-  { label: 'PCB선택',     key: 'material' },
-  { label: 'PCB재료',     key: 'kindpcb' },
-  { label: '메탈코어위치', key: 'metalCore' },
-  { label: 'PCB크기',
-    composite: (d) => `${d.width} X ${d.length}`,
-    showWhen: (d) => !!(d.width && d.length) },
-  { label: 'PCB층수',     key: 'layers' },
-  { label: 'PCB두께',     key: 'pcbThickness' },
-  { label: 'PCB색상',     key: 'solderMask' },
-  { label: '실크색상',    key: 'silkscreen' },
-  { label: '표면처리',    key: 'surfaceFinish' },
-  { label: '동박두께',    key: 'copperWeights' },
-  { label: '내부동박두께', key: 'finishedCopperAdvance' },
-  { label: '최소트랙공간', key: 'minTraceSpacing' },
-  { label: '최소홀크기',  key: 'minHole' },
-  { label: '골드핑거',    key: 'goldfingers' },
-  { label: '파일 개수',   key: 'diffDesign' },
-  { label: 'Via가공',     key: 'viaProcess' },
-  { label: '임피던스제어', key: 'impedence' },
-  { label: 'E-TEST',      key: 'etest' },
-  { label: '패널',        key: 'panel' },
-  { label: '반홀가공',    key: 'halfHole' },
-  { label: '보광판',      key: 'stiffener' },
-  { label: '3M Tape',     key: 'tape3m' },
-  { label: '프레임제작',  key: 'framework' },
-  { label: '스텐실제작',  key: 'stencilSide' },
-  { label: '스텐실두께',  key: 'stThickness' },
-  { label: '스텐실크기',  key: 'size' },
-  { label: '기준점표시',  key: 'fiducial' },
-  { label: '전해연마',    key: 'electrop' },
-  { label: '자삽바',      key: 'edgerail' },
-  { label: '원산지',      key: 'placeOfOrigin' },
-  { label: '커팅',        key: 'cutting' },
-  { label: '요청사항',    key: 'itBasic', colspan: 4 },
-]
-
-const rowValue = (row: SpecRow, d: PcbCartDetail): string => {
-  if (row.composite) return row.composite(d)
-  if (row.key) return String(d[row.key] ?? '')
-  return ''
-}
-
-const isRowVisible = (row: SpecRow, d: PcbCartDetail): boolean => {
-  if (row.showWhen) return row.showWhen(d)
-  if (row.key) {
-    const v = d[row.key]
-    return v != null && v !== ''
-  }
-  return false
-}
-
+// PCB 스펙 — 요청사항(colspan)은 따로 분리
 const visibleSpecRows = computed(() => {
   const d = detail.value
   if (!d) return []
-  return SPEC_ROWS.filter(r => isRowVisible(r, d))
+  return SPEC_ROWS.filter(r => !r.colspan && isRowVisible(r, d))
+})
+
+const requestRow = computed(() => {
+  const d = detail.value
+  if (!d) return null
+  const row = SPEC_ROWS.find(r => r.colspan && isRowVisible(r, d))
+  if (!row) return null
+  return { label: row.label, value: rowValue(row, d) }
 })
 </script>
 
 <template>
   <div class="p-6">
+    <div style="max-width: 1200px">
     <!-- 헤더 -->
     <div class="mb-6 flex items-center gap-3">
       <button
@@ -243,6 +96,18 @@ const visibleSpecRows = computed(() => {
       <span v-if="detail?.ctStatus" class="rounded-md bg-indigo-50 px-2 py-0.5 text-xs text-indigo-600 dark:bg-indigo-500/15 dark:text-indigo-400">
         {{ detail.ctStatus }}
       </span>
+      <div class="ml-auto">
+        <button
+          v-if="detail"
+          @click="estimateModalOpen = true"
+          class="cursor-pointer rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors border-indigo-200 bg-indigo-50 text-indigo-600 hover:bg-indigo-100 dark:border-indigo-500/30 dark:bg-indigo-500/10 dark:text-indigo-400 dark:hover:bg-indigo-500/20"
+        >
+          <svg class="inline w-3.5 h-3.5 mr-1 -mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="1.5">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M19.5 14.25v-2.625a3.375 3.375 0 00-3.375-3.375h-1.5A1.125 1.125 0 0113.5 7.125v-1.5a3.375 3.375 0 00-3.375-3.375H8.25m2.25 0H5.625c-.621 0-1.125.504-1.125 1.125v17.25c0 .621.504 1.125 1.125 1.125h12.75c.621 0 1.125-.504 1.125-1.125V11.25a9 9 0 00-9-9z" />
+          </svg>
+          견적서
+        </button>
+      </div>
     </div>
 
     <div v-if="loading" class="py-12 text-center text-gray-400">로딩 중...</div>
@@ -251,115 +116,113 @@ const visibleSpecRows = computed(() => {
     </div>
 
     <template v-else-if="detail">
-      <!-- 견적일자 -->
-      <div class="mb-4 text-sm text-gray-600 dark:text-gray-300">
-        견적일자 : <span class="text-gray-900 dark:text-white">{{ writeDate || '-' }}</span>
+      <!-- 메타 카드 (가로 정보) -->
+      <div class="mb-4 rounded-lg border border-gray-200 bg-white p-4 dark:border-gray-700 dark:bg-gray-900">
+        <div class="grid gap-4" style="grid-template-columns: repeat(5, 1fr)">
+          <div>
+            <div class="text-xs text-gray-500 dark:text-gray-400">견적번호</div>
+            <div class="mt-1 text-sm font-medium text-gray-900 dark:text-white">{{ orderNumber || '-' }}</div>
+          </div>
+          <div>
+            <div class="text-xs text-gray-500 dark:text-gray-400">견적일자</div>
+            <div class="mt-1 text-sm text-gray-900 dark:text-white">{{ writeDate || '-' }}</div>
+          </div>
+          <div>
+            <div class="text-xs text-gray-500 dark:text-gray-400">상태</div>
+            <div class="mt-1 text-sm text-gray-900 dark:text-white">{{ detail.ctStatus || '-' }}</div>
+          </div>
+          <div>
+            <div class="text-xs text-gray-500 dark:text-gray-400">카트 ID</div>
+            <div class="mt-1 text-sm text-gray-900 dark:text-white">{{ detail.ctId }}</div>
+          </div>
+          <div>
+            <div class="text-xs text-gray-500 dark:text-gray-400">등록수량</div>
+            <div class="mt-1 text-sm text-gray-900 dark:text-white">{{ qtyDisplay || '-' }}</div>
+          </div>
+        </div>
       </div>
 
-      <!-- 주문자/발신자 2열 -->
-      <div class="mb-4 grid grid-cols-1 gap-4 md:grid-cols-2">
+      <!-- 주문자 / 상품 담당자 -->
+      <div class="mb-4 grid gap-4" style="grid-template-columns: 1fr 1fr">
         <div class="rounded-lg border border-gray-200 bg-white p-4 dark:border-gray-700 dark:bg-gray-900">
           <h2 class="mb-3 text-sm font-bold text-gray-900 dark:text-white">주문자</h2>
           <dl class="space-y-1.5 text-sm">
             <div class="flex gap-3"><dt class="w-20 text-gray-500 dark:text-gray-400">회사명</dt><dd class="text-gray-900 dark:text-gray-100">{{ companyName || '-' }}</dd></div>
-            <div class="flex gap-3"><dt class="w-20 text-gray-500 dark:text-gray-400">부서</dt><dd class="text-gray-900 dark:text-gray-100">-</dd></div>
             <div class="flex gap-3"><dt class="w-20 text-gray-500 dark:text-gray-400">이름</dt><dd class="text-gray-900 dark:text-gray-100">{{ memberName || '-' }}</dd></div>
             <div class="flex gap-3"><dt class="w-20 text-gray-500 dark:text-gray-400">연락처</dt><dd class="text-gray-900 dark:text-gray-100">{{ memberTel || '-' }}</dd></div>
-            <div class="flex gap-3"><dt class="w-20 text-gray-500 dark:text-gray-400">E-mail</dt><dd class="text-gray-900 dark:text-gray-100">{{ memberMail || '-' }}</dd></div>
+            <div class="flex gap-3"><dt class="w-20 text-gray-500 dark:text-gray-400">이메일</dt><dd class="text-gray-900 dark:text-gray-100">{{ memberMail || '-' }}</dd></div>
           </dl>
         </div>
         <div class="rounded-lg border border-gray-200 bg-white p-4 dark:border-gray-700 dark:bg-gray-900">
-          <h2 class="mb-3 text-sm font-bold text-gray-900 dark:text-white">발신</h2>
+          <h2 class="mb-3 text-sm font-bold text-gray-900 dark:text-white">상품 담당자</h2>
           <dl class="space-y-1.5 text-sm">
-            <div class="flex gap-3"><dt class="w-20 text-gray-500 dark:text-gray-400">발신</dt><dd class="text-gray-900 dark:text-gray-100">(주)샘플피씨비 대표 오혜영</dd></div>
-            <div class="flex gap-3"><dt class="w-20 text-gray-500 dark:text-gray-400">주소</dt><dd class="text-gray-900 dark:text-gray-100">경기도 광명시 하안로 60 광명SK테크노파크 A-1303,1407</dd></div>
-            <div class="flex gap-3"><dt class="w-20 text-gray-500 dark:text-gray-400">연락처</dt><dd class="text-gray-900 dark:text-gray-100">010-5280-4490</dd></div>
-            <div class="flex gap-3"><dt class="w-20 text-gray-500 dark:text-gray-400">담당자</dt><dd class="text-gray-900 dark:text-gray-100">오혜영 대표</dd></div>
-            <div class="flex gap-3"><dt class="w-20 text-gray-500 dark:text-gray-400">E-mail</dt><dd class="text-gray-900 dark:text-gray-100">info@samplepcb.co.kr</dd></div>
+            <div class="flex gap-3"><dt class="w-20 text-gray-500 dark:text-gray-400">업체명</dt><dd class="text-gray-900 dark:text-gray-100">{{ detail.itCompanyName || '-' }}</dd></div>
+            <div class="flex gap-3"><dt class="w-20 text-gray-500 dark:text-gray-400">담당자</dt><dd class="text-gray-900 dark:text-gray-100">{{ detail.itMemberName || '-' }}</dd></div>
+            <div class="flex gap-3"><dt class="w-20 text-gray-500 dark:text-gray-400">연락처</dt><dd class="text-gray-900 dark:text-gray-100">{{ detail.itMemberTel || '-' }}</dd></div>
+            <div class="flex gap-3"><dt class="w-20 text-gray-500 dark:text-gray-400">이메일</dt><dd class="text-gray-900 dark:text-gray-100">{{ detail.itMemberMail || '-' }}</dd></div>
           </dl>
         </div>
       </div>
 
-      <!-- 파일명 -->
-      <div class="mb-4 text-sm text-gray-600 dark:text-gray-300">
-        파일명 : <span class="text-gray-900 dark:text-white">{{ fileName || '-' }}</span>
+      <!-- PCB 스펙 -->
+      <div class="mb-4 rounded-lg border border-gray-200 bg-white dark:border-gray-700 dark:bg-gray-900">
+        <h2 class="border-b border-gray-200 px-4 py-3 text-sm font-bold text-gray-900 dark:border-gray-700 dark:text-white">
+          PCB 스펙
+        </h2>
+        <div class="grid gap-x-6 gap-y-2 p-4 text-sm" style="grid-template-columns: 1fr 1fr">
+          <div v-if="visibleSpecRows.length === 0" style="grid-column: span 2" class="text-center text-gray-400 py-6">
+            표시할 스펙이 없습니다.
+          </div>
+          <div
+            v-for="row in visibleSpecRows"
+            :key="row.label"
+            class="flex gap-3 border-b border-gray-100 pb-2 dark:border-gray-800"
+          >
+            <dt class="shrink-0 w-28 text-gray-500 dark:text-gray-400">{{ row.label }}</dt>
+            <dd class="flex-1 text-gray-900 dark:text-gray-100" style="white-space: pre-wrap; word-break: break-word">{{ rowValue(row, detail) }}</dd>
+          </div>
+        </div>
       </div>
 
-      <!-- PCB 스펙 표 -->
-      <div class="mb-4 overflow-x-auto rounded-lg border border-gray-200 dark:border-gray-700">
-        <table class="w-full text-sm">
-          <thead class="bg-gray-50 text-gray-600 border-b border-gray-200 dark:bg-gray-800 dark:text-gray-400 dark:border-gray-700">
-            <tr>
-              <th class="px-3 py-2 font-medium text-center w-12">No</th>
-              <th class="px-3 py-2 font-medium text-left">항목 및 규격</th>
-              <th class="px-3 py-2 font-medium text-right w-32">단가</th>
-              <th class="px-3 py-2 font-medium text-center w-40">수량</th>
-              <th class="px-3 py-2 font-medium text-right w-32">합계</th>
-            </tr>
-          </thead>
-          <tbody class="divide-y divide-gray-100 dark:divide-gray-700">
-            <tr v-if="visibleSpecRows.length === 0">
-              <td colspan="5" class="px-3 py-8 text-center text-gray-400">표시할 스펙이 없습니다.</td>
-            </tr>
-            <template v-else>
-              <tr
-                v-for="(row, idx) in visibleSpecRows"
-                :key="row.label"
-                class="hover:bg-gray-50 dark:hover:bg-gray-800/50"
-              >
-                <td class="px-3 py-2 text-center text-gray-500 dark:text-gray-400">{{ idx + 1 }}</td>
-                <td :colspan="row.colspan ?? 1" class="px-3 py-2 text-gray-900 dark:text-gray-100">
-                  <span class="text-gray-500 dark:text-gray-400">{{ row.label }} :</span>
-                  <span class="ml-2">{{ rowValue(row, detail) }}</span>
-                </td>
-                <template v-if="!row.colspan">
-                  <td class="px-3 py-2 text-right text-gray-700 dark:text-gray-300">
-                    <!-- 단가: PHP는 비워둠 -->
-                  </td>
-                  <td class="px-3 py-2 text-center text-gray-700 dark:text-gray-300">
-                    <!-- 수량: 첫 행(PCB구분)에만 표시 -->
-                    <span v-if="idx === 0">{{ qtyDisplay }}</span>
-                  </td>
-                  <td class="px-3 py-2 text-right text-gray-900 dark:text-white">
-                    <!-- 합계: 첫 행(PCB구분)에만 표시 -->
-                    <span v-if="idx === 0 && detail.priceSummary">{{ formatPrice(detail.priceSummary.sellPrice) }}</span>
-                  </td>
-                </template>
-              </tr>
-            </template>
-          </tbody>
-        </table>
+      <!-- 요청사항 (긴 텍스트) -->
+      <div v-if="requestRow" class="mb-4 rounded-lg border border-gray-200 bg-white p-4 dark:border-gray-700 dark:bg-gray-900">
+        <h2 class="mb-2 text-sm font-bold text-gray-900 dark:text-white">{{ requestRow.label }}</h2>
+        <p class="text-sm text-gray-700 dark:text-gray-300" style="white-space: pre-wrap; word-break: break-word">{{ requestRow.value }}</p>
       </div>
 
-      <!-- 합계 표 -->
-      <div class="mb-4 overflow-hidden rounded-lg border border-gray-200 dark:border-gray-700">
-        <table class="w-full text-sm">
-          <tbody class="divide-y divide-gray-100 dark:divide-gray-700">
-            <tr>
-              <td class="bg-gray-50 px-4 py-2.5 text-gray-600 dark:bg-gray-800 dark:text-gray-400">공급가합계</td>
-              <td class="px-4 py-2.5 text-right text-gray-900 dark:text-white">{{ formatPrice(detail.priceSummary?.sellPrice) }} 원</td>
-            </tr>
-            <tr>
-              <td class="bg-gray-50 px-4 py-2.5 text-gray-600 dark:bg-gray-800 dark:text-gray-400">부가가치세 (10%)</td>
-              <td class="px-4 py-2.5 text-right text-gray-900 dark:text-white">{{ formatPrice(detail.priceSummary?.vatPrice) }} 원</td>
-            </tr>
-            <tr>
-              <td class="bg-gray-50 px-4 py-2.5 text-gray-600 dark:bg-gray-800 dark:text-gray-400">배송비</td>
-              <td class="px-4 py-2.5 text-right text-gray-900 dark:text-white">{{ formatPrice(detail.priceSummary?.sendCost) }} 원</td>
-            </tr>
-            <tr class="bg-gray-50 dark:bg-gray-800">
-              <td class="px-4 py-3 font-bold text-gray-900 dark:text-white">총합계</td>
-              <td class="px-4 py-3 text-right text-lg font-bold text-gray-900 dark:text-white">{{ formatPrice(detail.priceSummary?.totalPrice) }} 원</td>
-            </tr>
-          </tbody>
-        </table>
-      </div>
-
-      <!-- 결제·배송 정보 -->
-      <div class="rounded-lg border border-gray-200 bg-white p-4 text-sm text-gray-700 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-300">
-        <div>결제계좌 : <span class="text-gray-900 dark:text-white">568-040438-04-017 (기업은행)</span> &nbsp;&nbsp; 예금주 : <span class="text-gray-900 dark:text-white">(주)샘플피씨비</span></div>
-        <div v-if="detail.eta" class="mt-2">예상 배송일 : <span class="text-gray-900 dark:text-white">{{ detail.eta }}</span></div>
+      <!-- 가격·배송 -->
+      <div class="grid gap-4" style="grid-template-columns: 2fr 1fr">
+        <div class="rounded-lg border border-gray-200 bg-white p-4 dark:border-gray-700 dark:bg-gray-900">
+          <h2 class="mb-3 text-sm font-bold text-gray-900 dark:text-white">가격 요약</h2>
+          <dl class="space-y-1.5 text-sm">
+            <div class="flex justify-between"><dt class="text-gray-500 dark:text-gray-400">공급가합계</dt><dd class="tabular-nums text-gray-900 dark:text-white">{{ formatPrice(detail.priceSummary?.sellPrice) }} 원</dd></div>
+            <div class="flex justify-between"><dt class="text-gray-500 dark:text-gray-400">부가가치세 (10%)</dt><dd class="tabular-nums text-gray-900 dark:text-white">{{ formatPrice(detail.priceSummary?.vatPrice) }} 원</dd></div>
+            <div class="flex justify-between"><dt class="text-gray-500 dark:text-gray-400">배송비</dt><dd class="tabular-nums text-gray-900 dark:text-white">{{ formatPrice(detail.priceSummary?.sendCost) }} 원</dd></div>
+            <div class="flex justify-between border-t border-gray-200 pt-2 dark:border-gray-700">
+              <dt class="font-bold text-gray-900 dark:text-white">총합계</dt>
+              <dd class="tabular-nums font-bold text-gray-900 dark:text-white">{{ formatPrice(detail.priceSummary?.totalPrice) }} 원</dd>
+            </div>
+          </dl>
+        </div>
+        <div class="rounded-lg border border-gray-200 bg-white p-4 dark:border-gray-700 dark:bg-gray-900">
+          <h2 class="mb-3 text-sm font-bold text-gray-900 dark:text-white">배송·파일</h2>
+          <dl class="space-y-1.5 text-sm">
+            <div class="flex gap-3"><dt class="w-24 text-gray-500 dark:text-gray-400">예상 배송일</dt><dd class="text-gray-900 dark:text-gray-100">{{ detail.eta || '-' }}</dd></div>
+            <div class="flex gap-3"><dt class="w-24 text-gray-500 dark:text-gray-400">파일명</dt><dd class="text-gray-900 dark:text-gray-100" style="word-break: break-all">{{ fileName || '-' }}</dd></div>
+            <div class="flex gap-3"><dt class="w-24 text-gray-500 dark:text-gray-400">카트 등록일</dt><dd class="text-gray-900 dark:text-gray-100">{{ ctTime || '-' }}</dd></div>
+          </dl>
+        </div>
       </div>
     </template>
+
+    </div>
+
+    <!-- 견적서 인쇄 모달 -->
+    <PcbEstimatePrintModal
+      v-if="detail"
+      :is-open="estimateModalOpen"
+      :it-id="detail.itId"
+      @close="estimateModalOpen = false"
+    />
   </div>
 </template>
