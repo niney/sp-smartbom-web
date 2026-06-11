@@ -118,14 +118,13 @@ onMounted(fetchCarts)
             <th class="px-4 py-3 font-medium">아이템</th>
             <th class="px-4 py-3 font-medium text-center w-16">수량</th>
             <th class="px-4 py-3 font-medium text-right w-32">가격</th>
-            <th class="px-4 py-3 font-medium w-24">상태</th>
             <th class="px-4 py-3 font-medium w-28">견적상태</th>
             <th class="px-4 py-3 font-medium w-28">등록일</th>
           </tr>
         </thead>
         <tbody class="divide-y divide-gray-100 dark:divide-gray-700">
           <tr v-if="!loading && carts.length === 0">
-            <td colspan="9" class="px-4 py-12 text-center text-gray-400">데이터가 없습니다.</td>
+            <td colspan="8" class="px-4 py-12 text-center text-gray-400">데이터가 없습니다.</td>
           </tr>
           <tr
             v-else
@@ -171,12 +170,6 @@ onMounted(fetchCarts)
             <td class="px-4 py-3 text-right">
               <p class="text-gray-900 dark:text-white">{{ formatPrice(cart.ctPrice || 0) }}원</p>
               <p v-if="cart.itemPrice && cart.itemPrice !== cart.ctPrice" class="text-xs text-gray-500 dark:text-gray-400">단가 {{ formatPrice(cart.itemPrice) }}원</p>
-            </td>
-            <td class="px-4 py-3">
-              <span v-if="cart.ctStatus" class="inline-block rounded-full px-2.5 py-0.5 text-xs font-medium" :class="statusStyle(cart.ctStatus)">
-                {{ cart.ctStatus }}
-              </span>
-              <span v-else class="text-gray-400">-</span>
             </td>
             <td class="px-4 py-3">
               <span v-if="cart.itemEstimateStatus" class="inline-block rounded-full px-2.5 py-0.5 text-xs font-medium" :class="statusStyle(cart.itemEstimateStatus)">
