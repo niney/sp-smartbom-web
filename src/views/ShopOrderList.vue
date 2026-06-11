@@ -72,6 +72,7 @@ const fetchOrders = async () => {
     const params = new URLSearchParams({
       page: String(currentPage.value - 1),
       size: String(pageSize.value),
+      caId: '41', // BOM
     })
     if (searchQuery.value) {
       params.set('q', searchQuery.value)

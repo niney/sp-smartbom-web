@@ -61,6 +61,15 @@ const pcbMenuItems: MenuItem[] = [
       { name: 'PCB RFQ 내역', path: '/pcb-rfq-history', icon: 'file-lines', roles: ['ADMIN', 'PARTNER'] },
     ],
   },
+  {
+    name: '주문관리',
+    path: '/pcb-shop-order',
+    icon: 'truck',
+    roles: ['ADMIN'],
+    children: [
+      { name: 'PCB 발주', path: '/pcb-shop-order', icon: 'file-invoice', roles: ['ADMIN'] },
+    ],
+  },
 ]
 
 const menuItems = computed(() => {

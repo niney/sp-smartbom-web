@@ -45,6 +45,12 @@ const router = createRouter({
           meta: { requiredRoles: ['ADMIN'] },
         },
         {
+          path: 'pcb-shop-order',
+          name: 'PcbShopOrder',
+          component: () => import('../views/PcbShopOrder.vue'),
+          meta: { requiredRoles: ['ADMIN'] },
+        },
+        {
           path: 'pcb-rfq-history',
           name: 'PcbRfqHistory',
           component: () => import('../views/PcbRfqHistory.vue'),
