@@ -3,19 +3,29 @@ import { ref, computed, onMounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import moment from 'moment'
 import { authFetch } from '../services/fetchService'
+import { useToast } from '../composables/useToast'
+import ToastMessage from '../components/ui/ToastMessage.vue'
 import PcbEstimatePrintModal from '../components/pcb/PcbEstimatePrintModal.vue'
+import PartnerQuoteModal from '../components/bom/PartnerQuoteModal.vue'
 import type { PcbCartDetail } from '../types/pcbCart'
+import type { Partner } from '../types/bom'
 import { SPEC_ROWS, rowValue, isRowVisible, resolveCompanyName, resolveFileName } from '../types/pcbCart'
 
 const route = useRoute()
 const router = useRouter()
 const searchServerUrl = import.meta.env.VITE_SEARCH_SERVER_URL
+const samplepcbUrl = import.meta.env.VITE_SAMPLEPCB_URL
+
+const { showToast } = useToast()
 
 const itId = route.params.itId as string
 const loading = ref(false)
 const error = ref<string | null>(null)
 const detail = ref<PcbCartDetail | null>(null)
 const estimateModalOpen = ref(false)
+const partnerModalOpen = ref(false)
+const assignedMbNos = ref<number[]>([])
+const partnerSubmitting = ref(false)
 
 const fetchDetail = async () => {
   loading.value = true
@@ -36,6 +46,70 @@ const fetchDetail = async () => {
 }
 
 onMounted(fetchDetail)
+
+// 협력사 견적요청 — 기존 배정 조회 후 모달 오픈
+const openPartnerModal = async () => {
+  try {
+    const res = await authFetch(`${searchServerUrl}/api/spPcbPartnerOrders/byItId/${encodeURIComponent(itId)}`)
+    const json: { result: boolean; data?: { partnerMbNo: number }[] } = await res.json()
+    assignedMbNos.value = json.result && Array.isArray(json.data)
+      ? json.data.map(d => d.partnerMbNo)
+      : []
+  } catch {
+    assignedMbNos.value = []
+  }
+  partnerModalOpen.value = true
+}
+
+// 협력사 견적요청 제출: xpse 등록(diff) → 신규 추가된 협력사에게만 레거시 메일 발송
+const handlePartnerQuoteSubmit = async (partners: Partner[]) => {
+  if (partnerSubmitting.value) return
+  partnerSubmitting.value = true
+  try {
+    const res = await authFetch(`${searchServerUrl}/api/spPcbPartnerOrders/request`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        itId,
+        partnerMbNoList: partners.map(p => Number(p.mb_no)),
+      }),
+    })
+    const json: {
+      result: boolean
+      message?: string
+      data?: { addedMbNoList?: number[] }
+    } = await res.json()
+    if (!json.result) {
+      showToast(json.message || '협력사 견적요청에 실패했습니다.', 'error')
+      return
+    }
+
+    const added = json.data?.addedMbNoList ?? []
+    let mailNote = ''
+    if (added.length > 0) {
+      try {
+        const mailRes = await fetch(`${samplepcbUrl}/api/partner?w=sendPcbEstimateMail`, {
+          method: 'POST',
+          credentials: 'include',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ itId, partnerMbNoList: added }),
+        })
+        const mailJson: { result: boolean; data?: number[] } = await mailRes.json()
+        mailNote = mailJson.result
+          ? ` (메일 ${Array.isArray(mailJson.data) ? mailJson.data.length : added.length}건 발송)`
+          : ' (메일 발송 실패)'
+      } catch {
+        mailNote = ' (메일 발송 실패)'
+      }
+    }
+    showToast(`협력사 견적요청 완료${mailNote}`, 'success')
+    partnerModalOpen.value = false
+  } catch (e) {
+    showToast(e instanceof Error ? e.message : '협력사 견적요청에 실패했습니다.', 'error')
+  } finally {
+    partnerSubmitting.value = false
+  }
+}
 
 const companyName = computed(() => detail.value ? resolveCompanyName(detail.value) : '')
 const memberName = computed(() => detail.value?.itMemberName || detail.value?.name || '')
@@ -96,7 +170,17 @@ const requestRow = computed(() => {
       <span v-if="detail?.ctStatus" class="rounded-md bg-indigo-50 px-2 py-0.5 text-xs text-indigo-600 dark:bg-indigo-500/15 dark:text-indigo-400">
         {{ detail.ctStatus }}
       </span>
-      <div class="ml-auto">
+      <div class="ml-auto flex items-center gap-2">
+        <button
+          v-if="detail"
+          @click="openPartnerModal"
+          class="cursor-pointer rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors border-emerald-200 bg-emerald-50 text-emerald-600 hover:bg-emerald-100 dark:border-emerald-500/30 dark:bg-emerald-500/10 dark:text-emerald-400 dark:hover:bg-emerald-500/20"
+        >
+          <svg class="inline w-3.5 h-3.5 mr-1 -mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="1.5">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M18 18.72a9.094 9.094 0 003.741-.479 3 3 0 00-4.682-2.72m.94 3.198l.001.031c0 .225-.012.447-.037.666A11.944 11.944 0 0112 21c-2.17 0-4.207-.576-5.963-1.584A6.062 6.062 0 016 18.719m12 0a5.971 5.971 0 00-.941-3.197m0 0A5.995 5.995 0 0012 12.75a5.995 5.995 0 00-5.058 2.772m0 0a3 3 0 00-4.681 2.72 8.986 8.986 0 003.74.477m.94-3.197a5.971 5.971 0 00-.94 3.197M15 6.75a3 3 0 11-6 0 3 3 0 016 0zm6 3a2.25 2.25 0 11-4.5 0 2.25 2.25 0 014.5 0zm-13.5 0a2.25 2.25 0 11-4.5 0 2.25 2.25 0 014.5 0z" />
+          </svg>
+          협력사 견적요청
+        </button>
         <button
           v-if="detail"
           @click="estimateModalOpen = true"
@@ -224,5 +308,18 @@ const requestRow = computed(() => {
       :it-id="detail.itId"
       @close="estimateModalOpen = false"
     />
+
+    <!-- 협력사 견적요청 모달 -->
+    <PartnerQuoteModal
+      :is-open="partnerModalOpen"
+      :samplepcb-url="samplepcbUrl"
+      :total-item-count="1"
+      :selected-item-count="1"
+      :preselected-mb-nos="assignedMbNos"
+      @close="partnerModalOpen = false"
+      @submit="handlePartnerQuoteSubmit"
+    />
+
+    <ToastMessage />
   </div>
 </template>

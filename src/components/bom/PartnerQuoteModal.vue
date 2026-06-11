@@ -9,6 +9,8 @@ const props = defineProps<{
   selectedItemCount: number
   // 지정 시 이 mb_no 후보만 노출(마스터딜러: 내 하위 협력사로 제한)
   allowedMbNos?: number[]
+  // 모달 오픈 시 미리 선택 상태로 표시할 협력사 (기존 배정 협력사)
+  preselectedMbNos?: number[]
 }>()
 
 const isAllItemSelected = computed(() => props.totalItemCount === props.selectedItemCount)
@@ -41,6 +43,10 @@ const fetchPartners = async () => {
     const json = await response.json()
     if (json.result && Array.isArray(json.data)) {
       allPartners.value = json.data
+      if (props.preselectedMbNos && props.preselectedMbNos.length > 0) {
+        const preset = new Set(props.preselectedMbNos.map(Number))
+        selectedPartners.value = allPartners.value.filter(p => preset.has(Number(p.mb_no)))
+      }
     }
   } catch (e) {
     console.error('협력사 목록 로딩 실패:', e)
@@ -321,7 +327,7 @@ const handleSubmit = () => {
           class="px-4 py-2 rounded-lg text-sm font-medium transition-colors disabled:opacity-50 cursor-pointer
             bg-indigo-600 hover:bg-indigo-700 text-white
             dark:bg-indigo-600 dark:hover:bg-indigo-500"
-          :disabled="selectedPartners.length === 0"
+          :disabled="selectedPartners.length === 0 && !(props.preselectedMbNos && props.preselectedMbNos.length > 0)"
           @click="handleSubmit"
         >
           견적요청 ({{ selectedPartners.length }})
