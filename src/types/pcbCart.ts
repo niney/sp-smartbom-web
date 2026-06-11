@@ -38,6 +38,7 @@ export interface PcbCartDetail {
   finishedCopperAdvance: string
   menu: string
   status: string
+  it24: string
   diffDesign: string
   impedence: string
   etest: string

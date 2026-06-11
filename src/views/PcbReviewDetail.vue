@@ -6,6 +6,7 @@ import { authFetch } from '../services/fetchService'
 import { statusStyle } from '../utils/statusStyle'
 import { useToast } from '../composables/useToast'
 import ToastMessage from '../components/ui/ToastMessage.vue'
+import SelectBox from '../components/ui/SelectBox.vue'
 import PcbEstimatePrintModal from '../components/pcb/PcbEstimatePrintModal.vue'
 import PartnerQuoteModal from '../components/bom/PartnerQuoteModal.vue'
 import type { PcbCartDetail } from '../types/pcbCart'
@@ -34,6 +35,7 @@ interface PcbPartnerOrderRow {
   partnerCompanyName: string | null
   partnerName: string | null
   status: string
+  isSelectPartner: number
   price: number | null
   memo: string | null
   writeDate: string
@@ -41,6 +43,82 @@ interface PcbPartnerOrderRow {
 }
 const partnerOrders = ref<PcbPartnerOrderRow[]>([])
 const assignedMbNos = computed(() => partnerOrders.value.map(o => o.partnerMbNo))
+const hasSelectedPartner = computed(() => partnerOrders.value.some(o => o.isSelectPartner === 1))
+
+// 협력사 최종 선정
+const selectModalOpen = ref(false)
+const selectTarget = ref<PcbPartnerOrderRow | null>(null)
+const sellPriceInput = ref('')
+const selecting = ref(false)
+
+const partnerLabel = (po: PcbPartnerOrderRow) =>
+  po.partnerCompanyName || po.partnerName || String(po.partnerMbNo)
+
+const openSelectModal = (po: PcbPartnerOrderRow) => {
+  selectTarget.value = po
+  sellPriceInput.value = po.price != null ? po.price.toLocaleString('ko-KR') : ''
+  selectModalOpen.value = true
+}
+
+const formatSellPriceInput = () => {
+  const num = Number(sellPriceInput.value.replace(/[^0-9]/g, ''))
+  sellPriceInput.value = num > 0 ? num.toLocaleString('ko-KR') : ''
+}
+
+const confirmSelect = async () => {
+  if (!selectTarget.value) return
+  const sellPrice = Number(sellPriceInput.value.replace(/[^0-9]/g, ''))
+  if (!sellPrice) {
+    showToast('판매가를 입력해주세요.', 'error')
+    return
+  }
+  if (selecting.value) return
+  selecting.value = true
+  try {
+    const res = await authFetch(`${searchServerUrl}/api/spPcbPartnerOrders/${selectTarget.value.id}/select`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ sellPrice }),
+    })
+    const json: { result: boolean; message?: string } = await res.json()
+    if (!json.result) {
+      showToast(json.message || '협력사 선정에 실패했습니다.', 'error')
+      return
+    }
+    showToast(`${partnerLabel(selectTarget.value)} 선정 완료 — 판매가 ${sellPrice.toLocaleString('ko-KR')}원 반영`, 'success')
+    selectModalOpen.value = false
+    selectTarget.value = null
+    fetchPartnerOrders()
+    fetchDetail()
+  } catch (e) {
+    showToast(e instanceof Error ? e.message : '협력사 선정에 실패했습니다.', 'error')
+  } finally {
+    selecting.value = false
+  }
+}
+
+const unselectPartner = async (po: PcbPartnerOrderRow) => {
+  if (!confirm(`${partnerLabel(po)} 선정을 취소합니다.\n판매가가 선정 이전 값으로 원복되고, 협력사들은 견적 단계로 돌아갑니다.`)) return
+  if (selecting.value) return
+  selecting.value = true
+  try {
+    const res = await authFetch(`${searchServerUrl}/api/spPcbPartnerOrders/${po.id}/unselect`, {
+      method: 'POST',
+    })
+    const json: { result: boolean; message?: string } = await res.json()
+    if (!json.result) {
+      showToast(json.message || '선정 취소에 실패했습니다.', 'error')
+      return
+    }
+    showToast(json.message || '선정이 취소되었습니다.', 'success')
+    fetchPartnerOrders()
+    fetchDetail()
+  } catch (e) {
+    showToast(e instanceof Error ? e.message : '선정 취소에 실패했습니다.', 'error')
+  } finally {
+    selecting.value = false
+  }
+}
 
 const fetchDetail = async () => {
   loading.value = true
@@ -75,6 +153,45 @@ onMounted(() => {
   fetchDetail()
   fetchPartnerOrders()
 })
+
+// 견적상태(it_24) 변경 — 견적접수/견적확인중/견적완료
+const ESTIMATE_STATUS_OPTIONS = ['견적접수', '견적확인중', '견적완료']
+const estimateStatusUpdating = ref(false)
+
+const estimateStatusOptions = computed(() => {
+  const options = ESTIMATE_STATUS_OPTIONS.map(s => ({ value: s, label: s }))
+  const current = detail.value?.it24
+  if (current && !ESTIMATE_STATUS_OPTIONS.includes(current)) {
+    options.unshift({ value: current, label: current })
+  }
+  return options
+})
+
+const changeEstimateStatus = async (status: string) => {
+  if (!detail.value || estimateStatusUpdating.value || status === detail.value.it24) return
+  const prev = detail.value.it24
+  estimateStatusUpdating.value = true
+  try {
+    const res = await authFetch(`${searchServerUrl}/api/g5ShopCarts/byItId/${encodeURIComponent(itId)}/estimateStatus`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ status }),
+    })
+    const json: { result: boolean; message?: string } = await res.json()
+    if (!json.result) {
+      detail.value.it24 = prev
+      showToast(json.message || '견적상태 변경에 실패했습니다.', 'error')
+      return
+    }
+    detail.value.it24 = status
+    showToast(`견적상태가 '${status}' 로 변경되었습니다.`, 'success')
+  } catch (e) {
+    detail.value.it24 = prev
+    showToast(e instanceof Error ? e.message : '견적상태 변경에 실패했습니다.', 'error')
+  } finally {
+    estimateStatusUpdating.value = false
+  }
+}
 
 // 협력사 견적요청 — 기존 배정 조회 후 모달 오픈
 const openPartnerModal = async () => {
@@ -189,9 +306,15 @@ const requestRow = computed(() => {
       <span v-if="orderNumber" class="rounded-md bg-gray-100 px-2 py-0.5 text-xs text-gray-600 dark:bg-gray-700 dark:text-gray-300">
         견적번호 {{ orderNumber }}
       </span>
-      <span v-if="detail?.ctStatus" class="rounded-md bg-indigo-50 px-2 py-0.5 text-xs text-indigo-600 dark:bg-indigo-500/15 dark:text-indigo-400">
-        {{ detail.ctStatus }}
-      </span>
+      <SelectBox
+        v-if="detail"
+        :model-value="detail.it24 || ''"
+        :options="estimateStatusOptions"
+        :disabled="estimateStatusUpdating"
+        placeholder="견적상태"
+        auto-width
+        @update:model-value="changeEstimateStatus"
+      />
       <div class="ml-auto flex items-center gap-2">
         <button
           v-if="detail"
@@ -234,8 +357,8 @@ const requestRow = computed(() => {
             <div class="mt-1 text-sm text-gray-900 dark:text-white">{{ writeDate || '-' }}</div>
           </div>
           <div>
-            <div class="text-xs text-gray-500 dark:text-gray-400">상태</div>
-            <div class="mt-1 text-sm text-gray-900 dark:text-white">{{ detail.ctStatus || '-' }}</div>
+            <div class="text-xs text-gray-500 dark:text-gray-400">견적상태</div>
+            <div class="mt-1 text-sm text-gray-900 dark:text-white">{{ detail.it24 || '-' }}</div>
           </div>
           <div>
             <div class="text-xs text-gray-500 dark:text-gray-400">카트 ID</div>
@@ -284,10 +407,11 @@ const requestRow = computed(() => {
               <th class="px-4 py-2 font-medium">메모</th>
               <th class="px-4 py-2 font-medium w-28">접수일</th>
               <th class="px-4 py-2 font-medium w-28">견적일</th>
+              <th class="px-4 py-2 font-medium w-24 text-center">선정</th>
             </tr>
           </thead>
           <tbody class="divide-y divide-gray-100 dark:divide-gray-700">
-            <tr v-for="po in partnerOrders" :key="po.id">
+            <tr v-for="po in partnerOrders" :key="po.id" :class="po.isSelectPartner === 1 ? 'bg-emerald-50/60 dark:bg-emerald-500/[0.06]' : ''">
               <td class="px-4 py-2 text-gray-900 dark:text-white">{{ po.partnerCompanyName || po.partnerName || po.partnerMbNo }}</td>
               <td class="px-4 py-2">
                 <span class="inline-block rounded-full px-2.5 py-0.5 text-xs font-medium" :class="statusStyle(po.status)">
@@ -300,6 +424,30 @@ const requestRow = computed(() => {
               <td class="px-4 py-2 text-gray-700 dark:text-gray-300" style="word-break: break-word">{{ po.memo || '-' }}</td>
               <td class="px-4 py-2 text-gray-500 dark:text-gray-400">{{ po.writeDate ? moment(po.writeDate).format('YYYY-MM-DD') : '-' }}</td>
               <td class="px-4 py-2 text-gray-500 dark:text-gray-400">{{ po.modifyDate ? moment(po.modifyDate).format('YYYY-MM-DD') : '-' }}</td>
+              <td class="px-4 py-2 text-center">
+                <div v-if="po.isSelectPartner === 1" class="flex flex-col items-center gap-1">
+                  <span class="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-2.5 py-0.5 text-xs font-medium text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-400">
+                    <svg class="h-3 w-3" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2.5">
+                      <path stroke-linecap="round" stroke-linejoin="round" d="M4.5 12.75l6 6 9-13.5" />
+                    </svg>
+                    선정
+                  </span>
+                  <button
+                    @click="unselectPartner(po)"
+                    class="cursor-pointer text-[11px] text-gray-400 underline hover:text-red-500 dark:hover:text-red-400"
+                  >
+                    선정 취소
+                  </button>
+                </div>
+                <button
+                  v-else-if="!hasSelectedPartner"
+                  @click="openSelectModal(po)"
+                  class="cursor-pointer rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-1 text-xs font-medium text-emerald-600 hover:bg-emerald-100 dark:border-emerald-500/30 dark:bg-emerald-500/10 dark:text-emerald-400 dark:hover:bg-emerald-500/20"
+                >
+                  선정
+                </button>
+                <span v-else class="text-xs text-gray-400">-</span>
+              </td>
             </tr>
           </tbody>
         </table>
@@ -376,6 +524,57 @@ const requestRow = computed(() => {
       @close="partnerModalOpen = false"
       @submit="handlePartnerQuoteSubmit"
     />
+
+    <!-- 협력사 선정 모달 -->
+    <div
+      v-if="selectModalOpen && selectTarget"
+      class="fixed inset-0 z-50 flex items-center justify-center"
+      style="background: rgba(0,0,0,0.6);"
+      @click.self="selectModalOpen = false"
+    >
+      <div class="w-[420px] max-w-[90vw] rounded-xl bg-white p-5 shadow-2xl dark:bg-[#1a1d23]">
+        <h3 class="text-base font-semibold text-gray-900 dark:text-white m-0">협력사 선정</h3>
+        <p class="mt-1 mb-4 text-xs text-gray-500 dark:text-gray-400 m-0">
+          선정 시 판매가가 상품/카트에 반영되고 견적상태가 '견적완료'로 전환됩니다. 나머지 협력사는 '미선정' 처리됩니다.
+        </p>
+        <dl class="mb-4 space-y-1.5 rounded-lg bg-gray-50 p-3 text-sm dark:bg-gray-800">
+          <div class="flex gap-3">
+            <dt class="w-24 text-gray-500 dark:text-gray-400">협력사</dt>
+            <dd class="font-medium text-gray-900 dark:text-white">{{ partnerLabel(selectTarget) }}</dd>
+          </div>
+          <div class="flex gap-3">
+            <dt class="w-24 text-gray-500 dark:text-gray-400">협력사 견적가</dt>
+            <dd class="tabular-nums text-gray-900 dark:text-white">
+              {{ selectTarget.price != null ? selectTarget.price.toLocaleString('ko-KR') + '원' : '-' }}
+            </dd>
+          </div>
+        </dl>
+        <label class="mb-1 block text-xs text-gray-500 dark:text-gray-400">판매가(원) — 마진 반영 최종 견적가</label>
+        <input
+          v-model="sellPriceInput"
+          @blur="formatSellPriceInput"
+          type="text"
+          inputmode="numeric"
+          placeholder="0"
+          class="w-full rounded-lg border border-gray-200 bg-white px-3 py-2 text-right text-sm tabular-nums text-gray-900 dark:border-gray-600 dark:bg-gray-800 dark:text-white"
+        />
+        <div class="mt-4 flex justify-end gap-2">
+          <button
+            @click="selectModalOpen = false"
+            class="cursor-pointer rounded-lg px-4 py-2 text-sm font-medium text-gray-500 hover:bg-gray-100 hover:text-gray-700 dark:text-gray-400 dark:hover:bg-white/10 dark:hover:text-white"
+          >
+            취소
+          </button>
+          <button
+            @click="confirmSelect"
+            :disabled="selecting"
+            class="cursor-pointer rounded-lg bg-emerald-600 px-4 py-2 text-sm font-medium text-white hover:bg-emerald-700 disabled:opacity-50 dark:hover:bg-emerald-500"
+          >
+            선정 확정
+          </button>
+        </div>
+      </div>
+    </div>
 
     <ToastMessage />
   </div>
