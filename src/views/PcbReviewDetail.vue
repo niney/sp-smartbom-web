@@ -3,6 +3,7 @@ import { ref, computed, onMounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import moment from 'moment'
 import { authFetch } from '../services/fetchService'
+import { statusStyle } from '../utils/statusStyle'
 import { useToast } from '../composables/useToast'
 import ToastMessage from '../components/ui/ToastMessage.vue'
 import PcbEstimatePrintModal from '../components/pcb/PcbEstimatePrintModal.vue'
@@ -24,8 +25,22 @@ const error = ref<string | null>(null)
 const detail = ref<PcbCartDetail | null>(null)
 const estimateModalOpen = ref(false)
 const partnerModalOpen = ref(false)
-const assignedMbNos = ref<number[]>([])
 const partnerSubmitting = ref(false)
+
+// 협력사 견적 현황
+interface PcbPartnerOrderRow {
+  id: number
+  partnerMbNo: number
+  partnerCompanyName: string | null
+  partnerName: string | null
+  status: string
+  price: number | null
+  memo: string | null
+  writeDate: string
+  modifyDate: string | null
+}
+const partnerOrders = ref<PcbPartnerOrderRow[]>([])
+const assignedMbNos = computed(() => partnerOrders.value.map(o => o.partnerMbNo))
 
 const fetchDetail = async () => {
   loading.value = true
@@ -45,19 +60,25 @@ const fetchDetail = async () => {
   }
 }
 
-onMounted(fetchDetail)
+// 협력사 배정/견적 현황 조회
+const fetchPartnerOrders = async () => {
+  try {
+    const res = await authFetch(`${searchServerUrl}/api/spPcbPartnerOrders/byItId/${encodeURIComponent(itId)}`)
+    const json: { result: boolean; data?: PcbPartnerOrderRow[] } = await res.json()
+    partnerOrders.value = json.result && Array.isArray(json.data) ? json.data : []
+  } catch {
+    partnerOrders.value = []
+  }
+}
+
+onMounted(() => {
+  fetchDetail()
+  fetchPartnerOrders()
+})
 
 // 협력사 견적요청 — 기존 배정 조회 후 모달 오픈
 const openPartnerModal = async () => {
-  try {
-    const res = await authFetch(`${searchServerUrl}/api/spPcbPartnerOrders/byItId/${encodeURIComponent(itId)}`)
-    const json: { result: boolean; data?: { partnerMbNo: number }[] } = await res.json()
-    assignedMbNos.value = json.result && Array.isArray(json.data)
-      ? json.data.map(d => d.partnerMbNo)
-      : []
-  } catch {
-    assignedMbNos.value = []
-  }
+  await fetchPartnerOrders()
   partnerModalOpen.value = true
 }
 
@@ -104,6 +125,7 @@ const handlePartnerQuoteSubmit = async (partners: Partner[]) => {
     }
     showToast(`협력사 견적요청 완료${mailNote}`, 'success')
     partnerModalOpen.value = false
+    fetchPartnerOrders()
   } catch (e) {
     showToast(e instanceof Error ? e.message : '협력사 견적요청에 실패했습니다.', 'error')
   } finally {
@@ -246,6 +268,41 @@ const requestRow = computed(() => {
             <div class="flex gap-3"><dt class="w-20 text-gray-500 dark:text-gray-400">이메일</dt><dd class="text-gray-900 dark:text-gray-100">{{ detail.itMemberMail || '-' }}</dd></div>
           </dl>
         </div>
+      </div>
+
+      <!-- 협력사 견적 현황 -->
+      <div v-if="partnerOrders.length > 0" class="mb-4 rounded-lg border border-gray-200 bg-white dark:border-gray-700 dark:bg-gray-900">
+        <h2 class="border-b border-gray-200 px-4 py-3 text-sm font-bold text-gray-900 dark:border-gray-700 dark:text-white">
+          협력사 견적 현황 ({{ partnerOrders.length }})
+        </h2>
+        <table class="w-full text-sm text-left">
+          <thead class="bg-gray-50 text-gray-600 border-b border-gray-200 dark:bg-gray-800 dark:text-gray-400 dark:border-gray-700">
+            <tr>
+              <th class="px-4 py-2 font-medium">협력사</th>
+              <th class="px-4 py-2 font-medium w-32">상태</th>
+              <th class="px-4 py-2 font-medium text-right w-32">견적가</th>
+              <th class="px-4 py-2 font-medium">메모</th>
+              <th class="px-4 py-2 font-medium w-28">접수일</th>
+              <th class="px-4 py-2 font-medium w-28">견적일</th>
+            </tr>
+          </thead>
+          <tbody class="divide-y divide-gray-100 dark:divide-gray-700">
+            <tr v-for="po in partnerOrders" :key="po.id">
+              <td class="px-4 py-2 text-gray-900 dark:text-white">{{ po.partnerCompanyName || po.partnerName || po.partnerMbNo }}</td>
+              <td class="px-4 py-2">
+                <span class="inline-block rounded-full px-2.5 py-0.5 text-xs font-medium" :class="statusStyle(po.status)">
+                  {{ po.status }}
+                </span>
+              </td>
+              <td class="px-4 py-2 text-right tabular-nums text-gray-900 dark:text-white">
+                {{ po.price != null ? po.price.toLocaleString('ko-KR') + '원' : '-' }}
+              </td>
+              <td class="px-4 py-2 text-gray-700 dark:text-gray-300" style="word-break: break-word">{{ po.memo || '-' }}</td>
+              <td class="px-4 py-2 text-gray-500 dark:text-gray-400">{{ po.writeDate ? moment(po.writeDate).format('YYYY-MM-DD') : '-' }}</td>
+              <td class="px-4 py-2 text-gray-500 dark:text-gray-400">{{ po.modifyDate ? moment(po.modifyDate).format('YYYY-MM-DD') : '-' }}</td>
+            </tr>
+          </tbody>
+        </table>
       </div>
 
       <!-- PCB 스펙 -->

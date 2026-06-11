@@ -14,8 +14,10 @@ interface PcbPartnerOrder {
   itId: string
   partnerMbNo: number
   partnerCompanyName: string | null
+  partnerName: string | null
   status: string
   price: number | null
+  memo: string | null
   writeDate: string
   modifyDate: string | null
   itName: string | null
@@ -25,9 +27,21 @@ interface PcbPartnerOrder {
   mqty: string | null
 }
 
-interface PcbRfqSearchResponse {
+// 관리자용 견적건 그룹
+interface PcbRfqGroup {
+  itId: string
+  itName: string | null
+  file: string | null
+  ctStatus: string | null
+  ctQty: number | null
+  mqty: string | null
+  latestWriteDate: string | null
+  partnerOrders: PcbPartnerOrder[]
+}
+
+interface PagingResponse<T> {
   result: boolean
-  data: PcbPartnerOrder[]
+  data: T[]
   totalCount: number
   currentPage: number
   size: number
@@ -38,6 +52,7 @@ interface PcbRfqSearchResponse {
 const STATUS_OPTIONS = ['협력사 견적요청', '협력사 견적완료']
 
 const orders = ref<PcbPartnerOrder[]>([])
+const groups = ref<PcbRfqGroup[]>([])
 const currentPage = ref(1)
 const pageSize = ref(10)
 const totalCount = ref(0)
@@ -56,10 +71,18 @@ const fetchOrders = async () => {
     })
     if (statusFilter.value) params.set('status', statusFilter.value)
     if (searchQuery.value.trim()) params.set('q', searchQuery.value.trim())
-    const res = await authFetch(`${searchServerUrl}/api/spPcbPartnerOrders/_search?${params}`)
-    const json: PcbRfqSearchResponse = await res.json()
-    orders.value = json.data ?? []
-    totalCount.value = json.totalCount ?? 0
+
+    const endpoint = isAdmin.value ? '_searchGrouped' : '_search'
+    const res = await authFetch(`${searchServerUrl}/api/spPcbPartnerOrders/${endpoint}?${params}`)
+    if (isAdmin.value) {
+      const json: PagingResponse<PcbRfqGroup> = await res.json()
+      groups.value = json.data ?? []
+      totalCount.value = json.totalCount ?? 0
+    } else {
+      const json: PagingResponse<PcbPartnerOrder> = await res.json()
+      orders.value = json.data ?? []
+      totalCount.value = json.totalCount ?? 0
+    }
   } catch (e) {
     console.error('PCB RFQ 목록 조회 실패:', e)
   } finally {
@@ -92,11 +115,14 @@ const resolveFileName = (file: string | null) => {
   return parts[parts.length - 1] ?? ''
 }
 
-const qtyDisplay = (order: PcbPartnerOrder) => {
-  if (order.mqty) return order.mqty
-  if (order.ctQty != null) return String(order.ctQty)
+const qtyDisplay = (row: { mqty: string | null; ctQty: number | null }) => {
+  if (row.mqty) return row.mqty
+  if (row.ctQty != null) return String(row.ctQty)
   return '-'
 }
+
+const completedCount = (group: PcbRfqGroup) =>
+  group.partnerOrders.filter(o => o.status === '협력사 견적완료').length
 
 onMounted(fetchOrders)
 </script>
@@ -138,14 +164,80 @@ onMounted(fetchOrders)
       </button>
     </div>
 
-    <!-- 테이블 -->
-    <div class="overflow-x-auto rounded-lg border border-gray-200 dark:border-gray-700">
+    <!-- ===== 관리자: 견적건 그룹 뷰 ===== -->
+    <div v-if="isAdmin" class="overflow-x-auto rounded-lg border border-gray-200 dark:border-gray-700">
+      <table class="w-full text-sm text-left">
+        <thead class="bg-gray-50 text-gray-600 border-b border-gray-200 dark:bg-gray-800 dark:text-gray-400 dark:border-gray-700">
+          <tr>
+            <th class="px-4 py-3 font-medium w-40">협력사</th>
+            <th class="px-4 py-3 font-medium w-32">상태</th>
+            <th class="px-4 py-3 font-medium text-right w-32">견적가</th>
+            <th class="px-4 py-3 font-medium">메모</th>
+            <th class="px-4 py-3 font-medium w-28">접수일</th>
+            <th class="px-4 py-3 font-medium w-28">견적일</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr v-if="loading">
+            <td colspan="6" class="px-4 py-12 text-center text-gray-400">로딩 중...</td>
+          </tr>
+          <tr v-else-if="groups.length === 0">
+            <td colspan="6" class="px-4 py-12 text-center text-gray-400">PCB 견적요청 내역이 없습니다.</td>
+          </tr>
+          <template v-else v-for="group in groups" :key="group.itId">
+            <!-- 견적건 그룹 헤더 행 -->
+            <tr class="border-t border-gray-200 bg-gray-50/80 dark:border-gray-700 dark:bg-gray-800/60">
+              <td colspan="6" class="px-4 py-2.5">
+                <div class="flex flex-wrap items-center gap-x-4 gap-y-1">
+                  <router-link
+                    :to="{ name: 'PcbReviewDetail', params: { itId: group.itId } }"
+                    class="font-semibold text-indigo-600 hover:underline dark:text-indigo-400"
+                  >
+                    Q{{ group.itId }}
+                  </router-link>
+                  <span class="font-medium text-gray-900 dark:text-white">{{ group.itName || '-' }}</span>
+                  <span v-if="resolveFileName(group.file)" class="text-xs text-gray-500 dark:text-gray-400" style="word-break: break-all">
+                    {{ resolveFileName(group.file) }}
+                  </span>
+                  <span class="text-xs text-gray-500 dark:text-gray-400">수량 {{ qtyDisplay(group) }}</span>
+                  <span class="text-xs text-gray-500 dark:text-gray-400">접수 {{ formatDate(group.latestWriteDate) }}</span>
+                  <span class="ml-auto rounded-full bg-cyan-100 px-2 py-0.5 text-xs font-medium text-cyan-700 dark:bg-cyan-500/15 dark:text-cyan-400">
+                    협력사 {{ group.partnerOrders.length }} · 견적완료 {{ completedCount(group) }}
+                  </span>
+                </div>
+              </td>
+            </tr>
+            <!-- 협력사 하위 행 -->
+            <tr
+              v-for="po in group.partnerOrders"
+              :key="po.id"
+              class="divide-gray-100 hover:bg-gray-50 transition-colors dark:hover:bg-gray-800"
+            >
+              <td class="px-4 py-2.5 pl-8 text-gray-900 dark:text-white">
+                {{ po.partnerCompanyName || po.partnerName || po.partnerMbNo }}
+              </td>
+              <td class="px-4 py-2.5">
+                <span class="inline-block rounded-full px-2.5 py-0.5 text-xs font-medium" :class="statusStyle(po.status)">
+                  {{ po.status }}
+                </span>
+              </td>
+              <td class="px-4 py-2.5 text-right tabular-nums text-gray-900 dark:text-white">{{ formatPrice(po.price) }}</td>
+              <td class="px-4 py-2.5 text-gray-700 dark:text-gray-300" style="word-break: break-word">{{ po.memo || '-' }}</td>
+              <td class="px-4 py-2.5 text-gray-500 dark:text-gray-400">{{ formatDate(po.writeDate) }}</td>
+              <td class="px-4 py-2.5 text-gray-500 dark:text-gray-400">{{ po.status === '협력사 견적완료' ? formatDate(po.modifyDate) : '-' }}</td>
+            </tr>
+          </template>
+        </tbody>
+      </table>
+    </div>
+
+    <!-- ===== 협력사: 플랫 목록 뷰 ===== -->
+    <div v-else class="overflow-x-auto rounded-lg border border-gray-200 dark:border-gray-700">
       <table class="w-full text-sm text-left">
         <thead class="bg-gray-50 text-gray-600 border-b border-gray-200 dark:bg-gray-800 dark:text-gray-400 dark:border-gray-700">
           <tr>
             <th class="px-4 py-3 font-medium w-28">접수일</th>
             <th class="px-4 py-3 font-medium w-32">PCB 견적번호</th>
-            <th v-if="isAdmin" class="px-4 py-3 font-medium w-40">협력사</th>
             <th class="px-4 py-3 font-medium">아이템 / 파일</th>
             <th class="px-4 py-3 font-medium text-center w-20">수량</th>
             <th class="px-4 py-3 font-medium text-right w-32">견적가</th>
@@ -154,10 +246,10 @@ onMounted(fetchOrders)
         </thead>
         <tbody class="divide-y divide-gray-100 dark:divide-gray-700">
           <tr v-if="loading">
-            <td :colspan="isAdmin ? 7 : 6" class="px-4 py-12 text-center text-gray-400">로딩 중...</td>
+            <td colspan="6" class="px-4 py-12 text-center text-gray-400">로딩 중...</td>
           </tr>
           <tr v-else-if="orders.length === 0">
-            <td :colspan="isAdmin ? 7 : 6" class="px-4 py-12 text-center text-gray-400">PCB 견적요청 내역이 없습니다.</td>
+            <td colspan="6" class="px-4 py-12 text-center text-gray-400">PCB 견적요청 내역이 없습니다.</td>
           </tr>
           <tr
             v-else
@@ -168,16 +260,11 @@ onMounted(fetchOrders)
             <td class="px-4 py-3 text-gray-500 dark:text-gray-400">{{ formatDate(order.writeDate) }}</td>
             <td class="px-4 py-3">
               <router-link
-                v-if="isAdmin"
-                :to="{ name: 'PcbReviewDetail', params: { itId: order.itId } }"
+                :to="{ name: 'PcbRfqDetail', params: { id: order.id } }"
                 class="font-medium text-indigo-600 hover:underline dark:text-indigo-400"
               >
                 Q{{ order.itId }}
               </router-link>
-              <span v-else class="font-medium text-gray-900 dark:text-white">Q{{ order.itId }}</span>
-            </td>
-            <td v-if="isAdmin" class="px-4 py-3 text-gray-700 dark:text-gray-300">
-              {{ order.partnerCompanyName || order.partnerMbNo }}
             </td>
             <td class="px-4 py-3">
               <div class="font-medium text-gray-900 dark:text-white">{{ order.itName || '-' }}</div>
