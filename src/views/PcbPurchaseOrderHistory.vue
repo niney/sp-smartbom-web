@@ -1,0 +1,239 @@
+<script setup lang="ts">
+import { ref, onMounted, computed } from 'vue'
+import { useRouter } from 'vue-router'
+import moment from 'moment'
+import { authFetch } from '../services/fetchService'
+import { statusStyle } from '../utils/statusStyle'
+import { useCurrentUser } from '../composables/useCurrentUser'
+import { resolveFileName } from '../types/pcbCart'
+import type { PcbPartnerOrderDoc } from '../types/pcbPartnerOrderDoc'
+import { partnerLabelOf, senderLabelOf } from '../types/pcbPartnerOrderDoc'
+
+const router = useRouter()
+const { role, user } = useCurrentUser()
+
+const searchServerUrl = import.meta.env.VITE_SEARCH_SERVER_URL
+const samplepcbUrl = import.meta.env.VITE_SAMPLEPCB_URL
+
+const isAdmin = computed(() => role.value === 'ADMIN')
+const isMasterDealer = computed(() => role.value === 'MASTER_DEALER')
+const myMbNo = computed(() => user.value?.mbNo ?? null)
+
+interface DocSearchResponse {
+  result: boolean
+  data: PcbPartnerOrderDoc[]
+  totalCount: number
+  message?: string
+}
+
+const docs = ref<PcbPartnerOrderDoc[]>([])
+const currentPage = ref(1)
+const pageSize = ref(10)
+const totalCount = ref(0)
+const loading = ref(false)
+const searchQuery = ref('')
+
+const totalPages = computed(() => Math.ceil(totalCount.value / pageSize.value))
+
+// 마스터딜러 두 트랙: 하위 재발주(parent=나) vs 수주(관리자→나)
+const isOutboundRow = (doc: PcbPartnerOrderDoc) =>
+  isMasterDealer.value && myMbNo.value != null && doc.parentMbNo === myMbNo.value
+
+// 거래처 표시 — 관리자/재발주는 발주 대상 협력사, 수주는 발주를 보낸 주체
+const counterpartyOf = (doc: PcbPartnerOrderDoc) =>
+  isAdmin.value || isOutboundRow(doc) ? partnerLabelOf(doc) : senderLabelOf(doc)
+
+const fetchDocs = async () => {
+  loading.value = true
+  try {
+    const params = new URLSearchParams({
+      page: String(currentPage.value),
+      size: String(pageSize.value),
+    })
+    if (searchQuery.value) {
+      params.set('q', searchQuery.value)
+    }
+    const res = await authFetch(`${searchServerUrl}/api/spPcbPartnerOrderDocs/_search?${params}`)
+    const json: DocSearchResponse = await res.json()
+    docs.value = json.data ?? []
+    totalCount.value = json.totalCount ?? 0
+  } catch (e) {
+    console.error('PCB 발주 내역 조회 실패:', e)
+  } finally {
+    loading.value = false
+  }
+}
+
+const handleSearch = () => {
+  currentPage.value = 1
+  fetchDocs()
+}
+
+const goToPage = (page: number) => {
+  if (page < 1 || page > totalPages.value) return
+  currentPage.value = page
+  fetchDocs()
+}
+
+const formatDate = (dateStr: string | null) => (dateStr ? moment(dateStr).format('YYYY-MM-DD') : '-')
+const formatPrice = (price: number | null) => (price != null ? price.toLocaleString('ko-KR') + '원' : '-')
+
+const goDetail = (doc: PcbPartnerOrderDoc) => {
+  router.push({ name: 'PcbPurchaseOrderDetail', params: { id: String(doc.id) } })
+}
+
+onMounted(fetchDocs)
+</script>
+
+<template>
+  <div class="p-6">
+    <div class="flex items-center justify-between mb-6">
+      <div class="flex items-center gap-3">
+        <h1 class="text-2xl font-bold text-gray-900 dark:text-white">PCB 발주 내역</h1>
+        <span class="rounded-md bg-cyan-50 px-2 py-0.5 text-xs font-semibold text-cyan-700 dark:bg-cyan-500/15 dark:text-cyan-400">
+          PCB
+        </span>
+        <span v-if="isMasterDealer" class="rounded-md bg-violet-50 px-2 py-0.5 text-xs font-semibold text-violet-700 dark:bg-violet-500/15 dark:text-violet-400">
+          마스터딜러
+        </span>
+      </div>
+      <span class="text-sm text-gray-500 dark:text-gray-400">총 {{ totalCount.toLocaleString() }}건</span>
+    </div>
+
+    <p v-if="isMasterDealer" class="text-xs text-gray-500 dark:text-gray-400 mb-4">
+      수주(SamplePCB → 나)와 재발주(나 → 하위 협력사)가 함께 표시됩니다.
+    </p>
+
+    <!-- 검색 -->
+    <div class="flex items-center gap-3 mb-4">
+      <div class="relative flex-1 max-w-md">
+        <input
+          v-model="searchQuery"
+          @keyup.enter="handleSearch"
+          type="text"
+          placeholder="견적번호, 협력사명 검색"
+          class="w-full rounded-lg border border-gray-200 bg-white px-3 py-2 pl-9 text-sm text-gray-700 placeholder-gray-400 dark:border-gray-600 dark:bg-gray-800 dark:text-gray-300 dark:placeholder-gray-500"
+        />
+        <font-awesome-icon icon="magnifying-glass" class="absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-gray-400" />
+      </div>
+      <button
+        @click="handleSearch"
+        class="rounded-lg bg-gray-900 px-4 py-2 text-sm font-medium text-white hover:bg-gray-800 dark:bg-white dark:text-gray-900 dark:hover:bg-gray-100"
+      >
+        검색
+      </button>
+    </div>
+
+    <!-- 테이블 -->
+    <div class="overflow-x-auto rounded-lg border border-gray-200 dark:border-gray-700">
+      <table class="w-full text-sm text-left">
+        <thead class="bg-gray-50 text-gray-600 border-b border-gray-200 dark:bg-gray-800 dark:text-gray-400 dark:border-gray-700">
+          <tr>
+            <th class="px-4 py-3 font-medium w-24">발주번호</th>
+            <th class="px-4 py-3 font-medium">견적건</th>
+            <th v-if="isMasterDealer" class="px-4 py-3 font-medium w-24">구분</th>
+            <th class="px-4 py-3 font-medium">{{ isAdmin ? '협력사' : '거래처' }}</th>
+            <th class="px-4 py-3 font-medium text-center w-20">수량</th>
+            <th class="px-4 py-3 font-medium text-right w-32">발주가</th>
+            <th class="px-4 py-3 font-medium w-36">결제조건</th>
+            <th class="px-4 py-3 font-medium w-24">상태</th>
+            <th class="px-4 py-3 font-medium text-center w-28">선적</th>
+            <th class="px-4 py-3 font-medium w-28">발주일</th>
+          </tr>
+        </thead>
+        <tbody class="divide-y divide-gray-100 dark:divide-gray-700">
+          <tr v-if="loading">
+            <td :colspan="isMasterDealer ? 10 : 9" class="px-4 py-12 text-center text-gray-400">불러오는 중...</td>
+          </tr>
+          <tr v-else-if="docs.length === 0">
+            <td :colspan="isMasterDealer ? 10 : 9" class="px-4 py-12 text-center text-gray-400">데이터가 없습니다.</td>
+          </tr>
+          <tr
+            v-else
+            v-for="doc in docs"
+            :key="doc.id"
+            @click="goDetail(doc)"
+            class="cursor-pointer hover:bg-gray-50 transition-colors dark:hover:bg-gray-800"
+          >
+            <td class="px-4 py-3 font-medium text-gray-900 dark:text-white">{{ doc.id }}</td>
+            <td class="px-4 py-3">
+              <div class="font-medium text-gray-900 dark:text-white">Q{{ doc.itId }}</div>
+              <a
+                v-if="doc.file"
+                :href="`${samplepcbUrl}${doc.file}`"
+                target="_blank"
+                rel="noopener"
+                @click.stop
+                class="text-xs text-indigo-600 hover:underline dark:text-indigo-400"
+                style="word-break: break-all"
+              >{{ resolveFileName(doc.file) }}</a>
+              <div v-else-if="doc.itName" class="text-xs text-gray-500 dark:text-gray-400">{{ doc.itName }}</div>
+            </td>
+            <td v-if="isMasterDealer" class="px-4 py-3">
+              <span
+                class="inline-block rounded-full px-2.5 py-0.5 text-xs font-medium"
+                :class="isOutboundRow(doc)
+                  ? 'bg-blue-50 text-blue-700 dark:bg-blue-900/30 dark:text-blue-400'
+                  : 'bg-amber-50 text-amber-700 dark:bg-amber-900/30 dark:text-amber-400'"
+              >
+                {{ isOutboundRow(doc) ? '재발주' : '수주' }}
+              </span>
+            </td>
+            <td class="px-4 py-3 text-gray-900 dark:text-white">{{ counterpartyOf(doc) }}</td>
+            <td class="px-4 py-3 text-center text-gray-700 dark:text-gray-300">{{ doc.ctQty ?? '-' }}</td>
+            <td class="px-4 py-3 text-right tabular-nums text-gray-900 dark:text-white">{{ formatPrice(doc.orderPrice) }}</td>
+            <td class="px-4 py-3 text-gray-700 dark:text-gray-300">
+              {{ doc.paymentTerms || '-' }}
+              <span v-if="doc.remittedAt" class="ml-1 text-xs text-emerald-600 dark:text-emerald-400">송금완료</span>
+            </td>
+            <td class="px-4 py-3">
+              <span class="inline-block rounded-full px-2.5 py-0.5 text-xs font-medium" :class="statusStyle(doc.status)">
+                {{ doc.status }}
+              </span>
+            </td>
+            <td class="px-4 py-3 text-center text-xs">
+              <span v-if="doc.shipmentCount === 0" class="text-gray-400">미시작</span>
+              <span v-else-if="doc.doneCount === doc.shipmentCount" class="font-medium text-emerald-600 dark:text-emerald-400">완료</span>
+              <span v-else class="text-gray-700 dark:text-gray-300">{{ doc.doneCount }}/{{ doc.shipmentCount }} 완료</span>
+            </td>
+            <td class="px-4 py-3 text-gray-500 dark:text-gray-400 whitespace-nowrap">{{ formatDate(doc.writeDate) }}</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <!-- 페이지네이션 -->
+    <div v-if="totalPages > 1" class="flex items-center justify-center gap-1 mt-6">
+      <button
+        @click="goToPage(currentPage - 1)"
+        :disabled="currentPage === 1"
+        class="px-3 py-1.5 rounded text-sm border border-gray-200 text-gray-600 hover:bg-gray-50 disabled:opacity-40 disabled:cursor-not-allowed dark:border-gray-600 dark:text-gray-400 dark:hover:bg-gray-700"
+      >
+        이전
+      </button>
+      <template v-for="page in totalPages" :key="page">
+        <button
+          v-if="page === 1 || page === totalPages || (page >= currentPage - 2 && page <= currentPage + 2)"
+          @click="goToPage(page)"
+          class="px-3 py-1.5 rounded text-sm border"
+          :class="page === currentPage
+            ? 'bg-gray-900 text-white border-gray-900 dark:bg-white dark:text-gray-900 dark:border-white'
+            : 'border-gray-200 text-gray-600 hover:bg-gray-50 dark:border-gray-600 dark:text-gray-400 dark:hover:bg-gray-700'"
+        >
+          {{ page }}
+        </button>
+        <span
+          v-else-if="page === currentPage - 3 || page === currentPage + 3"
+          class="px-1 text-gray-400"
+        >...</span>
+      </template>
+      <button
+        @click="goToPage(currentPage + 1)"
+        :disabled="currentPage === totalPages"
+        class="px-3 py-1.5 rounded text-sm border border-gray-200 text-gray-600 hover:bg-gray-50 disabled:opacity-40 disabled:cursor-not-allowed dark:border-gray-600 dark:text-gray-400 dark:hover:bg-gray-700"
+      >
+        다음
+      </button>
+    </div>
+  </div>
+</template>

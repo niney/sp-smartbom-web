@@ -51,16 +51,34 @@ const router = createRouter({
           meta: { requiredRoles: ['ADMIN'] },
         },
         {
+          path: 'pcb-purchase-order-history',
+          name: 'PcbPurchaseOrderHistory',
+          component: () => import('../views/PcbPurchaseOrderHistory.vue'),
+          meta: { requiredRoles: ['ADMIN', 'MASTER_DEALER', 'PARTNER'] },
+        },
+        {
+          path: 'pcb-purchase-order-history/:id',
+          name: 'PcbPurchaseOrderDetail',
+          component: () => import('../views/PcbPurchaseOrderDetail.vue'),
+          meta: { requiredRoles: ['ADMIN', 'MASTER_DEALER', 'PARTNER'] },
+        },
+        {
+          path: 'pcb-shipment-tracking',
+          name: 'PcbShipmentTracking',
+          component: () => import('../views/PcbShipmentTracking.vue'),
+          meta: { requiredRoles: ['ADMIN', 'MASTER_DEALER', 'PARTNER'] },
+        },
+        {
           path: 'pcb-rfq-history',
           name: 'PcbRfqHistory',
           component: () => import('../views/PcbRfqHistory.vue'),
-          meta: { requiredRoles: ['ADMIN', 'PARTNER'] },
+          meta: { requiredRoles: ['ADMIN', 'MASTER_DEALER', 'PARTNER'] },
         },
         {
           path: 'pcb-rfq-history/:id',
           name: 'PcbRfqDetail',
           component: () => import('../views/PcbRfqDetail.vue'),
-          meta: { requiredRoles: ['ADMIN', 'PARTNER'] },
+          meta: { requiredRoles: ['ADMIN', 'MASTER_DEALER', 'PARTNER'] },
         },
         {
           path: 'order',

@@ -41,7 +41,8 @@ export interface ProtoData {
   history: ProtoHistoryEntry[]
   updatedAt: string | null
   updatedBy: ProtoRole | null
-  assignedItemIds: number[] // 이 선적에 배정된 발주항목 ID
+  assignedItemIds: number[] // 이 선적에 배정된 발주항목 ID (BOM 전용)
+  shipQty?: number | null // 출고수량 (PCB 분할 선적 기록용, BOM 미사용)
 }
 
 // 진행 단계 (순서대로)

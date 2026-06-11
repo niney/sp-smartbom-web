@@ -51,6 +51,7 @@ interface ApiProgress {
   shippedAt: string | null
   caseIdRequired: boolean
   caseId: string | null
+  shipQty: number | null
   trackingNo: string | null
   memo: string | null
   airWaybillFile: ApiFileRef | null
@@ -125,6 +126,7 @@ const toProtoData = (api: ApiProgress): ProtoData => ({
   updatedAt: api.updatedAt,
   updatedBy: (api.updatedBy as ProtoRole) || null,
   assignedItemIds: api.assignedItemIds || [],
+  shipQty: api.shipQty ?? null,
 })
 
 const toUpsertDTO = (d: ProtoData): ApiProgressUpsert => ({
@@ -215,4 +217,31 @@ export async function deleteShipment(shipmentId: number): Promise<void> {
   if (!res.ok || !json.result) {
     throw new Error(json?.message || `삭제 실패 (HTTP ${res.status})`)
   }
+}
+
+// ────────────── PCB 발주서 선적 (항목 배정 없는 단순형) ──────────────
+const pcbBoardUrl = (docId: number) => `${searchServerUrl}/api/spPcbPartnerOrderDocs/${docId}/shipments`
+
+/** PCB 발주서의 선적 목록 조회 — 항목 배정 없이 선적 카드만. 진행 저장/삭제는 기존 API 공용. */
+export async function getPcbShipmentBoard(docId: number): Promise<ProtoData[]> {
+  const res = await authFetch(pcbBoardUrl(docId))
+  const json = await res.json()
+  if (!res.ok || !json.result) {
+    throw new Error(json?.message || `선적 정보를 불러오지 못했습니다 (HTTP ${res.status})`)
+  }
+  return ((json.data || []) as ApiProgress[]).map(toProtoData)
+}
+
+/** PCB 선적 생성 — 출고수량(선택)은 분할 선적 기록용. */
+export async function createPcbShipment(docId: number, shipQty?: number | null): Promise<ProtoData> {
+  const res = await authFetch(pcbBoardUrl(docId), {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ shipQty: shipQty ?? null }),
+  })
+  const json = await res.json()
+  if (!res.ok || !json.result || !json.data) {
+    throw new Error(json?.message || `선적 생성 실패 (HTTP ${res.status})`)
+  }
+  return toProtoData(json.data as ApiProgress)
 }
