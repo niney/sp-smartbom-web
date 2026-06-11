@@ -9,6 +9,7 @@
 - 관리자에게 회신하는 가격 = **하위 협력사 선정가 + 마스터딜러 마진(%)**.
 - 협력사는 한 마스터딜러에 소속되며, 관리자가 협력사에 **직접 요청하는 기존 흐름도 병존**한다.
 - `63ac4e6`(프론트) 이후 도입. 견적·발주·물류 3개 영역 전반에 동일한 3자 관계를 적용한다.
+- 2026-06-11부터 **PCB 도메인에도 동일 패턴 적용** — 단 PCB 견적 단계에선 MD가 일반 협력사처럼 직접 견적가를 입력하고(하위 재견적·마진 박제 없음), 2단 중개는 발주(수주건에서 하위 재발주)와 물류 두 트랙에만 있다. → [PCB 협력사 흐름](pcb-partner-order.md)
 
 의존 주체: [RFQ](rfq.md)·[견적서](estimate.md)(견적 계층), [발주 관리](purchase-orders.md)(발주 계층),
 [물류/선적](shipment.md)(두 트랙). 횡단 개념은 [마스터딜러 중개 구조](../concepts/master-dealer-intermediation.md)·
@@ -78,6 +79,7 @@ sp_estimate_document (견적서)
 | GET | `/masterDealers` | `g5_member.mb_1='MASTER_DEALER'` 회원 목록(소속 화면 후보) |
 | GET | `?masterDealerMbNo=` | 특정 마스터딜러의 소속 매핑 |
 | GET | `/myPartners` | 로그인 마스터딜러의 하위 협력사 mb_no[] |
+| GET | `/myPartnerSummaries` | 하위 협력사 회원 요약(회사명 포함) — PCB 재발주 대상 SelectBox용 |
 | POST | `/` | 소속 추가(`{masterDealerMbNo, partnerMbNo}`) |
 | DELETE | `/{id}` | 소속 해제 |
 
@@ -144,6 +146,7 @@ sp_estimate_document (견적서)
   `① 하위에서 받기(입고)` → `② 관리자에 보내기(출고)`로 분리. 입고 전건 완료 전엔 출고를 흐리게 +
   안내(소프트 게이팅, 클릭은 허용).
 - **발주가 정책**: 마스터딜러가 하위에 내는 발주가 = 견적 하위 선정가 자동(수정 가능).
+- **PCB는 단순형 2단 중개 (2026-06-11)**: PCB 발주서(`sp_pcb_partner_order_document`)에 같은 `parent_mb_no` 0 센티넬·UK(it_id, mb_no, parent_mb_no)·격리 쿼리(관리자=0 / 협력사=본인 / MD=`mb_no=나 OR parent=나`)를 복제. MD는 PCB RFQ에 일반 협력사로 참여해 직접 견적가를 입력하고(`pcb-rfq-history` 라우트에 MASTER_DEALER 추가), 수주한 발주서 상세(`PcbPurchaseOrderDetail`)에서 `myPartnerSummaries` SelectBox로 하위를 골라 발주가를 입력해 재발주한다(견적 selected_sub 연동 없음 — PCB는 하위 견적 자체가 없으므로). 물류 두 트랙·입고→출고 게이팅·forcedRole은 BOM과 동일하게 `PcbShipmentTracking`이 미러. → [PCB 협력사 흐름](pcb-partner-order.md)
 - **관리자 하위 진행 가시화 — 화면 재사용(readonly 위임)** (`77bcb73`): 관리자가 RFQ 내역에서 마스터딜러
   협력사 PED를 클릭하면 별도 화면을 만들지 않고 `RfqDetail`이 `RfqDetailMaster`를 `:ped-id` + `:readonly`로
   위임 렌더한다. 하위 협력사 비교표·선정·마진을 그대로 보여주되 편집 UI(상태 변경 SelectBox, 견적요청/저장
@@ -183,5 +186,6 @@ sp_estimate_document (견적서)
 - `src/components/bom/PartnerQuoteModal.vue`
 - `src/views/ShipmentTracking.vue`, `src/views/ShipmentTracking.types.ts`, `src/components/shipment/ShipmentListRowItem.vue`
 - `src/components/shipment/ShipmentDocBoard.vue`, `src/components/shipment/ShipmentPanel.vue`
-- (백엔드 `samplepcb_xpse`) `SpMasterDealerPartner*`, `G5MemberRepository`, `SpPartnerEstimateDocument/Item`, `SpPartnerOrderDocument/Item`, `SpEstimateService`, `SpPartnerEstimateResource`, `SpPartnerOrderResource`, `SpEstimateDocumentRepositoryImpl`
+- `src/views/PcbPurchaseOrderDetail.vue`, `src/views/PcbPurchaseOrderHistory.vue`, `src/views/PcbShipmentTracking.vue` (PCB 두 트랙)
+- (백엔드 `samplepcb_xpse`) `SpMasterDealerPartner*`, `G5MemberRepository`, `SpPartnerEstimateDocument/Item`, `SpPartnerOrderDocument/Item`, `SpEstimateService`, `SpPartnerEstimateResource`, `SpPartnerOrderResource`, `SpEstimateDocumentRepositoryImpl`, `SpPcbPartnerOrderDocument*`
 - (마이그레이션) `create_sp_master_dealer_partner.sql`, `alter_sp_partner_estimate_masterdealer.sql`, `alter_sp_partner_order_masterdealer.sql`

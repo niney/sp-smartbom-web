@@ -49,6 +49,7 @@
 - **확장 그룹 패턴:** 주문이 견적별로 그룹화되어 기본적으로 펼쳐진 상태이며, `Set<number>`로 접힘 상태를 관리.
 - **비교 화면 피벗 테이블:** 협력사별 데이터를 부품별 행 + 협력사 열로 변환하여 직관적인 가격 비교 제공.
 - **마스터딜러 발주 계층:** `MASTER_DEALER`는 `purchase-order-history/:itId` → `PurchaseOrderDetailMaster`로 분기한다. 발주 준비 API(`/masterDealer/orderPrep/{itId}`)가 견적 선정 하위(`selected_sub`)+견적가를 발주 기본값으로 끌어오고(수정 가능), 하위 협력사에 재발주 시 POD `parent_mb_no=마스터딜러`로 기록된다. POD도 견적과 동일한 `parent_mb_no` UK 패턴. → [마스터딜러](master-dealer.md)·[마스터딜러 중개 구조](../concepts/master-dealer-intermediation.md)
+- **주문 목록 caId는 프론트 명시 (2026-06-11):** `g5ShopOrders/_search`의 `caId` 기본값(41)을 백엔드에서 제거 — BOM 발주 목록(`ShopOrderList`)이 `caId=41`, PCB 발주 목록(`PcbShopOrder`)이 `caId=10`을 각각 명시 전달한다. PCB 발주 내역(`/pcb-purchase-order-history`)은 본 모듈이 아니라 별도 모듈 → [PCB 협력사 흐름](pcb-partner-order.md)
 
 ## Gotchas
 

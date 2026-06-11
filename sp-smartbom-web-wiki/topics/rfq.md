@@ -59,6 +59,7 @@ RFQ 모듈은 협력사 견적요청의 전체 생명주기를 관리한다. BOM
 ## Key Decisions
 
 - **라우트 레벨 역할 전환:** 하나의 컴포넌트 내 조건부 렌더링 대신 역할별로 완전히 다른 Vue 파일을 로드하여 각 화면을 깔끔하게 유지.
+- **PCB RFQ는 별도 모듈:** PCB 제작 견적의 협력사 견적요청(`/pcb-rfq-history`, `sp_pcb_partner_order`)은 본 모듈(BOM 부품 RFQ)과 테이블·API·화면이 전부 분리된 미러 구현이다. `PartnerQuoteModal`만 공유(`preselectedMbNos` prop — 기존 배정 미리 체크, 배정 있으면 빈 제출=전체 해제 허용). → [PCB 협력사 흐름](pcb-partner-order.md)·[BOM→PCB 미러링](../concepts/bom-pcb-mirroring.md)
 - **견적 비교 자동 선정:** 사전 선정된 협력사가 없으면 항목별 최저가 협력사를 추천으로 자동 선택.
 - **공유 타입 파일:** `RfqHistory.types.ts`에 RFQ 관련 타입을 중앙 관리하여 화면 간 중복 방지. `ItemDTO`에 `selectedSubPartnerEstimateItemId`/`marginRate`(마스터딜러 선정/마진 복원용) 추가.
 - **마스터딜러 견적 계층:** `MASTER_DEALER`는 `rfq-history/:id` → `RfqDetailMaster`로 분기해, 같은 견적서의 하위 협력사 견적을 비교표로 보고 선정 + 마진을 저장한다(`/masterDealer/{id}/subs`·`/select`). 격리는 PED `parent_mb_no`로 처리(관리자=0만, 마스터딜러=자기 `mb_no`). 2026-06부터 관리자도 마스터딜러 PED 진입 시 `RfqDetailMaster`를 readonly로 위임받아 하위 진행을 가시화. → [마스터딜러](master-dealer.md)·[마스터딜러 중개 구조](../concepts/master-dealer-intermediation.md)

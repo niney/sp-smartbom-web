@@ -42,12 +42,12 @@ UI 컴포넌트:
 ### SideNav
 - 앱 모드(`useAppMode`)에 따라 메뉴 소스 전환:
   - BOM 모드: 견적관리 그룹(BOM 검토, RFQ 내역), 주문관리 그룹(BOM 발주, 발주 내역, 물류/선적), 설정 그룹(마스터딜러 소속)
-  - PCB 모드: 견적관리 그룹(PCB 검토 — [pcb-review](pcb-review.md))
+  - PCB 모드: 견적관리 그룹(PCB 검토, PCB RFQ 내역), 주문관리 그룹(PCB 발주, PCB 발주 내역, 물류/선적) — [pcb-review](pcb-review.md)·[pcb-partner-order](pcb-partner-order.md)
 - 역할(`UserRole`) 필터링: 자식 메뉴를 역할로 필터링 후 자식이 없는 그룹은 숨김
-- 라우트 경로별 활성 상태 감지 (메뉴 이름별 prefix 매칭)
+- 라우트 경로별 활성 상태 감지 — 일부 메뉴만 이름별 special case(BOM 검토, BOM 발주 등 하위 상세 경로 때문), 나머지는 자기 path prefix 디폴트 매칭. BOM/PCB 양쪽에 같은 이름의 메뉴('물류/선적')가 있으므로 isActive에 이름 기반 분기를 추가하면 모드 간 충돌한다 — path 기준을 유지할 것
 
 ### TopBar
-- BOM/PCB 모드 토글 (세그먼트 버튼) — `switchMode`가 `setMode` 후 모드 기본 경로로 이동 (BOM → `/bom-review`, PCB → `/pcb-review`)
+- BOM/PCB 모드 토글 (세그먼트 버튼) — `switchMode`가 `setMode` 후 **역할별** 모드 기본 경로로 이동: ADMIN은 `/bom-review`·`/pcb-review`, 비관리자(협력사·마스터딜러)는 `MODE_DEFAULT_PATH_PARTNER`(`/rfq-history`·`/pcb-rfq-history`)
 - 사용자 정보 표시 (이름 드롭다운)
 - 로그아웃 액션
 - 다크모드 토글

@@ -12,7 +12,7 @@
 - `src/services/cookieService.ts` — 브라우저 쿠키 읽기/쓰기 유틸리티
 - `src/services/priceService.ts` — 가격 계산 엔진 (마진, MOQ, 가격 단계, 오버라이드). 세트수량은 더 이상 여기서 파생 계산하지 않음 — 호출자(BomReview `applySetQuantities`)가 수량 자체에 박제
 - `src/services/uploadService.ts` — 외부 파일서버 익명 업로드 + 다운로드 URL (BOM 발주 첨부, 선적 AWB/Invoice)
-- `src/services/shipmentService.ts` — 선적 보드/진행 API + DTO 매핑 ([물류/선적](shipment.md) 전용)
+- `src/services/shipmentService.ts` — 선적 보드/진행 API + DTO 매핑 ([물류/선적](shipment.md) 전용). BOM 보드(`getShipmentBoard`/`createShipment`/`reassignShipmentItems`)와 PCB 보드(`getPcbShipmentBoard`/`createPcbShipment`)를 함께 제공하고 진행 저장/삭제는 공용
 
 ## Talks To
 
@@ -52,7 +52,7 @@
 제거된 함수 (9d7bb87, 세트수량 박제 전환): `getEffectiveQty`, `getSetAwareCostTotal`, `getSetAwarePrice`, `getSetAwareSalePrice` — 세트수량을 즉석에서 파생 계산하던 계열. 이제 BomReview의 `applySetQuantities`가 행 수량을 `max(BOM수량 × (세트+예비), MOQ)`로 일괄 재설정하고, 모든 소계·합계·마진은 박제된 수량으로 단순 계산한다.
 
 ### uploadService
-- `uploadBomFile(file)` — BOM 발주 첨부 업로드 (`serviceType='bom'`). BomOrder/PurchaseOrderHistory(+Partner)가 공유.
+- `uploadBomFile(file)` — BOM 발주 첨부 업로드 (`serviceType='bom'`). BomOrder/PurchaseOrderHistory(+Partner) 및 PCB 발주(`PcbOrderModal` 첨부)가 공유.
 - `uploadShipmentFile(file)` — 선적 AWB/Invoice 업로드 (`serviceType='bom_shipment'`).
 - `getBomFileDownloadUrl(pathToken)` / `getShipmentFileDownloadUrl` — pathToken 기준 다운로드 URL (serviceType 무관, 동일 패턴).
 - 내부 공용 `uploadFileByAnonymous(file, serviceType)`로 serviceType만 분기 — 호출자별 분류가 섞이지 않게 격리.

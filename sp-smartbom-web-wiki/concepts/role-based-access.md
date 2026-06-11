@@ -5,8 +5,8 @@
 | 역할 | 파생 조건 | 기본 라우트 | 접근 범위 |
 |------|----------|------------|----------|
 | **ADMIN** | `mbLevel === 10` | `/quote` | 모든 라우트 접근 가능 |
-| **MASTER_DEALER** | `memberType === 'MASTER_DEALER'` | `/rfq-history` | RFQ 내역/상세, 발주 내역/상세, 물류/선적 + 소속 관리 (관리자 화면 일부 + 협력사 화면 일부의 하이브리드) |
-| **PARTNER** | `memberType === '파트너'` 또는 `'기업'` | `/rfq-history` | RFQ 내역, 발주 내역, 물류/선적 (협력사 화면) |
+| **MASTER_DEALER** | `memberType === 'MASTER_DEALER'` | `/rfq-history` | RFQ 내역/상세, 발주 내역/상세, 물류/선적 + PCB RFQ/발주/물류 (관리자 화면 일부 + 협력사 화면 일부의 하이브리드) |
+| **PARTNER** | `memberType === '파트너'` 또는 `'기업'` | `/rfq-history` | RFQ 내역, 발주 내역, 물류/선적 + PCB RFQ/발주/물류 (협력사 화면) |
 | **GENERAL** | 그 외 전부 | `/access-denied` | 접근 불가 (차단) |
 
 > `MASTER_DEALER`는 한때 ADMIN으로 임시 매핑됐다가 정식 역할로 분리됐다. 백엔드 단건 식별은
@@ -33,7 +33,7 @@
 
 ## 마스터딜러의 양면 역할 (`forcedRole`)
 
-[마스터딜러](../topics/master-dealer.md)는 단일 역할이지만 **발주서 트랙에 따라 행동이 뒤바뀐다.** 물류/선적에서 자기 POD(관리자와의 건)에선 *협력사* 역할(선적요청·국내도착), 하위 POD(협력사와의 건)에선 *관리자* 역할(선적·통관·완료)로 동작한다. `ShipmentTracking.vue`가 선택한 발주서의 `parent_mb_no === 내 mb_no`인지로 `forcedRole`(ADMIN/PARTNER)을 정해 `ShipmentDocBoard`→`ShipmentPanel`에 내려준다. 즉 역할 교대가 *주체 간*이 아니라 *한 주체 안에서* 일어나는 변형이다.
+[마스터딜러](../topics/master-dealer.md)는 단일 역할이지만 **발주서 트랙에 따라 행동이 뒤바뀐다.** 물류/선적에서 자기 POD(관리자와의 건)에선 *협력사* 역할(선적요청·국내도착), 하위 POD(협력사와의 건)에선 *관리자* 역할(선적·통관·완료)로 동작한다. `ShipmentTracking.vue`가 선택한 발주서의 `parent_mb_no === 내 mb_no`인지로 `forcedRole`(ADMIN/PARTNER)을 정해 `ShipmentDocBoard`→`ShipmentPanel`에 내려준다. 즉 역할 교대가 *주체 간*이 아니라 *한 주체 안에서* 일어나는 변형이다. PCB 물류(`PcbShipmentTracking`→`PcbShipmentDocBoard`)도 동일한 forcedRole 체인을 쓴다 — [PCB 협력사 흐름](../topics/pcb-partner-order.md).
 
 ## 관련 토픽
 

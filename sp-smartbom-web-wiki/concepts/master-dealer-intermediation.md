@@ -1,7 +1,7 @@
 ---
 concept: 마스터딜러 중개 구조 (parent_mb_no 2단 중개)
-last_compiled: 2026-06-07
-topics_connected: [master-dealer, rfq, purchase-orders, shipment]
+last_compiled: 2026-06-11
+topics_connected: [master-dealer, rfq, purchase-orders, shipment, pcb-partner-order]
 status: active
 ---
 
@@ -29,6 +29,10 @@ status: active
 - **2026-06 물류 두 트랙** in [shipment](../topics/shipment.md): 마스터딜러가 `mb_no=나 OR
   parent_mb_no=나`로 두 트랙을 함께 조회하고, 발주서별로 ADMIN↔PARTNER 역할이 자동 전환된다.
   화면은 주문건(itId) 단위로 입고→출고를 묶는다.
+- **2026-06-11 PCB 단순형** in [pcb-partner-order](../topics/pcb-partner-order.md): PCB 발주서
+  (`sp_pcb_partner_order_document`)에 같은 0 센티넬·UK·격리 쿼리를 복제하되, **견적 계층은 복제하지
+  않았다** — MD가 직접 견적가를 입력(마진 포함)하고, 수주건 상세에서 하위를 골라 발주가를 입력해
+  재발주한다(`selected_sub` 연동 없음). 패턴이 "전부 아니면 전무"가 아니라 층 단위로 선택 적용됨을 보여주는 사례.
 
 ## What This Means
 
@@ -48,3 +52,4 @@ status: active
 - [rfq](../topics/rfq.md)
 - [purchase-orders](../topics/purchase-orders.md)
 - [shipment](../topics/shipment.md)
+- [pcb-partner-order](../topics/pcb-partner-order.md)

@@ -37,3 +37,14 @@
 - **Schema:** pcb-review 토픽 + set-quantity-stamping 개념 등록, Evolution Log 갱신
 - **Sources changed:** 약 25개 — doc/bom-review*.md, doc/rfq-*.md, doc/quote-comparison.md, BomDetailTable.vue, BomOrderPanel.vue, BomReview.vue, priceService.ts, rfqQty.ts(신규), RfqItemTable.vue, RfqDetail.vue, QuoteComparisonPanel.vue, QuoteItemCardList.vue, RfqHistory.types.ts, RfqDetailMaster.vue, PcbReview.vue(신규), PcbReviewDetail.vue(신규), PcbEstimatePrintModal.vue(신규), pcbCart.ts(신규), useAppMode.ts(신규), SideNav.vue, TopBar.vue, router/index.ts
 - **Notes:** (1) 세트수량 박제 전환(9d7bb87) — applySetQuantities가 행 수량을 max(BOM수량×(세트+예비), MOQ)로 재설정, getSetAware* 파생 계산 제거, 소계는 단순 단가×수량. 견적 비교 탭 반영은 적용(e278168) 후 롤백(c7888f8). RFQ 상세 반영(55b84fb)은 유지. (2) PCB 검토 모드 신설 — BOM/PCB 모드 토글, /pcb-review 리스트·상세, 견적서 인쇄 모달. (3) 관리자의 마스터딜러 하위 진행 readonly 가시화(77bcb73). (4) /quote 라우트 폐기(148de73)는 해당 커밋에서 위키 동시 갱신됨.
+
+## 2026-06-11 (2차) — PCB 협력사 흐름 (견적요청→선정→발주→물류)
+
+- **Topics updated:** pcb-partner-order(신규), pcb-review, shipment, master-dealer, routing-auth, rfq, purchase-orders, services-api, ui-foundation
+- **New topics:** pcb-partner-order
+- **New concepts:** bom-pcb-mirroring
+- **Concepts updated:** master-dealer-intermediation(PCB 단순형 인스턴스), role-based-access(PCB 접근 범위·forcedRole 미러)
+- **Schema:** pcb-partner-order 토픽 + bom-pcb-mirroring 개념 등록, Evolution Log 갱신
+- **Sources scanned:** 커밋 738aa4d~57e01f8 (8커밋), 프론트 19개 + 백엔드(samplepcb_xpse)·레거시 PHP
+- **Sources changed:** PcbRfqHistory.vue(신규), PcbRfqDetail.vue(신규), PcbShopOrder.vue(신규), PcbPurchaseOrderHistory.vue(신규), PcbPurchaseOrderDetail.vue(신규), PcbShipmentTracking.vue(신규), PcbOrderModal.vue(신규), PcbShipmentDocBoard.vue(신규), pcbPartnerOrderDoc.ts(신규), PcbReviewDetail.vue, PcbReview.vue, PartnerQuoteModal.vue, SideNav.vue, TopBar.vue, router/index.ts, shipmentService.ts, Shipment.types.ts, pcbCart.ts, ShopOrderList.vue + 백엔드 SpPcbPartnerOrder*/SpPcbPartnerOrderDocument*/SpShipment(order_type) + PHP sendPcbEstimateMail
+- **Notes:** (1) PCB 협력사 견적요청(738aa4d) — 신규 `sp_pcb_partner_order`(MyISAM), diff 배정, 레거시 PHP 메일 발송. (2) PCB RFQ 내역/상세(9b546fa·a71524c) — 관리자 그룹 뷰/협력사 플랫, 견적가 제출. (3) 선정/취소 + it_24(d24865b) — 판매가 전파 + meta_item 스냅샷 원복. (4) PCB 발주 목록(1e35634) — caId 기본값 백엔드 제거, BOM 41/PCB 10 프론트 명시. (5) 발주~물류(57e01f8) — `sp_pcb_partner_order_document`(parent_mb_no 2단 중개, POI 없음), `sp_shipment.order_type` 공용화(진행 API·ShipmentPanel 무수정 재사용), MD 수주/재발주 두 트랙 + myPartnerSummaries. DDL 2건 수동 적용 필요(create_sp_pcb_partner_order_document.sql, alter_sp_shipment_order_type.sql).
