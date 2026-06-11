@@ -58,6 +58,7 @@ const pcbMenuItems: MenuItem[] = [
     roles: ['ADMIN'],
     children: [
       { name: 'PCB 검토', path: '/pcb-review', icon: 'list-check', roles: ['ADMIN'] },
+      { name: 'PCB RFQ 내역', path: '/pcb-rfq-history', icon: 'file-lines', roles: ['ADMIN', 'PARTNER'] },
     ],
   },
 ]
