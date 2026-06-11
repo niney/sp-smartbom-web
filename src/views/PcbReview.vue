@@ -4,6 +4,7 @@ import { useRouter } from 'vue-router'
 import moment from 'moment'
 import { authFetch } from '../services/fetchService'
 import { statusStyle } from '../utils/statusStyle'
+import { resolveFileName } from '../types/pcbCart'
 import PcbEstimatePrintModal from '../components/pcb/PcbEstimatePrintModal.vue'
 
 const router = useRouter()
@@ -16,6 +17,7 @@ const openEstimateModal = (itId: string) => {
   estimateModalOpen.value = true
 }
 const searchServerUrl = import.meta.env.VITE_SEARCH_SERVER_URL
+const samplepcbUrl = import.meta.env.VITE_SAMPLEPCB_URL
 
 interface ShopCart {
   ctId: number
@@ -34,6 +36,7 @@ interface ShopCart {
   itemBrand: string
   itemPrice: number
   itemImg1: string
+  file: string | null
   itemCompanyName: string
   itemMemberName: string
   itemMemberTel: string
@@ -144,7 +147,17 @@ onMounted(fetchCarts)
               </div>
             </td>
             <td class="px-4 py-3 text-gray-700 dark:text-gray-300">
-              <div class="font-medium text-gray-900 dark:text-white">{{ cart.itName || '-' }}</div>
+              <div class="font-medium">
+                <a
+                  v-if="cart.file"
+                  :href="`${samplepcbUrl}${cart.file}`"
+                  target="_blank"
+                  rel="noopener"
+                  class="text-indigo-600 hover:underline dark:text-indigo-400"
+                  style="word-break: break-all"
+                >{{ resolveFileName(cart.file) }}</a>
+                <span v-else class="text-gray-900 dark:text-white">{{ cart.itName || '-' }}</span>
+              </div>
               <div v-if="cart.itemMaker || cart.itemModel" class="mt-0.5 text-xs text-gray-500 dark:text-gray-400">
                 {{ [cart.itemMaker, cart.itemModel].filter(Boolean).join(' / ') }}
               </div>
