@@ -10,7 +10,7 @@
 - `src/services/authService.ts` — JWT 토큰 생명주기 (발급, 저장, 갱신, 로그인 리다이렉트)
 - `src/services/fetchService.ts` — 인증된 fetch 래퍼 (`authFetch`)
 - `src/services/cookieService.ts` — 브라우저 쿠키 읽기/쓰기 유틸리티
-- `src/services/priceService.ts` — 가격 계산 엔진 (마진, MOQ, 세트수량, 오버라이드)
+- `src/services/priceService.ts` — 가격 계산 엔진 (마진, MOQ, 가격 단계, 오버라이드). 세트수량은 더 이상 여기서 파생 계산하지 않음 — 호출자(BomReview `applySetQuantities`)가 수량 자체에 박제
 - `src/services/uploadService.ts` — 외부 파일서버 익명 업로드 + 다운로드 URL (BOM 발주 첨부, 선적 AWB/Invoice)
 - `src/services/shipmentService.ts` — 선적 보드/진행 API + DTO 매핑 ([물류/선적](shipment.md) 전용)
 
@@ -38,7 +38,7 @@
 - `getCookie(name): string | null` — 쿠키 값 읽기.
 - `setCookie(name, value, maxAge?)` — 쿠키 설정 (기본: 1년, SameSite=Lax).
 
-### priceService (26개 내보내기 함수)
+### priceService (18개 내보내기 함수)
 주요 함수:
 - `formatPrice(price)` — 로케일 포맷 가격 문자열
 - `getPriceOptions(item)` — 정렬된 가격 목록 (Cut Tape 우선)
@@ -46,8 +46,10 @@
 - `updateItemQty(item, qty)` — 수량 변경 시 가격 재계산
 - `applyPackageSelection(item, price)` — 다른 패키지로 전환
 - `getSalePrice(item, globalMarginRate?)` — 마진 계층이 적용된 최종 판매가
-- `getSetAwarePrice(item, set, spare)` — 세트/예비수량 배수 반영 가격
-- `calculateMarginSummary(items, selected, ...)` — 집계 마진 통계
+- `getQuantityMultiplier(set?, spare?)` — 세트+예비수량 배수 (호출자가 수량 산출 시 사용)
+- `calculateMarginSummary(items, selected, globalMarginRate?)` — 집계 마진 통계. `selectedPrice.qty` × 단가/판매가의 단순 합 — 세트수량 파라미터 없음 (9d7bb87에서 제거)
+
+제거된 함수 (9d7bb87, 세트수량 박제 전환): `getEffectiveQty`, `getSetAwareCostTotal`, `getSetAwarePrice`, `getSetAwareSalePrice` — 세트수량을 즉석에서 파생 계산하던 계열. 이제 BomReview의 `applySetQuantities`가 행 수량을 `max(BOM수량 × (세트+예비), MOQ)`로 일괄 재설정하고, 모든 소계·합계·마진은 박제된 수량으로 단순 계산한다.
 
 ### uploadService
 - `uploadBomFile(file)` — BOM 발주 첨부 업로드 (`serviceType='bom'`). BomOrder/PurchaseOrderHistory(+Partner)가 공유.
@@ -73,6 +75,7 @@
 - **sessionStorage의 JWT:** 토큰이 탭별로 저장되어(sessionStorage, localStorage 아님) 각 탭이 독립적으로 인증한다.
 - **401 시 단일 재시도:** `authFetch`가 토큰 갱신을 1회 시도한 후 포기하고 리다이렉트. 일반적인 토큰 만료를 무한 루프 없이 처리.
 - **순수 함수 가격 서비스:** 모든 가격 계산이 클래스 메서드가 아닌 상태 없는 유틸리티 함수. 테스트와 조합이 용이.
+- **세트수량 박제 — 수량이 단일 진실 (9d7bb87):** 세트/예비수량을 가격 계산마다 곱해주던 `getSetAware*` 파생 계산 계열을 제거. 세트수량 변경 시점에 행 수량(`selectedPrice.qty`)에 한 번 반영(박제)하고, 이후 모든 계산은 그 수량을 그대로 신뢰한다 — 파생 계산과 저장값의 불일치 가능성 제거.
 - **Cut Tape 우선 정렬:** 소량 패키징 선호라는 비즈니스 요구를 반영하여 패키지 옵션에서 Cut Tape를 먼저 배치.
 
 ## Gotchas
@@ -81,6 +84,7 @@
 - `authFetch`는 401 이외의 에러를 throw하지 않는다 — 호출자가 직접 `res.ok`를 확인해야 한다.
 - 쿠키 `maxAge` 기본값이 1년 — UI 설정 쿠키가 장기간 유지된다.
 - `priceService`에 복잡한 가격 로직과 다양한 엣지 케이스가 있지만 유닛 테스트가 없다.
+- 저장된 `qty`(`sp_estimate_item.qty` / `selected_price.qty`)의 의미가 저장 주체에 따라 다르다 — vueline 저장본은 BOM 수량, 관리자(SmartBOM) 저장본은 박제된 실제 주문 수량. 구버전(수량 미박제) 문서는 BomReview에서 안내 배너 + [수량 일괄 반영]으로 마이그레이션한다.
 
 ## Sources
 

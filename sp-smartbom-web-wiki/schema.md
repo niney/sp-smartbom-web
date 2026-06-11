@@ -18,6 +18,7 @@
 - `services-api`: 인증, fetch 래퍼, 쿠키, 가격 계산, 파일 업로드
 - `routing-auth`: 라우트 구조, 역할 기반 접근, 사용자 신원
 - `ui-foundation`: 레이아웃, 공유 컴포넌트, 컴포저블, 스타일링
+- `pcb-review`: SamplePCB 쇼핑몰 PCB 제작 견적(장바구니)을 관리자가 조회·검토하고 견적서를 인쇄하는 PCB 모드 전용 모듈 (BOM/PCB 앱 모드 토글)
 
 ## Concepts
 
@@ -25,6 +26,7 @@
 - `role-based-access`: 4역할 시스템(ADMIN/MASTER_DEALER/PARTNER/GENERAL), 라우트 게이팅 + 물류/선적의 역할 교대 진행 + 마스터딜러 forcedRole — connects [routing-auth, rfq, purchase-orders, shipment, master-dealer]
 - `master-dealer-intermediation`: parent_mb_no 2단 중개 패턴(견적·발주·물류 동형), 0 센티넬, 마진 박제 — connects [master-dealer, rfq, purchase-orders, shipment]
 - `sso-auth`: SamplePCB PHP 백엔드와의 쿠키 기반 SSO — connects [services-api, routing-auth]
+- `set-quantity-stamping`: 세트수량 수량 박제(수량이 단일 진실) — applySetQuantities 양방향 재설정, getSetAware* 파생 계산 제거, sp_estimate_item.qty 의미가 저장 주체마다 다른 함정 — connects [bom, rfq, services-api]
 
 ## Article Structure
 
@@ -56,6 +58,7 @@
 
 ## Evolution Log
 
+- 2026-06-11: `pcb-review` 토픽 추가 — BOM/PCB 앱 모드 토글(`useAppMode`, localStorage `app_mode`)과 PCB 검토 리스트/상세/견적서 인쇄 모달. `set-quantity-stamping` 개념 추가 — 세트수량 수량 박제 전환(9d7bb87), getSetAware* 파생 계산 제거, 견적 비교 탭 적용→롤백(e278168→c7888f8) 이력, `sp_estimate_item.qty` 의미 차이 함정. `bom`/`rfq`/`services-api`에 박제 모델, `routing-auth`/`ui-foundation`에 PCB 라우트·모드 토글, `master-dealer`/`rfq`에 관리자 readonly 위임(77bcb73) 반영. `price-hierarchy` 세트수량 섹션을 박제 모델로 갱신.
 - 2026-06-07: `master-dealer` 토픽 + `master-dealer-intermediation` 개념 추가 — 관리자 ↔ 마스터딜러 ↔ 하위 협력사 2단 중개(견적/발주/물류), `parent_mb_no` 0 센티넬 계층, `selected_sub`/`margin_rate` 마진 박제. `role-based-access`를 4역할(MASTER_DEALER)+`forcedRole`로 확장, `price-hierarchy`에 마진 박제 추가. `rfq`/`purchase-orders`/`shipment`/`routing-auth`에 마스터딜러 분기·격리 교차참조, `shipment`에 주문건 그룹화(입고→출고) 반영. `doc/master-dealer*.md` 5개 전수 반영(10토픽/4개념).
 - 2026-06-05: `shipment`(물류/선적) 토픽 추가 — 발주서당 N선적·항목 단위 배정·6단계 역할 교대 진행. `services-api`에 `uploadService`/`shipmentService`, `routing-auth`에 `/shipment-tracking` 반영, `role-based-access`에 역할 교대 진행 패턴 추가. 본 schema.md 신규 생성(기존 8토픽/3개념 + shipment).
 - 2026-04-14: 초기 컴파일 (8 토픽, 3 개념, 51 소스).

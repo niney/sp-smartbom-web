@@ -10,8 +10,8 @@ UI 기반은 모든 기능 모듈에서 사용되는 공유 레이아웃 컴포�
 
 레이아웃:
 - `src/layouts/DefaultLayout.vue` — 메인 레이아웃: 고정 사이드바 (240px) + 상단바 + 콘텐츠 영역
-- `src/components/SideNav.vue` — 역할 필터링된 메뉴 항목이 있는 좌측 사이드바 네비게이션
-- `src/components/TopBar.vue` — 사용자 메뉴와 다크모드 토글이 있는 상단 헤더바
+- `src/components/SideNav.vue` — 역할·앱 모드(BOM/PCB)별로 필터링된 메뉴 항목이 있는 좌측 사이드바 네비게이션
+- `src/components/TopBar.vue` — BOM/PCB 모드 토글, 사용자 메뉴, 다크모드 토글이 있는 상단 헤더바
 
 UI 컴포넌트:
 - `src/components/ui/ToastMessage.vue` — 글로벌 토스트 알림 컴포넌트
@@ -19,6 +19,7 @@ UI 컴포넌트:
 - `src/components/ui/NumberInput.vue` — 숫자 입력 컴포넌트
 
 컴포저블:
+- `src/composables/useAppMode.ts` — BOM/PCB 앱 모드 전역 상태 (localStorage 저장)
 - `src/composables/useDarkMode.ts` — localStorage 저장 방식의 다크모드 토글
 - `src/composables/useResizePanel.ts` — 포인터 이벤트 기반 드래그 가능한 분할 패널 리사이저
 - `src/composables/useScrollSync.ts` — 이중 테이블 레이아웃용 스크롤 동기화 + 행 높이 매칭
@@ -33,20 +34,28 @@ UI 컴포넌트:
 
 - **모든 뷰 컴포넌트**가 이 레이아웃과 유틸리티를 사용
 - **useCurrentUser** — SideNav와 TopBar가 메뉴 필터링과 표시를 위해 사용자 상태 읽기
+- **useAppMode** — SideNav(모드별 메뉴 소스 선택)와 TopBar(모드 토글)가 공유. PCB 모드는 [pcb-review](pcb-review.md) 화면으로 연결
 - **cookieService** — BOM 화면들이 패널 상태 저장에 쿠키 사용 (UI 컴포넌트 자체는 아님)
 
 ## API Surface
 
 ### SideNav
-- 역할 필터링 메뉴 구조:
-  - 견적관리 그룹: 견적관리, BOM 검토, RFQ 내역
-  - 주문관리 그룹: BOM 발주, 발주 내역
-- 라우트 경로별 활성 상태 감지
+- 앱 모드(`useAppMode`)에 따라 메뉴 소스 전환:
+  - BOM 모드: 견적관리 그룹(BOM 검토, RFQ 내역), 주문관리 그룹(BOM 발주, 발주 내역, 물류/선적), 설정 그룹(마스터딜러 소속)
+  - PCB 모드: 견적관리 그룹(PCB 검토 — [pcb-review](pcb-review.md))
+- 역할(`UserRole`) 필터링: 자식 메뉴를 역할로 필터링 후 자식이 없는 그룹은 숨김
+- 라우트 경로별 활성 상태 감지 (메뉴 이름별 prefix 매칭)
 
 ### TopBar
+- BOM/PCB 모드 토글 (세그먼트 버튼) — `switchMode`가 `setMode` 후 모드 기본 경로로 이동 (BOM → `/bom-review`, PCB → `/pcb-review`)
 - 사용자 정보 표시 (이름 드롭다운)
 - 로그아웃 액션
 - 다크모드 토글
+
+### useAppMode
+- `mode: Ref<AppMode>` — 현재 앱 모드 (`'BOM' | 'PCB'`)
+- `setMode(next: AppMode): void` — 모드 전환
+- `localStorage.app_mode`에 저장, `watch`로 자동 동기화. 저장값이 `'PCB'`가 아니면 BOM으로 기본 설정
 
 ### useDarkMode
 - `isDark: Ref<boolean>` — 현재 테마 상태
@@ -81,13 +90,15 @@ UI 컴포넌트:
 ## Data
 
 - 다크모드: `localStorage.theme` (`'dark'` | `'light'`)
+- 앱 모드: `localStorage.app_mode` (`'BOM'` | `'PCB'`, 기본 BOM)
 - 토스트: 모듈 레벨 싱글톤 `ref<Toast | null>`
 - 리사이즈 패널: 기본 좌측 42%, 최소 18%, 최대 80%
 
 ## Key Decisions
 
 - **Tailwind CSS v4 + Vite 플러그인:** PostCSS 설정 없이 최신 Tailwind와 Vite 퍼스트클래스 통합 사용.
-- **공유 상태용 모듈 레벨 싱글톤:** `useDarkMode`, `useToast`, `useCurrentUser` 모두 모듈 스코프 ref 사용 — Pinia/Vuex 없이 사실상 글로벌 스토어.
+- **공유 상태용 모듈 레벨 싱글톤:** `useDarkMode`, `useToast`, `useCurrentUser`, `useAppMode` 모두 모듈 스코프 ref 사용 — Pinia/Vuex 없이 사실상 글로벌 스토어.
+- **모드 전환 = 메뉴 교체 + 라우트 이동:** BOM/PCB 모드는 라우트 가드가 아닌 UI 레벨(SideNav 메뉴 소스, TopBar 토글 시 기본 경로 push)에서만 분기 — 모드와 무관하게 URL 직접 접근은 가능.
 - **리사이즈에 포인터 이벤트 사용:** 마우스 이벤트 대신 `pointerdown/pointermove/pointerup` 사용으로 터치 입력 지원.
 - **한국어 상태 정규식 매칭:** 정규식 패턴으로 한국어 상태 문자열을 매칭하며, 우선순위 순서 적용 (취소가 발주보다 먼저 매칭).
 - **FontAwesome 아이콘:** `@fortawesome/vue-fontawesome`으로 트리쉐이킹된 솔리드 아이콘 사용, `main.ts`에서 전역 등록.
@@ -107,6 +118,7 @@ UI 컴포넌트:
 - `src/components/ui/ToastMessage.vue`
 - `src/components/ui/SelectBox.vue`
 - `src/components/ui/NumberInput.vue`
+- `src/composables/useAppMode.ts`
 - `src/composables/useDarkMode.ts`
 - `src/composables/useResizePanel.ts`
 - `src/composables/useScrollSync.ts`

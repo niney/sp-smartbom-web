@@ -16,7 +16,9 @@
 | 인증 또는 API 호출 디버깅 | [서비스 & API](topics/services-api.md) |
 | 라우트 추가 또는 역할 권한 변경 | [라우팅 & 인증](topics/routing-auth.md) |
 | 레이아웃, 네비게이션, 공유 컴포넌트 수정 | [UI 기반](topics/ui-foundation.md) |
+| PCB 제작 견적 조회/검토, BOM·PCB 모드 토글 작업 | [PCB 검토](topics/pcb-review.md) |
 | 가격/마진 로직 이해 | [가격 계층](concepts/price-hierarchy.md) |
+| 세트/예비수량, 주문수량(qty) 의미 관련 작업 | [세트수량 박제](concepts/set-quantity-stamping.md) |
 | 사용자 역할과 접근 권한 이해 | [역할 기반 접근](concepts/role-based-access.md) |
 | 2단 중개 격리·마진 박제 패턴 이해 | [마스터딜러 중개 구조](concepts/master-dealer-intermediation.md) |
 | 로그인/SSO 문제 디버깅 | [SSO 인증](concepts/sso-auth.md) |

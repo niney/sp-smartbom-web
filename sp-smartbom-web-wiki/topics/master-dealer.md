@@ -42,7 +42,10 @@ sp_estimate_document (견적서)
 - `src/router/index.ts` — `requiredRoles` + `rfq-history/:id`·`purchase-order-history/:itId` 역할별 동적 컴포넌트 분기
 - `src/components/SideNav.vue` — 마스터딜러 메뉴 + "설정 > 마스터딜러 소속"(ADMIN 전용)
 - `src/views/MasterDealerPartners.vue` — 관리자 소속 관리 화면
-- `src/views/RfqDetailMaster.vue` — 마스터딜러 RFQ 상세(하위 비교표·선정·마진)
+- `src/views/RfqDetailMaster.vue` — 마스터딜러 RFQ 상세(하위 비교표·선정·마진). `pedId`/`readonly` props로
+  관리자 보기 모드 겸용
+- `src/views/RfqDetail.vue` — 관리자 RFQ 상세. ADMIN이 마스터딜러 PED(`detail.masterDealer === true`) 진입 시
+  `RfqDetailMaster :readonly`로 위임 렌더
 - `src/views/PurchaseOrderDetailMaster.vue` — 마스터딜러 발주 상세
 - `src/components/bom/PartnerQuoteModal.vue` — `allowedMbNos` prop로 후보 제한
 - `src/views/ShipmentTracking.vue` + `.types.ts` — 물류 주문건 그룹(입고→출고)
@@ -121,6 +124,8 @@ sp_estimate_document (견적서)
 `estimate_price`=최종가(마진 포함) 합계로 갱신(RFQ 내역 리스트 표시용).
 
 **회원 식별**: 마스터딜러는 `g5_member.mb_1 = 'MASTER_DEALER'`(스키마 변경 없음, 기존 컬럼 사용).
+프론트는 `EstimateDetail.masterDealer?: boolean`(`src/views/RfqHistory.types.ts`)로 이 플래그를 수신해
+관리자 화면 분기에 사용한다.
 
 ## Key Decisions
 
@@ -139,6 +144,12 @@ sp_estimate_document (견적서)
   `① 하위에서 받기(입고)` → `② 관리자에 보내기(출고)`로 분리. 입고 전건 완료 전엔 출고를 흐리게 +
   안내(소프트 게이팅, 클릭은 허용).
 - **발주가 정책**: 마스터딜러가 하위에 내는 발주가 = 견적 하위 선정가 자동(수정 가능).
+- **관리자 하위 진행 가시화 — 화면 재사용(readonly 위임)** (`77bcb73`): 관리자가 RFQ 내역에서 마스터딜러
+  협력사 PED를 클릭하면 별도 화면을 만들지 않고 `RfqDetail`이 `RfqDetailMaster`를 `:ped-id` + `:readonly`로
+  위임 렌더한다. 하위 협력사 비교표·선정·마진을 그대로 보여주되 편집 UI(상태 변경 SelectBox, 견적요청/저장
+  버튼, 행 선택, 마진 입력, `PartnerQuoteModal`)는 숨기거나 비활성화하고 `pick`/`save`/`handleStatusChange`
+  등 액션에 readonly 가드를 둔다. "관리자는 하위 PED를 보지 않는다"는 격리 원칙은 **목록**에 유지되며,
+  상세 진입 시에만 읽기 전용으로 하위 진행 상태를 노출하는 예외다.
 
 ## Gotchas
 
@@ -154,6 +165,9 @@ sp_estimate_document (견적서)
 - **발주 단계 마진/재선정 UI 미사용**: POI `selected_sub_order_item_id`/`margin_rate`는 컬럼만 존재.
 - **물류 목록 공유 API**: `_searchWithPartnerOrders`는 발주 관리와 공유 — `masterDealerMbNo` 스코프
   추가가 다른 역할 동작을 깨지 않도록 주의.
+- **readonly 모드의 API 호출 차이**: `RfqDetailMaster`는 readonly(관리자 보기)에선 마스터딜러 본인 전용
+  `/api/masterDealerPartners/myPartners` 호출을 생략한다(관리자 토큰으로 호출하면 의미 없는/잘못된 결과).
+  `fetchAll` 수정 시 이 분기를 깨지 않도록 주의.
 
 ## Sources
 
@@ -165,6 +179,7 @@ sp_estimate_document (견적서)
 - `doc/flow-visual.html` (3자 레인 다이어그램)
 - `src/types/auth.ts`, `src/composables/useCurrentUser.ts`, `src/router/index.ts`, `src/components/SideNav.vue`
 - `src/views/MasterDealerPartners.vue`, `src/views/RfqDetailMaster.vue`, `src/views/PurchaseOrderDetailMaster.vue`
+- `src/views/RfqDetail.vue`, `src/views/RfqHistory.types.ts` (관리자 readonly 위임·`masterDealer` 플래그)
 - `src/components/bom/PartnerQuoteModal.vue`
 - `src/views/ShipmentTracking.vue`, `src/views/ShipmentTracking.types.ts`, `src/components/shipment/ShipmentListRowItem.vue`
 - `src/components/shipment/ShipmentDocBoard.vue`, `src/components/shipment/ShipmentPanel.vue`
