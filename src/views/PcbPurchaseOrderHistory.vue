@@ -5,12 +5,15 @@ import moment from 'moment'
 import { authFetch } from '../services/fetchService'
 import { statusStyle } from '../utils/statusStyle'
 import { useCurrentUser } from '../composables/useCurrentUser'
+import { useToast } from '../composables/useToast'
+import ToastMessage from '../components/ui/ToastMessage.vue'
 import { resolveFileName } from '../types/pcbCart'
 import type { PcbPartnerOrderDoc } from '../types/pcbPartnerOrderDoc'
 import { partnerLabelOf, senderLabelOf } from '../types/pcbPartnerOrderDoc'
 
 const router = useRouter()
 const { role, user } = useCurrentUser()
+const { showToast } = useToast()
 
 const searchServerUrl = import.meta.env.VITE_SEARCH_SERVER_URL
 const samplepcbUrl = import.meta.env.VITE_SAMPLEPCB_URL
@@ -82,6 +85,34 @@ const goDetail = (doc: PcbPartnerOrderDoc) => {
   router.push({ name: 'PcbPurchaseOrderDetail', params: { id: String(doc.id) } })
 }
 
+// 발주 취소 — 발주 주체만(관리자=전체, MD=본인이 낸 재발주). 판매가/선정 상태는 건드리지 않음.
+const canCancel = (doc: PcbPartnerOrderDoc) => isAdmin.value || isOutboundRow(doc)
+const showCancelColumn = computed(() => isAdmin.value || isMasterDealer.value)
+const canceling = ref(false)
+
+const cancelDoc = async (doc: PcbPartnerOrderDoc) => {
+  const shipWarn = doc.shipmentCount > 0 ? `\n진행 중인 선적 ${doc.shipmentCount}건(첨부 포함)도 함께 삭제됩니다.` : ''
+  if (!confirm(`${partnerLabelOf(doc)} 발주(#${doc.id})를 취소합니다.${shipWarn}\n되돌릴 수 없습니다.`)) return
+  if (canceling.value) return
+  canceling.value = true
+  try {
+    const res = await authFetch(`${searchServerUrl}/api/spPcbPartnerOrderDocs/${doc.id}`, { method: 'DELETE' })
+    const json: { result: boolean; message?: string } = await res.json()
+    if (!json.result) {
+      showToast(json.message || '발주 취소에 실패했습니다.', 'error')
+      return
+    }
+    showToast(`발주(#${doc.id})를 취소했습니다.`, 'success')
+    fetchDocs()
+  } catch (e) {
+    showToast(e instanceof Error ? e.message : '발주 취소에 실패했습니다.', 'error')
+  } finally {
+    canceling.value = false
+  }
+}
+
+const tableColspan = computed(() => 9 + (isMasterDealer.value ? 1 : 0) + (showCancelColumn.value ? 1 : 0))
+
 onMounted(fetchDocs)
 </script>
 
@@ -139,14 +170,15 @@ onMounted(fetchDocs)
             <th class="px-4 py-3 font-medium w-24">상태</th>
             <th class="px-4 py-3 font-medium text-center w-28">선적</th>
             <th class="px-4 py-3 font-medium w-28">발주일</th>
+            <th v-if="showCancelColumn" class="px-4 py-3 font-medium text-center w-20">관리</th>
           </tr>
         </thead>
         <tbody class="divide-y divide-gray-100 dark:divide-gray-700">
           <tr v-if="loading">
-            <td :colspan="isMasterDealer ? 10 : 9" class="px-4 py-12 text-center text-gray-400">불러오는 중...</td>
+            <td :colspan="tableColspan" class="px-4 py-12 text-center text-gray-400">불러오는 중...</td>
           </tr>
           <tr v-else-if="docs.length === 0">
-            <td :colspan="isMasterDealer ? 10 : 9" class="px-4 py-12 text-center text-gray-400">데이터가 없습니다.</td>
+            <td :colspan="tableColspan" class="px-4 py-12 text-center text-gray-400">데이터가 없습니다.</td>
           </tr>
           <tr
             v-else
@@ -197,6 +229,17 @@ onMounted(fetchDocs)
               <span v-else class="text-gray-700 dark:text-gray-300">{{ doc.doneCount }}/{{ doc.shipmentCount }} 완료</span>
             </td>
             <td class="px-4 py-3 text-gray-500 dark:text-gray-400 whitespace-nowrap">{{ formatDate(doc.writeDate) }}</td>
+            <td v-if="showCancelColumn" class="px-4 py-3 text-center">
+              <button
+                v-if="canCancel(doc)"
+                @click.stop="cancelDoc(doc)"
+                :disabled="canceling"
+                class="cursor-pointer rounded-lg border border-red-200 bg-red-50 px-3 py-1 text-xs font-medium text-red-600 hover:bg-red-100 disabled:opacity-50 dark:border-red-500/30 dark:bg-red-500/10 dark:text-red-400 dark:hover:bg-red-500/20"
+              >
+                취소
+              </button>
+              <span v-else class="text-xs text-gray-400">-</span>
+            </td>
           </tr>
         </tbody>
       </table>
@@ -235,5 +278,7 @@ onMounted(fetchDocs)
         다음
       </button>
     </div>
+
+    <ToastMessage />
   </div>
 </template>

@@ -15,6 +15,7 @@ import { uploadBomFile } from '../services/uploadService'
 import type { PcbCartDetail } from '../types/pcbCart'
 import type { Partner } from '../types/bom'
 import type { PcbPartnerOrderDoc } from '../types/pcbPartnerOrderDoc'
+import { partnerLabelOf } from '../types/pcbPartnerOrderDoc'
 import { SPEC_ROWS, rowValue, isRowVisible, resolveCompanyName, resolveFileName } from '../types/pcbCart'
 
 const route = useRoute()
@@ -172,7 +173,7 @@ const confirmDirectPrice = async () => {
   }
 }
 
-// PCB 발주 (협력사 발주서 — 선정 협력사 대상, 같은 협력사 재발주 시 갱신)
+// PCB 발주 (협력사 발주서 — RFQ 행 또는 임의 협력사 직접 발주, 같은 협력사 재발주 시 갱신)
 const orderDocs = ref<PcbPartnerOrderDoc[]>([])
 const orderModalOpen = ref(false)
 const orderTarget = ref<PcbPartnerOrderRow | null>(null)
@@ -190,9 +191,42 @@ const fetchOrderDocs = async () => {
   }
 }
 
+// 직접 발주 — RFQ 무관 임의 협력사 선택 (협력사 변경 = 기존 발주 취소 후 새 협력사 발주)
+const directPartners = ref<Partner[]>([])
+const directOrderMbNo = ref('')
+
+const fetchDirectPartners = async () => {
+  try {
+    const res = await fetch(`${samplepcbUrl}/api/partner?w=rpl`, { method: 'GET', credentials: 'include' })
+    const json: { result: boolean; data?: Partner[] } = await res.json()
+    directPartners.value = json.result && Array.isArray(json.data) ? json.data : []
+  } catch {
+    directPartners.value = []
+  }
+}
+
+const directPartnerOptions = computed(() =>
+  directPartners.value.map(p => ({ value: p.mb_no, label: p.mb_2 || p.mb_name || p.mb_no })),
+)
+
+const openDirectOrderModal = () => {
+  if (!directOrderMbNo.value) return
+  orderTarget.value = null
+  orderModalOpen.value = true
+}
+
+// 발주 모달 대상 — RFQ 행(orderTarget) 우선, 없으면 직접 발주 선택(directOrderMbNo)
+const orderMbNo = computed(() =>
+  orderTarget.value?.partnerMbNo ?? (directOrderMbNo.value ? Number(directOrderMbNo.value) : null))
+const orderLabel = computed(() => {
+  if (orderTarget.value) return partnerLabel(orderTarget.value)
+  const p = directPartners.value.find(p => p.mb_no === directOrderMbNo.value)
+  return p ? (p.mb_2 || p.mb_name || p.mb_no) : ''
+})
+
 const orderModalInitial = computed(() => {
-  if (!orderTarget.value) return null
-  const doc = orderDocOf(orderTarget.value.partnerMbNo)
+  if (orderMbNo.value == null) return null
+  const doc = orderDocOf(orderMbNo.value)
   if (!doc) return null
   return {
     orderPrice: doc.orderPrice,
@@ -209,7 +243,7 @@ const openOrderModal = (po: PcbPartnerOrderRow) => {
 }
 
 const submitOrder = async (payload: PcbOrderSubmit) => {
-  if (!orderTarget.value || ordering.value) return
+  if (orderMbNo.value == null || ordering.value) return
   ordering.value = true
   try {
     let files: { uploadFileName: string; originFileName: string; pathToken: string; size: number }[] | null = null
@@ -226,7 +260,7 @@ const submitOrder = async (payload: PcbOrderSubmit) => {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         itId,
-        mbNo: orderTarget.value.partnerMbNo,
+        mbNo: orderMbNo.value,
         orderPrice: payload.orderPrice,
         paymentTerms: payload.paymentTerms || null,
         remittedAt: payload.remitted ? new Date().toISOString() : null,
@@ -240,14 +274,38 @@ const submitOrder = async (payload: PcbOrderSubmit) => {
       showToast(json.message || 'PCB 발주에 실패했습니다.', 'error')
       return
     }
-    showToast(`${partnerLabel(orderTarget.value)} 발주 완료 — 발주가 ${payload.orderPrice.toLocaleString('ko-KR')}원`, 'success')
+    showToast(`${orderLabel.value} 발주 완료 — 발주가 ${payload.orderPrice.toLocaleString('ko-KR')}원`, 'success')
     orderModalOpen.value = false
     orderTarget.value = null
+    directOrderMbNo.value = ''
     fetchOrderDocs()
   } catch (e) {
     showToast(e instanceof Error ? e.message : 'PCB 발주에 실패했습니다.', 'error')
   } finally {
     ordering.value = false
+  }
+}
+
+// 발주 취소 — 판매가/선정 상태는 건드리지 않음 (협력사 변경: 취소 후 새 협력사 발주)
+const cancelingOrderDoc = ref(false)
+const cancelOrderDoc = async (doc: PcbPartnerOrderDoc) => {
+  const shipWarn = doc.shipmentCount > 0 ? `\n진행 중인 선적 ${doc.shipmentCount}건(첨부 포함)도 함께 삭제됩니다.` : ''
+  if (!confirm(`${partnerLabelOf(doc)} 발주를 취소합니다.${shipWarn}\n판매가/선정 상태는 변경되지 않습니다. 되돌릴 수 없습니다.`)) return
+  if (cancelingOrderDoc.value) return
+  cancelingOrderDoc.value = true
+  try {
+    const res = await authFetch(`${searchServerUrl}/api/spPcbPartnerOrderDocs/${doc.id}`, { method: 'DELETE' })
+    const json: { result: boolean; message?: string } = await res.json()
+    if (!json.result) {
+      showToast(json.message || '발주 취소에 실패했습니다.', 'error')
+      return
+    }
+    showToast(`${partnerLabelOf(doc)} 발주를 취소했습니다.`, 'success')
+    fetchOrderDocs()
+  } catch (e) {
+    showToast(e instanceof Error ? e.message : '발주 취소에 실패했습니다.', 'error')
+  } finally {
+    cancelingOrderDoc.value = false
   }
 }
 
@@ -284,6 +342,7 @@ onMounted(() => {
   fetchDetail()
   fetchPartnerOrders()
   fetchOrderDocs()
+  fetchDirectPartners()
 })
 
 // 견적상태(it_24) 변경 — 견적접수/견적확인중/견적완료
@@ -609,14 +668,33 @@ const requestRow = computed(() => {
                     선정 취소
                   </button>
                 </div>
-                <button
-                  v-else-if="!hasSelectedPartner"
-                  @click="openSelectModal(po)"
-                  class="cursor-pointer rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-1 text-xs font-medium text-emerald-600 hover:bg-emerald-100 dark:border-emerald-500/30 dark:bg-emerald-500/10 dark:text-emerald-400 dark:hover:bg-emerald-500/20"
-                >
-                  선정
-                </button>
-                <span v-else class="text-xs text-gray-400">-</span>
+                <div v-else class="flex flex-col items-center gap-1">
+                  <button
+                    v-if="!hasSelectedPartner"
+                    @click="openSelectModal(po)"
+                    class="cursor-pointer rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-1 text-xs font-medium text-emerald-600 hover:bg-emerald-100 dark:border-emerald-500/30 dark:bg-emerald-500/10 dark:text-emerald-400 dark:hover:bg-emerald-500/20"
+                  >
+                    선정
+                  </button>
+                  <button
+                    v-if="!orderDocOf(po.partnerMbNo)"
+                    @click="openOrderModal(po)"
+                    class="cursor-pointer rounded-lg border border-indigo-200 bg-indigo-50 px-3 py-1 text-xs font-medium text-indigo-600 hover:bg-indigo-100 dark:border-indigo-500/30 dark:bg-indigo-500/10 dark:text-indigo-400 dark:hover:bg-indigo-500/20"
+                  >
+                    발주
+                  </button>
+                  <template v-else>
+                    <span class="inline-block rounded-full bg-indigo-100 px-2.5 py-0.5 text-xs font-medium text-indigo-700 dark:bg-indigo-500/15 dark:text-indigo-400">
+                      발주됨
+                    </span>
+                    <button
+                      @click="openOrderModal(po)"
+                      class="cursor-pointer text-[11px] text-gray-400 underline hover:text-indigo-500 dark:hover:text-indigo-400"
+                    >
+                      발주 수정
+                    </button>
+                  </template>
+                </div>
               </td>
             </tr>
           </tbody>
@@ -624,10 +702,29 @@ const requestRow = computed(() => {
       </div>
 
       <!-- PCB 발주 현황 -->
-      <div v-if="orderDocs.length > 0" class="mb-4 rounded-lg border border-gray-200 bg-white dark:border-gray-700 dark:bg-gray-900">
-        <h2 class="border-b border-gray-200 px-4 py-3 text-sm font-bold text-gray-900 dark:border-gray-700 dark:text-white">
-          PCB 발주 현황 ({{ orderDocs.length }})
-        </h2>
+      <div class="mb-4 rounded-lg border border-gray-200 bg-white dark:border-gray-700 dark:bg-gray-900">
+        <div class="flex items-center justify-between border-b border-gray-200 px-4 py-3 dark:border-gray-700">
+          <h2 class="text-sm font-bold text-gray-900 dark:text-white m-0">
+            PCB 발주 현황 ({{ orderDocs.length }})
+          </h2>
+          <div class="flex items-center gap-2">
+            <SelectBox
+              :model-value="directOrderMbNo"
+              :options="directPartnerOptions"
+              placeholder="협력사 선택"
+              auto-width
+              @update:model-value="directOrderMbNo = $event"
+            />
+            <button
+              @click="openDirectOrderModal"
+              :disabled="!directOrderMbNo"
+              title="RFQ 없이 임의 협력사에 직접 발주합니다. 판매가/선정 상태에는 영향이 없습니다."
+              class="cursor-pointer rounded-lg border border-indigo-200 bg-indigo-50 px-3 py-1.5 text-xs font-medium text-indigo-600 hover:bg-indigo-100 disabled:opacity-50 disabled:cursor-not-allowed dark:border-indigo-500/30 dark:bg-indigo-500/10 dark:text-indigo-400 dark:hover:bg-indigo-500/20"
+            >
+              직접 발주
+            </button>
+          </div>
+        </div>
         <table class="w-full text-sm text-left">
           <thead class="bg-gray-50 text-gray-600 border-b border-gray-200 dark:bg-gray-800 dark:text-gray-400 dark:border-gray-700">
             <tr>
@@ -639,10 +736,13 @@ const requestRow = computed(() => {
               <th class="px-4 py-2 font-medium w-28">납기일</th>
               <th class="px-4 py-2 font-medium w-28 text-center">선적</th>
               <th class="px-4 py-2 font-medium w-28">발주일</th>
-              <th class="px-4 py-2 font-medium w-24 text-center">상세</th>
+              <th class="px-4 py-2 font-medium w-32 text-center">상세</th>
             </tr>
           </thead>
           <tbody class="divide-y divide-gray-100 dark:divide-gray-700">
+            <tr v-if="orderDocs.length === 0">
+              <td colspan="9" class="px-4 py-8 text-center text-gray-400">발주 내역이 없습니다.</td>
+            </tr>
             <tr v-for="doc in orderDocs" :key="doc.id">
               <td class="px-4 py-2 text-gray-900 dark:text-white">{{ doc.partnerCompanyName || doc.partnerName || doc.mbNo }}</td>
               <td class="px-4 py-2">
@@ -666,12 +766,21 @@ const requestRow = computed(() => {
               </td>
               <td class="px-4 py-2 text-gray-500 dark:text-gray-400">{{ doc.writeDate ? moment(doc.writeDate).format('YYYY-MM-DD') : '-' }}</td>
               <td class="px-4 py-2 text-center">
-                <button
-                  @click="router.push({ name: 'PcbPurchaseOrderDetail', params: { id: String(doc.id) } })"
-                  class="cursor-pointer rounded-lg border border-gray-200 px-3 py-1 text-xs font-medium text-gray-600 hover:bg-gray-50 dark:border-gray-600 dark:text-gray-400 dark:hover:bg-gray-700"
-                >
-                  발주서
-                </button>
+                <div class="flex items-center justify-center gap-1">
+                  <button
+                    @click="router.push({ name: 'PcbPurchaseOrderDetail', params: { id: String(doc.id) } })"
+                    class="cursor-pointer rounded-lg border border-gray-200 px-3 py-1 text-xs font-medium text-gray-600 hover:bg-gray-50 dark:border-gray-600 dark:text-gray-400 dark:hover:bg-gray-700"
+                  >
+                    발주서
+                  </button>
+                  <button
+                    @click="cancelOrderDoc(doc)"
+                    :disabled="cancelingOrderDoc"
+                    class="cursor-pointer rounded-lg border border-red-200 bg-red-50 px-3 py-1 text-xs font-medium text-red-600 hover:bg-red-100 disabled:opacity-50 dark:border-red-500/30 dark:bg-red-500/10 dark:text-red-400 dark:hover:bg-red-500/20"
+                  >
+                    취소
+                  </button>
+                </div>
               </td>
             </tr>
           </tbody>
@@ -753,7 +862,7 @@ const requestRow = computed(() => {
     <!-- PCB 발주 모달 -->
     <PcbOrderModal
       :is-open="orderModalOpen"
-      :partner-label="orderTarget ? partnerLabel(orderTarget) : ''"
+      :partner-label="orderLabel"
       :quote-price="orderTarget?.price"
       :initial="orderModalInitial"
       :submitting="ordering"
