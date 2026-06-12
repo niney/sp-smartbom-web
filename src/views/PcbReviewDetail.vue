@@ -49,6 +49,9 @@ const partnerOrders = ref<PcbPartnerOrderRow[]>([])
 const assignedMbNos = computed(() => partnerOrders.value.map(o => o.partnerMbNo))
 const hasSelectedPartner = computed(() => partnerOrders.value.some(o => o.isSelectPartner === 1))
 
+// 견적완료인데 선정 협력사가 없으면 직접 처리(직접 가격설정 또는 수동 완료) 건
+const isDirectProcessed = computed(() => detail.value?.it24 === '견적완료' && !hasSelectedPartner.value)
+
 // 협력사 최종 선정
 const selectModalOpen = ref(false)
 const selectTarget = ref<PcbPartnerOrderRow | null>(null)
@@ -121,6 +124,51 @@ const unselectPartner = async (po: PcbPartnerOrderRow) => {
     showToast(e instanceof Error ? e.message : '선정 취소에 실패했습니다.', 'error')
   } finally {
     selecting.value = false
+  }
+}
+
+// 직접 가격설정 — 협력사 견적요청 없이 관리자가 판매가를 바로 책정 (선정과 동일 전파, 스냅샷 없음)
+const directPriceModalOpen = ref(false)
+const directPriceInput = ref('')
+const directPricing = ref(false)
+
+const openDirectPriceModal = () => {
+  const current = detail.value?.priceSummary?.sellPrice ?? 0
+  directPriceInput.value = current > 0 ? current.toLocaleString('ko-KR') : ''
+  directPriceModalOpen.value = true
+}
+
+const formatDirectPriceInput = () => {
+  const num = Number(directPriceInput.value.replace(/[^0-9]/g, ''))
+  directPriceInput.value = num > 0 ? num.toLocaleString('ko-KR') : ''
+}
+
+const confirmDirectPrice = async () => {
+  const sellPrice = Number(directPriceInput.value.replace(/[^0-9]/g, ''))
+  if (!sellPrice) {
+    showToast('판매가를 입력해주세요.', 'error')
+    return
+  }
+  if (directPricing.value) return
+  directPricing.value = true
+  try {
+    const res = await authFetch(`${searchServerUrl}/api/spPcbPartnerOrders/byItId/${encodeURIComponent(itId)}/sellPrice`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ sellPrice }),
+    })
+    const json: { result: boolean; message?: string } = await res.json()
+    if (!json.result) {
+      showToast(json.message || '판매가 설정에 실패했습니다.', 'error')
+      return
+    }
+    showToast(`판매가 ${sellPrice.toLocaleString('ko-KR')}원 반영 — 견적상태 '견적완료' 전환`, 'success')
+    directPriceModalOpen.value = false
+    fetchDetail()
+  } catch (e) {
+    showToast(e instanceof Error ? e.message : '판매가 설정에 실패했습니다.', 'error')
+  } finally {
+    directPricing.value = false
   }
 }
 
@@ -402,6 +450,19 @@ const requestRow = computed(() => {
       <div class="ml-auto flex items-center gap-2">
         <button
           v-if="detail"
+          @click="openDirectPriceModal"
+          :disabled="hasSelectedPartner"
+          :title="hasSelectedPartner ? '선정된 협력사가 있습니다. 선정 취소 후 변경하세요.' : '협력사 견적요청 없이 판매가를 직접 책정합니다.'"
+          class="cursor-pointer rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors border-amber-200 bg-amber-50 text-amber-600 hover:bg-amber-100 disabled:opacity-50 disabled:cursor-not-allowed dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-400 dark:hover:bg-amber-500/20"
+        >
+          <svg class="inline w-3.5 h-3.5 mr-1 -mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="1.5">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M9.568 3H5.25A2.25 2.25 0 003 5.25v4.318c0 .597.237 1.17.659 1.591l9.581 9.581c.699.699 1.78.872 2.607.33a18.095 18.095 0 005.223-5.223c.542-.827.369-1.908-.33-2.607L11.16 3.66A2.25 2.25 0 009.568 3z" />
+            <path stroke-linecap="round" stroke-linejoin="round" d="M6 6h.008v.008H6V6z" />
+          </svg>
+          직접 가격설정
+        </button>
+        <button
+          v-if="detail"
           @click="openPartnerModal"
           class="cursor-pointer rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors border-emerald-200 bg-emerald-50 text-emerald-600 hover:bg-emerald-100 dark:border-emerald-500/30 dark:bg-emerald-500/10 dark:text-emerald-400 dark:hover:bg-emerald-500/20"
         >
@@ -442,7 +503,14 @@ const requestRow = computed(() => {
           </div>
           <div>
             <div class="text-xs text-gray-500 dark:text-gray-400">견적상태</div>
-            <div class="mt-1 text-sm text-gray-900 dark:text-white">{{ detail.it24 || '-' }}</div>
+            <div class="mt-1 flex items-center gap-1.5 text-sm text-gray-900 dark:text-white">
+              <span>{{ detail.it24 || '-' }}</span>
+              <span
+                v-if="isDirectProcessed"
+                class="rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-medium text-amber-700 dark:bg-amber-500/15 dark:text-amber-300"
+                title="협력사 선정 없이 완료 처리된 견적입니다."
+              >직접 처리</span>
+            </div>
           </div>
           <div>
             <div class="text-xs text-gray-500 dark:text-gray-400">카트 ID</div>
@@ -739,6 +807,53 @@ const requestRow = computed(() => {
             class="cursor-pointer rounded-lg bg-emerald-600 px-4 py-2 text-sm font-medium text-white hover:bg-emerald-700 disabled:opacity-50 dark:hover:bg-emerald-500"
           >
             선정 확정
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- 직접 가격설정 모달 -->
+    <div
+      v-if="directPriceModalOpen"
+      class="fixed inset-0 z-50 flex items-center justify-center"
+      style="background: rgba(0,0,0,0.6);"
+      @click.self="directPriceModalOpen = false"
+    >
+      <div class="w-[420px] max-w-[90vw] rounded-xl bg-white p-5 shadow-2xl dark:bg-[#1a1d23]">
+        <h3 class="text-base font-semibold text-gray-900 dark:text-white m-0">직접 가격설정</h3>
+        <p class="mt-1 mb-4 text-xs text-gray-500 dark:text-gray-400 m-0">
+          협력사 견적요청 없이 판매가를 직접 책정합니다. 상품/카트(주문서 포함)에 반영되고 견적상태가 '견적완료'로 전환됩니다.
+        </p>
+        <dl class="mb-4 space-y-1.5 rounded-lg bg-gray-50 p-3 text-sm dark:bg-gray-800">
+          <div class="flex gap-3">
+            <dt class="w-24 text-gray-500 dark:text-gray-400">현재 공급가</dt>
+            <dd class="tabular-nums text-gray-900 dark:text-white">
+              {{ detail?.priceSummary?.sellPrice ? detail.priceSummary.sellPrice.toLocaleString('ko-KR') + '원' : '-' }}
+            </dd>
+          </div>
+        </dl>
+        <label class="mb-1 block text-xs text-gray-500 dark:text-gray-400">판매가(원) — 고객 견적서에 반영되는 최종 가격</label>
+        <input
+          v-model="directPriceInput"
+          @blur="formatDirectPriceInput"
+          type="text"
+          inputmode="numeric"
+          placeholder="0"
+          class="w-full rounded-lg border border-gray-200 bg-white px-3 py-2 text-right text-sm tabular-nums text-gray-900 dark:border-gray-600 dark:bg-gray-800 dark:text-white"
+        />
+        <div class="mt-4 flex justify-end gap-2">
+          <button
+            @click="directPriceModalOpen = false"
+            class="cursor-pointer rounded-lg px-4 py-2 text-sm font-medium text-gray-500 hover:bg-gray-100 hover:text-gray-700 dark:text-gray-400 dark:hover:bg-white/10 dark:hover:text-white"
+          >
+            취소
+          </button>
+          <button
+            @click="confirmDirectPrice"
+            :disabled="directPricing"
+            class="cursor-pointer rounded-lg bg-amber-600 px-4 py-2 text-sm font-medium text-white hover:bg-amber-700 disabled:opacity-50 dark:hover:bg-amber-500"
+          >
+            가격 설정
           </button>
         </div>
       </div>

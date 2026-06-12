@@ -55,10 +55,15 @@ interface ShopCart {
   memberHp: string
   partnerOrderCount: number
   orderDocCount: number
+  selectedCount: number
 }
 
 const hasPartnerData = (cart: ShopCart) =>
   (cart.partnerOrderCount ?? 0) > 0 || (cart.orderDocCount ?? 0) > 0
+
+// 견적완료인데 선정 협력사가 없으면 직접 처리(직접 가격설정 또는 수동 완료) 건
+const isDirectProcessed = (cart: ShopCart) =>
+  cart.itemEstimateStatus === '견적완료' && (cart.selectedCount ?? 0) === 0
 
 interface CartSearchResponse {
   result: boolean
@@ -344,6 +349,11 @@ onMounted(fetchCarts)
                 {{ cart.itemEstimateStatus }}
               </span>
               <span v-else class="text-gray-400">-</span>
+              <span
+                v-if="isDirectProcessed(cart)"
+                class="ml-1 inline-block rounded-full bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-700 dark:bg-amber-500/15 dark:text-amber-300"
+                title="협력사 선정 없이 완료 처리된 견적입니다."
+              >직접</span>
             </td>
             <td class="px-4 py-3 text-gray-500 dark:text-gray-400">{{ formatDate(cart.ctTime) }}</td>
           </tr>
