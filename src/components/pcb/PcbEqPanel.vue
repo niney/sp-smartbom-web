@@ -5,7 +5,7 @@ import { authFetch } from '../../services/fetchService'
 import { uploadBomFile, getBomFileDownloadUrl, type BomUploadFileInfo } from '../../services/uploadService'
 import { useToast } from '../../composables/useToast'
 import { statusStyle } from '../../utils/statusStyle'
-import { EQ_STATUSES, eqActionFor, eqStatusIndex, EQ_ROLE_LABEL, type EqRole } from '../../types/pcbEqWorkflow'
+import { EQ_STATUSES, eqActionFor, eqStatusIndex, EQ_ROLE_LABEL, eqRevertFor, type EqRole } from '../../types/pcbEqWorkflow'
 
 interface EqFile {
   id: number
@@ -145,6 +145,16 @@ const productionComplete = () => doAction('production-complete', '생산을 완�
 
 // 다음 행동 주체 안내 (대기 중일 때)
 const waitingFor = computed(() => (action.value ? EQ_ROLE_LABEL[action.value.actor] : null))
+
+// 한 칸 되돌리기 — 현재 상태를 만든 주체가 직전으로 (실수 정정)
+const revertInfo = computed(() => eqRevertFor(props.status))
+const canRevert = computed(() => revertInfo.value != null && props.myRole != null && revertInfo.value.actor === props.myRole)
+const revert = () => {
+  const r = revertInfo.value
+  if (!r || submitting.value) return
+  if (!window.confirm(`'${r.label}' — 상태를 '${props.status}'에서 '${r.to}'(으)로 되돌립니다. 계속하시겠습니까?`)) return
+  doAction('revert', `${r.label} 완료`)
+}
 </script>
 
 <template>
@@ -244,6 +254,15 @@ const waitingFor = computed(() => (action.value ? EQ_ROLE_LABEL[action.value.act
       <div v-else class="rounded-lg border border-gray-200 bg-gray-50 px-3 py-2 text-xs text-gray-500 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-400">
         <template v-if="waitingFor">{{ waitingFor }}의 처리를 기다리고 있습니다.</template>
         <template v-else>진행 대기 중입니다.</template>
+      </div>
+
+      <!-- 되돌리기 (현재 상태를 만든 주체의 실수 정정) -->
+      <div v-if="canRevert" class="mt-2 text-right">
+        <button
+          @click="revert"
+          :disabled="submitting"
+          class="cursor-pointer text-xs text-gray-400 underline hover:text-red-500 disabled:opacity-50 dark:hover:text-red-400"
+        >↩ {{ revertInfo?.label }}</button>
       </div>
 
       <!-- EQ / Working 첨부 -->

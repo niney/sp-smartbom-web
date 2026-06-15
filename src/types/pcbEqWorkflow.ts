@@ -43,6 +43,27 @@ export function eqStatusIndex(status: string): number {
   return i < 0 ? 0 : i
 }
 
+// 한 칸 되돌리기(revert) — 현재 상태를 직전으로. actor = 그 상태로 진입시킨 전이의 주체(되돌릴 수 있는 사람).
+export interface EqRevert {
+  actor: EqRole
+  to: string
+  label: string
+}
+export function eqRevertFor(status: string): EqRevert | null {
+  switch (status) {
+    case 'EQ승인요청':
+      return { actor: 'RECEIVER', to: '발주접수', label: 'EQ 요청 취소' }
+    case 'EQ완료':
+      return { actor: 'ORDERER', to: 'EQ승인요청', label: '승인 취소' }
+    case '생산시작':
+      return { actor: 'RECEIVER', to: 'EQ완료', label: '생산시작 취소' }
+    case '생산완료':
+      return { actor: 'RECEIVER', to: '생산시작', label: '생산완료 취소' }
+    default:
+      return null
+  }
+}
+
 export const EQ_ROLE_LABEL: Record<EqRole, string> = {
   RECEIVER: '수주 협력사',
   ORDERER: '발주 주체',
