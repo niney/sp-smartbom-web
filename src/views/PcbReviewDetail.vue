@@ -11,7 +11,7 @@ import PcbEstimatePrintModal from '../components/pcb/PcbEstimatePrintModal.vue'
 import PartnerQuoteModal from '../components/bom/PartnerQuoteModal.vue'
 import PcbOrderModal from '../components/pcb/PcbOrderModal.vue'
 import type { PcbOrderSubmit } from '../components/pcb/PcbOrderModal.vue'
-import { uploadBomFile } from '../services/uploadService'
+import { uploadBomFile, getBomFileDownloadUrl } from '../services/uploadService'
 import type { PcbCartDetail } from '../types/pcbCart'
 import type { Partner } from '../types/bom'
 import type { PcbPartnerOrderDoc } from '../types/pcbPartnerOrderDoc'
@@ -45,6 +45,7 @@ interface PcbPartnerOrderRow {
   memo: string | null
   writeDate: string
   modifyDate: string | null
+  files?: { id: number; uploadFileName: string; originFileName: string; pathToken: string; size: number; fileType: string | null }[]
 }
 const partnerOrders = ref<PcbPartnerOrderRow[]>([])
 const assignedMbNos = computed(() => partnerOrders.value.map(o => o.partnerMbNo))
@@ -616,6 +617,7 @@ const requestRow = computed(() => {
               <th class="px-4 py-2 font-medium w-32">상태</th>
               <th class="px-4 py-2 font-medium text-right w-32">견적가</th>
               <th class="px-4 py-2 font-medium">메모</th>
+              <th class="px-4 py-2 font-medium w-36">견적서</th>
               <th class="px-4 py-2 font-medium w-28">접수일</th>
               <th class="px-4 py-2 font-medium w-28">견적일</th>
               <th class="px-4 py-2 font-medium w-24 text-center">선정</th>
@@ -633,6 +635,20 @@ const requestRow = computed(() => {
                 {{ po.price != null ? po.price.toLocaleString('ko-KR') + '원' : '-' }}
               </td>
               <td class="px-4 py-2 text-gray-700 dark:text-gray-300" style="word-break: break-word">{{ po.memo || '-' }}</td>
+              <td class="px-4 py-2">
+                <template v-if="po.files && po.files.length">
+                  <a
+                    v-for="f in po.files"
+                    :key="f.id"
+                    :href="getBomFileDownloadUrl(f.pathToken)"
+                    class="block text-xs text-indigo-600 hover:underline dark:text-indigo-400"
+                    style="word-break: break-all"
+                    target="_blank"
+                    rel="noopener"
+                  >{{ f.originFileName }}</a>
+                </template>
+                <span v-else class="text-gray-400">-</span>
+              </td>
               <td class="px-4 py-2 text-gray-500 dark:text-gray-400">{{ po.writeDate ? moment(po.writeDate).format('YYYY-MM-DD') : '-' }}</td>
               <td class="px-4 py-2 text-gray-500 dark:text-gray-400">{{ po.modifyDate ? moment(po.modifyDate).format('YYYY-MM-DD') : '-' }}</td>
               <td class="px-4 py-2 text-center">

@@ -1,8 +1,9 @@
 <script setup lang="ts">
-import { ref, computed, onMounted } from 'vue'
-import { useRoute, useRouter } from 'vue-router'
+import { ref, computed, onMounted, onBeforeUnmount } from 'vue'
+import { useRoute, useRouter, onBeforeRouteLeave } from 'vue-router'
 import moment from 'moment'
 import { authFetch } from '../services/fetchService'
+import { uploadBomFile, getBomFileDownloadUrl, type BomUploadFileInfo } from '../services/uploadService'
 import { useToast } from '../composables/useToast'
 import ToastMessage from '../components/ui/ToastMessage.vue'
 import { statusStyle } from '../utils/statusStyle'
@@ -32,6 +33,15 @@ interface PcbPartnerOrderInfo {
   modifyDate: string | null
 }
 
+interface QuoteFile {
+  id: number
+  uploadFileName: string
+  originFileName: string
+  pathToken: string
+  size: number
+  fileType: string | null
+}
+
 const loading = ref(false)
 const error = ref<string | null>(null)
 const order = ref<PcbPartnerOrderInfo | null>(null)
@@ -40,6 +50,8 @@ const cart = ref<PcbCartDetail | null>(null)
 const priceInput = ref('')
 const memoInput = ref('')
 const submitting = ref(false)
+const quoteFiles = ref<QuoteFile[]>([])
+const selectedFile = ref<File | null>(null)
 
 // 레거시 규칙: '협력사 견적요청'~'협력사 견적완료' 상태에서만 견적 입력/수정 가능
 const editable = computed(() =>
@@ -54,7 +66,7 @@ const fetchDetail = async () => {
     const json: {
       result: boolean
       message?: string
-      data?: { order: PcbPartnerOrderInfo; cart: PcbCartDetail | null }
+      data?: { order: PcbPartnerOrderInfo; cart: PcbCartDetail | null; files?: QuoteFile[] }
     } = await res.json()
     if (!json.result || !json.data) {
       error.value = json.message || '데이터를 찾을 수 없습니다.'
@@ -62,6 +74,8 @@ const fetchDetail = async () => {
     }
     order.value = json.data.order
     cart.value = json.data.cart
+    quoteFiles.value = json.data.files ?? []
+    selectedFile.value = null
     priceInput.value = json.data.order.price != null ? json.data.order.price.toLocaleString('ko-KR') : ''
     memoInput.value = json.data.order.memo ?? ''
   } catch (e) {
@@ -78,6 +92,41 @@ const formatPriceInput = () => {
   priceInput.value = num > 0 ? num.toLocaleString('ko-KR') : ''
 }
 
+const onFileChange = (e: Event) => {
+  const input = e.target as HTMLInputElement
+  selectedFile.value = input.files?.[0] ?? null
+}
+
+const quoteFileDownloadUrl = (pathToken: string) => getBomFileDownloadUrl(pathToken)
+
+const formatSize = (bytes: number): string => {
+  if (bytes < 1024) return `${bytes} B`
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`
+  return `${(bytes / 1024 / 1024).toFixed(1)} MB`
+}
+
+const submitButtonLabel = computed(() => {
+  const editing = order.value?.status === '협력사 견적완료'
+  if (selectedFile.value) return editing ? '견적·첨부 수정' : '견적·첨부 제출'
+  return editing ? '견적 수정' : '견적 제출'
+})
+
+// 미저장 첨부 이탈 방지 — 파일만 고르고 제출 없이 떠나면 첨부가 누락되므로 경고
+onBeforeRouteLeave(() => {
+  if (selectedFile.value) {
+    return window.confirm('선택한 견적서 첨부가 아직 저장되지 않았습니다.\n페이지를 떠나면 첨부가 사라집니다. 나가시겠습니까?')
+  }
+  return true
+})
+
+const beforeUnloadHandler = (e: BeforeUnloadEvent) => {
+  if (!selectedFile.value) return
+  e.preventDefault()
+  e.returnValue = ''
+}
+onMounted(() => window.addEventListener('beforeunload', beforeUnloadHandler))
+onBeforeUnmount(() => window.removeEventListener('beforeunload', beforeUnloadHandler))
+
 const submitQuote = async () => {
   const price = Number(priceInput.value.replace(/[^0-9]/g, ''))
   if (!price) {
@@ -87,10 +136,19 @@ const submitQuote = async () => {
   if (submitting.value) return
   submitting.value = true
   try {
+    let files: BomUploadFileInfo[] | undefined
+    if (selectedFile.value) {
+      const uploadRes = await uploadBomFile(selectedFile.value)
+      if (!uploadRes.result || !uploadRes.data?.length) {
+        showToast('첨부파일 업로드에 실패했습니다.', 'error')
+        return
+      }
+      files = uploadRes.data
+    }
     const res = await authFetch(`${searchServerUrl}/api/spPcbPartnerOrders/${orderId}/quote`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ price, memo: memoInput.value }),
+      body: JSON.stringify({ price, memo: memoInput.value, ...(files ? { files } : {}) }),
     })
     const json: { result: boolean; message?: string } = await res.json()
     if (!json.result) {
@@ -216,25 +274,83 @@ const requestRow = computed(() => {
               class="w-44 rounded-lg border border-gray-200 bg-white px-3 py-2 text-right text-sm tabular-nums text-gray-900 disabled:bg-gray-100 disabled:text-gray-400 dark:border-gray-600 dark:bg-gray-800 dark:text-white dark:disabled:bg-gray-700"
             />
           </div>
-          <div class="min-w-0 flex-1">
-            <label class="mb-1 block text-xs text-gray-500 dark:text-gray-400">메모 (납기/조건 등, 선택)</label>
-            <input
-              v-model="memoInput"
-              :disabled="!editable"
-              type="text"
-              placeholder="예: 납기 7일, 택배 포함"
-              class="w-full rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm text-gray-900 disabled:bg-gray-100 disabled:text-gray-400 dark:border-gray-600 dark:bg-gray-800 dark:text-white dark:disabled:bg-gray-700"
-            />
+          <div>
+            <label class="mb-1 block text-xs text-gray-500 dark:text-gray-400">견적서 첨부 (선택)</label>
+            <div v-if="editable" class="flex items-center gap-2">
+              <label
+                class="cursor-pointer whitespace-nowrap rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm text-gray-700 hover:bg-gray-100 dark:border-gray-600 dark:bg-gray-800 dark:text-gray-200 dark:hover:bg-white/10"
+                :class="submitting ? 'pointer-events-none opacity-40' : ''"
+              >
+                파일 선택
+                <input type="file" class="hidden" :disabled="submitting" @change="onFileChange" />
+              </label>
+              <span
+                v-if="selectedFile"
+                class="max-w-[180px] truncate text-xs text-gray-600 dark:text-gray-300"
+                :title="selectedFile.name"
+              >{{ selectedFile.name }}</span>
+            </div>
+            <div v-else class="px-1 py-2 text-sm text-gray-400">-</div>
           </div>
           <button
             v-if="editable"
             @click="submitQuote"
             :disabled="submitting"
-            class="cursor-pointer rounded-lg bg-cyan-600 px-5 py-2 text-sm font-medium text-white hover:bg-cyan-700 disabled:opacity-50 dark:bg-cyan-600 dark:hover:bg-cyan-500"
+            class="cursor-pointer rounded-lg px-5 py-2 text-sm font-medium text-white transition-colors disabled:opacity-50"
+            :class="selectedFile
+              ? 'bg-amber-500 hover:bg-amber-600 dark:bg-amber-500 dark:hover:bg-amber-400'
+              : 'bg-cyan-600 hover:bg-cyan-700 dark:bg-cyan-600 dark:hover:bg-cyan-500'"
           >
-            {{ order.status === '협력사 견적완료' ? '견적 수정' : '견적 제출' }}
+            {{ submitButtonLabel }}
           </button>
         </div>
+
+        <!-- 메모 (전체 너비, 아래로 분리) -->
+        <div class="mt-3">
+          <label class="mb-1 block text-xs text-gray-500 dark:text-gray-400">메모 (납기/조건 등, 선택)</label>
+          <input
+            v-model="memoInput"
+            :disabled="!editable"
+            type="text"
+            placeholder="예: 납기 7일, 택배 포함"
+            class="w-full rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm text-gray-900 disabled:bg-gray-100 disabled:text-gray-400 dark:border-gray-600 dark:bg-gray-800 dark:text-white dark:disabled:bg-gray-700"
+          />
+        </div>
+
+        <!-- 미저장 첨부 경고 — 파일 선택만으로 저장됐다고 착각하지 않도록 -->
+        <div
+          v-if="selectedFile"
+          class="mt-3 flex items-start gap-2 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-800 dark:border-amber-500/40 dark:bg-amber-500/10 dark:text-amber-300"
+        >
+          <svg class="mt-0.5 h-4 w-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="1.8">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M12 9v3.75m0 3.75h.008M10.36 3.591l-7.4 12.815A1.5 1.5 0 0 0 4.26 18.75h15.48a1.5 1.5 0 0 0 1.3-2.344l-7.4-12.815a1.5 1.5 0 0 0-2.58 0z" />
+          </svg>
+          <span>
+            <b>{{ selectedFile.name }}</b> ({{ formatSize(selectedFile.size) }}) — 아직 저장되지 않았습니다.
+            ‘{{ submitButtonLabel }}’ 버튼을 눌러야 업로드됩니다.
+          </span>
+        </div>
+
+        <!-- 첨부된 견적서 목록 -->
+        <div class="mt-3">
+          <span class="text-xs font-medium text-gray-600 dark:text-gray-300">첨부된 견적서</span>
+          <ul v-if="quoteFiles.length" class="mt-1 space-y-1">
+            <li v-for="f in quoteFiles" :key="f.id" class="flex items-center gap-2 text-xs">
+              <a
+                :href="quoteFileDownloadUrl(f.pathToken)"
+                class="text-indigo-600 hover:underline dark:text-indigo-400"
+                target="_blank"
+                rel="noopener"
+              >{{ f.originFileName }}</a>
+              <span class="text-gray-400">({{ formatSize(f.size) }})</span>
+            </li>
+          </ul>
+          <p v-else class="mt-1 text-xs text-gray-400">첨부된 견적서가 없습니다.</p>
+          <p v-if="editable && quoteFiles.length" class="mt-1 text-[11px] text-gray-400">
+            새 파일을 선택하면 기존 첨부를 대체합니다. 선택하지 않으면 유지됩니다.
+          </p>
+        </div>
+
         <p v-if="!editable" class="mt-2 text-xs text-amber-600 dark:text-amber-400">
           현재 상태({{ order.status }})에서는 견적을 수정할 수 없습니다.
         </p>
