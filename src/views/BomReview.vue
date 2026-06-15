@@ -1183,6 +1183,7 @@ onMounted(() => {
       :samplepcb-url="samplepcbUrl"
       :total-item-count="pcbItemCount"
       :selected-item-count="rfqSelectedRows.size"
+      include-master-dealers
       @close="partnerQuoteOpen = false"
       @submit="handlePartnerQuoteSubmit"
     />
