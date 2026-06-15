@@ -77,7 +77,12 @@ const router = createRouter({
         {
           path: 'pcb-rfq-history/:id',
           name: 'PcbRfqDetail',
-          component: () => import('../views/PcbRfqDetail.vue'),
+          component: () => {
+            const { role } = useCurrentUser()
+            return role.value === 'MASTER_DEALER'
+              ? import('../views/PcbRfqDetailMaster.vue')
+              : import('../views/PcbRfqDetail.vue')
+          },
           meta: { requiredRoles: ['ADMIN', 'MASTER_DEALER', 'PARTNER'] },
         },
         {

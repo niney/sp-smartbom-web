@@ -1,6 +1,9 @@
 <script setup lang="ts">
 import { ref, computed, watch } from 'vue'
+import { authFetch } from '../../services/fetchService'
 import type { Partner } from '../../types/bom'
+
+const searchServerUrl = import.meta.env.VITE_SEARCH_SERVER_URL
 
 const props = defineProps<{
   isOpen: boolean
@@ -11,6 +14,8 @@ const props = defineProps<{
   allowedMbNos?: number[]
   // 모달 오픈 시 미리 선택 상태로 표시할 협력사 (기존 배정 협력사)
   preselectedMbNos?: number[]
+  // 관리자 진입 시 마스터딜러를 후보에 합쳐 노출 (그누보드 /api/partner 는 mb_partner_auth>0 만 반환해 마스터딜러가 빠짐)
+  includeMasterDealers?: boolean
 }>()
 
 const isAllItemSelected = computed(() => props.totalItemCount === props.selectedItemCount)
@@ -25,6 +30,9 @@ const selectedPartners = ref<Partner[]>([])
 const loading = ref(false)
 const leftSelected = ref<Set<string>>(new Set())
 const rightSelected = ref<Set<string>>(new Set())
+// 후보 중 마스터딜러인 mb_no (뱃지 표시용)
+const masterDealerIds = ref<Set<number>>(new Set())
+const isMasterDealer = (mbNo: string | number) => masterDealerIds.value.has(Number(mbNo))
 
 const selectedIds = computed(() => new Set(selectedPartners.value.map(p => p.mb_no)))
 const allowedSet = computed(() => props.allowedMbNos ? new Set(props.allowedMbNos.map(Number)) : null)
@@ -41,12 +49,39 @@ const fetchPartners = async () => {
       credentials: 'include',
     })
     const json = await response.json()
-    if (json.result && Array.isArray(json.data)) {
-      allPartners.value = json.data
-      if (props.preselectedMbNos && props.preselectedMbNos.length > 0) {
-        const preset = new Set(props.preselectedMbNos.map(Number))
-        selectedPartners.value = allPartners.value.filter(p => preset.has(Number(p.mb_no)))
+    let partners: Partner[] = json.result && Array.isArray(json.data) ? json.data : []
+
+    // 관리자 진입 시 마스터딜러를 후보 앞쪽에 합쳐 노출 (그누보드 목록엔 없음)
+    if (props.includeMasterDealers) {
+      try {
+        const mdRes = await authFetch(`${searchServerUrl}/api/masterDealerPartners/masterDealers`)
+        const mdJson = await mdRes.json()
+        if (mdJson.result && Array.isArray(mdJson.data)) {
+          const ids = new Set<number>()
+          const mapped: Partner[] = mdJson.data.map((m: { mbNo: number; mb2?: string; mbName?: string; mbEmail?: string; mbPartnerAuth?: number; mb14?: string }) => {
+            ids.add(Number(m.mbNo))
+            return {
+              mb_no: String(m.mbNo),
+              mb_2: m.mb2 ?? '',
+              mb_name: m.mbName ?? '',
+              mb_email: m.mbEmail ?? '',
+              mb_partner_auth: String(m.mbPartnerAuth ?? 0),
+              mb_14: m.mb14 ?? '',
+            }
+          })
+          masterDealerIds.value = ids
+          // 그누보드 목록과 중복되면 마스터딜러 항목 우선
+          partners = [...mapped, ...partners.filter(p => !ids.has(Number(p.mb_no)))]
+        }
+      } catch (e) {
+        console.error('마스터딜러 후보 로딩 실패:', e)
       }
+    }
+
+    allPartners.value = partners
+    if (props.preselectedMbNos && props.preselectedMbNos.length > 0) {
+      const preset = new Set(props.preselectedMbNos.map(Number))
+      selectedPartners.value = allPartners.value.filter(p => preset.has(Number(p.mb_no)))
     }
   } catch (e) {
     console.error('협력사 목록 로딩 실패:', e)
@@ -60,6 +95,7 @@ watch(() => props.isOpen, (open) => {
     selectedPartners.value = []
     leftSelected.value = new Set()
     rightSelected.value = new Set()
+    masterDealerIds.value = new Set()
     fetchPartners()
   }
 })
@@ -201,7 +237,13 @@ const handleSubmit = () => {
                 @dblclick="addPartner(partner)"
               >
                 <div class="flex-1 min-w-0">
-                  <div class="text-sm font-medium truncate">{{ partner.mb_2 }}</div>
+                  <div class="text-sm font-medium truncate flex items-center gap-1">
+                    <span class="truncate">{{ partner.mb_2 }}</span>
+                    <span
+                      v-if="isMasterDealer(partner.mb_no)"
+                      class="shrink-0 rounded px-1 py-0.5 text-[10px] font-semibold bg-violet-100 text-violet-700 dark:bg-violet-500/20 dark:text-violet-300"
+                    >마스터딜러</span>
+                  </div>
                   <div class="text-[11px] truncate text-gray-400 dark:text-gray-500">
                     {{ partner.mb_name }} · {{ partner.mb_email }}
                     <span v-if="partner.mb_14" class="ml-1 px-1 py-0.5 rounded text-[10px]
@@ -294,7 +336,13 @@ const handleSubmit = () => {
                 @dblclick="removePartner(partner)"
               >
                 <div class="flex-1 min-w-0">
-                  <div class="text-sm font-medium truncate">{{ partner.mb_2 }}</div>
+                  <div class="text-sm font-medium truncate flex items-center gap-1">
+                    <span class="truncate">{{ partner.mb_2 }}</span>
+                    <span
+                      v-if="isMasterDealer(partner.mb_no)"
+                      class="shrink-0 rounded px-1 py-0.5 text-[10px] font-semibold bg-violet-100 text-violet-700 dark:bg-violet-500/20 dark:text-violet-300"
+                    >마스터딜러</span>
+                  </div>
                   <div class="text-[11px] truncate text-gray-400 dark:text-gray-500">
                     {{ partner.mb_name }} · {{ partner.mb_email }}
                     <span v-if="partner.mb_14" class="ml-1 px-1 py-0.5 rounded text-[10px]

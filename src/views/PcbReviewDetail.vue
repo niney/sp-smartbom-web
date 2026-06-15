@@ -871,6 +871,7 @@ const requestRow = computed(() => {
       :total-item-count="1"
       :selected-item-count="1"
       :preselected-mb-nos="assignedMbNos"
+      include-master-dealers
       @close="partnerModalOpen = false"
       @submit="handlePartnerQuoteSubmit"
     />
