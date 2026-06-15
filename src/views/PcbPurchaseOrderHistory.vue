@@ -209,9 +209,15 @@ onMounted(fetchDocs)
             v-for="doc in displayDocs"
             :key="doc.id"
             @click="goDetail(doc)"
-            class="cursor-pointer hover:bg-gray-50 transition-colors dark:hover:bg-gray-800"
+            class="cursor-pointer transition-colors"
+            :class="myTurnLabel(doc)
+              ? 'bg-indigo-50/70 hover:bg-indigo-100/70 dark:bg-indigo-500/[0.08] dark:hover:bg-indigo-500/15'
+              : 'hover:bg-gray-50 dark:hover:bg-gray-800'"
           >
-            <td class="px-4 py-3 font-medium text-gray-900 dark:text-white">{{ doc.id }}</td>
+            <td
+              class="px-4 py-3 font-medium text-gray-900 dark:text-white"
+              :class="myTurnLabel(doc) ? 'border-l-2 border-indigo-500' : ''"
+            >{{ doc.id }}</td>
             <td class="px-4 py-3">
               <div class="font-medium text-gray-900 dark:text-white">Q{{ doc.itId }}</div>
               <a
