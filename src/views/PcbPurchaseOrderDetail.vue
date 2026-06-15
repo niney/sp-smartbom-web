@@ -15,6 +15,8 @@ import type { PcbCartDetail } from '../types/pcbCart'
 import { SPEC_ROWS, rowValue, isRowVisible, resolveFileName } from '../types/pcbCart'
 import type { PcbPartnerOrderDoc } from '../types/pcbPartnerOrderDoc'
 import { partnerLabelOf, senderLabelOf } from '../types/pcbPartnerOrderDoc'
+import PcbEqPanel from '../components/pcb/PcbEqPanel.vue'
+import type { EqRole } from '../types/pcbEqWorkflow'
 
 const route = useRoute()
 const router = useRouter()
@@ -34,12 +36,21 @@ interface OrderFileRef {
   size: number
   fileType: string | null
 }
+interface EqHistoryEntry {
+  at: string
+  byRole: string
+  fromStatus: string
+  toStatus: string
+  note: string
+}
 
 const loading = ref(false)
 const error = ref<string | null>(null)
 const order = ref<PcbPartnerOrderDoc | null>(null)
 const cart = ref<PcbCartDetail | null>(null)
 const files = ref<OrderFileRef[]>([])
+const eqFiles = ref<OrderFileRef[]>([])
+const eqHistory = ref<EqHistoryEntry[]>([])
 const subOrders = ref<PcbPartnerOrderDoc[]>([])
 
 const isMasterDealer = computed(() => role.value === 'MASTER_DEALER')
@@ -49,6 +60,16 @@ const myMbNo = computed(() => user.value?.mbNo ?? null)
 const isInboundForMe = computed(() =>
   isMasterDealer.value && order.value != null && myMbNo.value != null && order.value.mbNo === myMbNo.value
 )
+
+// 이 발주서에서 내 EQ 역할: 수주자(받은 쪽=mb_no) vs 발주자(관리자 직접발주 or MD 재발주)
+const myEqRole = computed<EqRole | null>(() => {
+  const o = order.value
+  if (!o) return null
+  if (myMbNo.value != null && o.mbNo === myMbNo.value) return 'RECEIVER'
+  if (o.parentMbNo === 0 && role.value === 'ADMIN') return 'ORDERER'
+  if (isMasterDealer.value && myMbNo.value != null && o.parentMbNo === myMbNo.value) return 'ORDERER'
+  return null
+})
 
 const fetchDetail = async () => {
   loading.value = true
@@ -62,6 +83,8 @@ const fetchDetail = async () => {
         order: PcbPartnerOrderDoc
         cart: PcbCartDetail | null
         files: OrderFileRef[]
+        eqFiles: OrderFileRef[]
+        eqHistory: EqHistoryEntry[]
         subOrders: PcbPartnerOrderDoc[]
       }
     } = await res.json()
@@ -72,6 +95,8 @@ const fetchDetail = async () => {
     order.value = json.data.order
     cart.value = json.data.cart
     files.value = json.data.files ?? []
+    eqFiles.value = json.data.eqFiles ?? []
+    eqHistory.value = json.data.eqHistory ?? []
     subOrders.value = json.data.subOrders ?? []
   } catch (e) {
     error.value = e instanceof Error ? e.message : String(e)
@@ -300,6 +325,17 @@ const requestRow = computed(() => {
           {{ order.memo }}
         </div>
       </div>
+
+      <!-- EQ 승인 / 생산 워크플로 -->
+      <PcbEqPanel
+        v-if="order && myEqRole"
+        :doc-id="order.id"
+        :status="order.status"
+        :my-role="myEqRole"
+        :eq-files="eqFiles"
+        :eq-history="eqHistory"
+        @updated="fetchDetail"
+      />
 
       <!-- 선적 / 첨부 -->
       <div class="mb-4 grid gap-4" style="grid-template-columns: 1fr 1fr">
