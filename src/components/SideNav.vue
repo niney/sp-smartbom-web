@@ -1,8 +1,9 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { useCurrentUser } from '../composables/useCurrentUser'
 import { useAppMode } from '../composables/useAppMode'
+import { authFetch } from '../services/fetchService'
 import type { UserRole } from '../types/auth'
 
 const route = useRoute()
@@ -107,6 +108,27 @@ const isActive = (item: { name: string; path: string }) => {
 const isParentActive = (item: MenuItem) => {
   return isActive(item) || (item.children?.some((c) => isActive(c)) ?? false)
 }
+
+// PCB 발주 내역 '내 차례' 배지 — EQ 워크플로에서 현재 사용자가 행동할 발주서 수
+const searchServerUrl = import.meta.env.VITE_SEARCH_SERVER_URL
+const pcbMyTurnCount = ref(0)
+const fetchPcbMyTurnCount = async () => {
+  try {
+    const res = await authFetch(`${searchServerUrl}/api/spPcbPartnerOrderDocs/myTurnCount`)
+    const json: { result: boolean; data?: number } = await res.json()
+    pcbMyTurnCount.value = json.result && typeof json.data === 'number' ? json.data : 0
+  } catch {
+    pcbMyTurnCount.value = 0
+  }
+}
+// PCB 모드 진입·라우트 변경(전이 후 재집계) 시 갱신
+watch(
+  () => [mode.value, route.path] as const,
+  () => {
+    if (mode.value === 'PCB') fetchPcbMyTurnCount()
+  },
+  { immediate: true },
+)
 </script>
 
 <template>
@@ -145,6 +167,10 @@ const isParentActive = (item: MenuItem) => {
                 >
                   <font-awesome-icon :icon="child.icon" class="h-3.5 w-3.5 shrink-0" />
                   {{ child.name }}
+                  <span
+                    v-if="child.path === '/pcb-purchase-order-history' && pcbMyTurnCount > 0"
+                    class="ml-auto rounded-full bg-indigo-600 px-1.5 py-0.5 text-[11px] font-semibold leading-none text-white"
+                  >{{ pcbMyTurnCount }}</span>
                 </router-link>
               </li>
             </ul>

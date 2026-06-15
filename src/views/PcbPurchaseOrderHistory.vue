@@ -10,6 +10,7 @@ import ToastMessage from '../components/ui/ToastMessage.vue'
 import { resolveFileName } from '../types/pcbCart'
 import type { PcbPartnerOrderDoc } from '../types/pcbPartnerOrderDoc'
 import { partnerLabelOf, senderLabelOf } from '../types/pcbPartnerOrderDoc'
+import { eqActionFor, type EqRole } from '../types/pcbEqWorkflow'
 
 const router = useRouter()
 const { role, user } = useCurrentUser()
@@ -85,6 +86,24 @@ const goDetail = (doc: PcbPartnerOrderDoc) => {
   router.push({ name: 'PcbPurchaseOrderDetail', params: { id: String(doc.id) } })
 }
 
+// 이 발주서에서 내 EQ 역할 — 수주자(받은 쪽=mb_no) vs 발주자(관리자 직접/MD 재발주)
+const eqRoleOf = (doc: PcbPartnerOrderDoc): EqRole | null => {
+  if (myMbNo.value != null && doc.mbNo === myMbNo.value) return 'RECEIVER'
+  if (doc.parentMbNo === 0 && isAdmin.value) return 'ORDERER'
+  if (isMasterDealer.value && myMbNo.value != null && doc.parentMbNo === myMbNo.value) return 'ORDERER'
+  return null
+}
+// 내 차례면 해야 할 액션 라벨, 아니면 빈 문자열
+const myTurnLabel = (doc: PcbPartnerOrderDoc): string => {
+  const a = eqActionFor(doc.status)
+  return a != null && eqRoleOf(doc) === a.actor ? a.label : ''
+}
+
+// '내 차례만 보기' 필터 (현재 페이지 한정 — 서버 페이징이라 보조용)
+const myTurnOnly = ref(false)
+const displayDocs = computed(() => (myTurnOnly.value ? docs.value.filter((d) => myTurnLabel(d) !== '') : docs.value))
+const myTurnCountOnPage = computed(() => docs.value.filter((d) => myTurnLabel(d) !== '').length)
+
 // 발주 취소 — 발주 주체만(관리자=전체, MD=본인이 낸 재발주). 판매가/선정 상태는 건드리지 않음.
 const canCancel = (doc: PcbPartnerOrderDoc) => isAdmin.value || isOutboundRow(doc)
 const showCancelColumn = computed(() => isAdmin.value || isMasterDealer.value)
@@ -153,6 +172,11 @@ onMounted(fetchDocs)
       >
         검색
       </button>
+      <label class="flex cursor-pointer select-none items-center gap-1.5 text-sm text-gray-600 dark:text-gray-300">
+        <input type="checkbox" v-model="myTurnOnly" class="h-4 w-4 cursor-pointer accent-indigo-600" />
+        내 차례만
+        <span v-if="myTurnCountOnPage" class="rounded-full bg-indigo-100 px-1.5 text-xs font-semibold text-indigo-700 dark:bg-indigo-500/20 dark:text-indigo-300">{{ myTurnCountOnPage }}</span>
+      </label>
     </div>
 
     <!-- 테이블 -->
@@ -177,12 +201,12 @@ onMounted(fetchDocs)
           <tr v-if="loading">
             <td :colspan="tableColspan" class="px-4 py-12 text-center text-gray-400">불러오는 중...</td>
           </tr>
-          <tr v-else-if="docs.length === 0">
-            <td :colspan="tableColspan" class="px-4 py-12 text-center text-gray-400">데이터가 없습니다.</td>
+          <tr v-else-if="displayDocs.length === 0">
+            <td :colspan="tableColspan" class="px-4 py-12 text-center text-gray-400">{{ myTurnOnly ? '이 페이지에 내 차례인 발주가 없습니다.' : '데이터가 없습니다.' }}</td>
           </tr>
           <tr
             v-else
-            v-for="doc in docs"
+            v-for="doc in displayDocs"
             :key="doc.id"
             @click="goDetail(doc)"
             class="cursor-pointer hover:bg-gray-50 transition-colors dark:hover:bg-gray-800"
@@ -218,10 +242,13 @@ onMounted(fetchDocs)
               {{ doc.paymentTerms || '-' }}
               <span v-if="doc.remittedAt" class="ml-1 text-xs text-emerald-600 dark:text-emerald-400">송금완료</span>
             </td>
-            <td class="px-4 py-3">
+            <td class="px-4 py-3 whitespace-nowrap">
               <span class="inline-block rounded-full px-2.5 py-0.5 text-xs font-medium" :class="statusStyle(doc.status)">
                 {{ doc.status }}
               </span>
+              <div v-if="myTurnLabel(doc)" class="mt-1">
+                <span class="inline-flex items-center gap-0.5 rounded-full bg-indigo-100 px-2 py-0.5 text-[11px] font-semibold text-indigo-700 dark:bg-indigo-500/20 dark:text-indigo-300">⚡ {{ myTurnLabel(doc) }}</span>
+              </div>
             </td>
             <td class="px-4 py-3 text-center text-xs">
               <span v-if="doc.shipmentCount === 0" class="text-gray-400">미시작</span>
