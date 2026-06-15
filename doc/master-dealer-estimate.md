@@ -174,5 +174,10 @@ int newUnit = (int) Math.round(vo.unitPrice() * (1 + marginRate / 100.0));
 
 ## 미구현 / 후속 과제
 
-- **관리자 → 마스터딜러 견적요청 진입**: BOM 검토 "협력사 견적요청"의 후보(`PartnerQuoteModal` → 그누보드 `/api/partner`, `mb_partner_auth>0`)에 마스터딜러(`mb_partner_auth=0`)가 안 떠서 현재 선택 불가.
-  - 해결안: `PartnerQuoteModal` 후보에 `/api/masterDealerPartners/masterDealers`를 합쳐 노출(권장) 또는 그누보드에서 마스터딜러에 협력사 권한 부여.
+- **관리자 → 마스터딜러 견적요청 진입(BOM)**: `PartnerQuoteModal`에 `includeMasterDealers` prop이 추가되어 후보에
+  `/api/masterDealerPartners/masterDealers`를 합쳐 노출하는 기능은 **구현됨**(PCB 작업 [master-dealer-pcb-estimate.md](./master-dealer-pcb-estimate.md) §4).
+  - **PCB 관리자 화면(`PcbReviewDetail`)은 적용 완료**. **BOM 검토 화면(BomReview)의 관리자 모달은 아직 opt-in 안 함** —
+    해당 모달에 `include-master-dealers`만 추가하면 BOM도 관리자→마스터딜러 견적요청이 가능해진다.
+  - 대안(비권장): 그누보드에서 마스터딜러에 협력사 권한 부여.
+
+> PCB 견적(RFQ) 단계의 마스터딜러 2단 중개는 [master-dealer-pcb-estimate.md](./master-dealer-pcb-estimate.md)에 별도 정리.

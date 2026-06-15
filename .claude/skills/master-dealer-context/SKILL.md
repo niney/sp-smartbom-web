@@ -68,7 +68,8 @@ description: >-
 |-----------|------|
 | 전체 개요·흐름·격리·운영주의 | `doc/master-dealer.md` |
 | DB 스키마(테이블/컬럼/UK/마이그레이션 SQL) | `doc/master-dealer-data.md` |
-| 견적 계층(역할분리·소속·parent·비교/선정/마진·RFQ 상세) | `doc/master-dealer-estimate.md` |
+| 견적 계층(BOM: 역할분리·소속·parent·비교/선정/마진·RFQ 상세) | `doc/master-dealer-estimate.md` |
+| PCB 견적(RFQ) 계층(flat 모델·parent·하위 비교/선정/마진·PcbRfqDetailMaster) | `doc/master-dealer-pcb-estimate.md` |
 | 발주 계층(POD parent·발주 준비 API·발주 상세) | `doc/master-dealer-order.md` |
 | 물류 두 트랙(격리·역할 자동 전환·주문건 그룹 UI) | `doc/master-dealer-shipment.md` |
 | 시각 흐름(3자 레인 다이어그램) | `doc/flow-visual.html` |
@@ -114,12 +115,17 @@ description: >-
 - 후속: 선정/마진 **복원**(재로드), 상태 변경, 비교표·다크모드·정렬, PED 납기·금액 갱신,
   **물류 화면 주문건(itId) 그룹화 — ① 하위에서 받기(입고) → ② 관리자에 보내기(출고), 소프트 게이팅**.
 
+### PCB 견적(RFQ) 2단 중개 — 구현 완료
+- `sp_pcb_partner_order`에 `parent_mb_no`/`selected_sub_partner_order_id`/`margin_rate` 추가(UK 확장),
+  `/request` 마스터딜러 확장(parent 스코프 diff·소속 검증), `/masterDealer/{id}/subs`·`/select`,
+  격리(관리자=parent0, 선정/취소도 트랙 한정), 프론트 `PcbRfqDetailMaster.vue` + 라우터 분기.
+  마이그레이션 `alter_sp_pcb_partner_order_masterdealer.sql`(수동 적용). 정본: `doc/master-dealer-pcb-estimate.md`.
+- **관리자 → 마스터딜러 견적요청 진입**: `PartnerQuoteModal`에 `includeMasterDealers` prop 추가
+  (`/api/masterDealerPartners/masterDealers` 병합). **PCB(`PcbReviewDetail`) 적용 완료**.
+
 ### 미구현 / 후속 과제 (중요)
-- **관리자 → 마스터딜러 견적요청 진입**: BOM 검토 "협력사 견적요청" 후보(`PartnerQuoteModal` →
-  그누보드 `/api/partner`, `mb_partner_auth>0`)에 마스터딜러(`mb_partner_auth=0`)가 안 떠서
-  현재 관리자가 마스터딜러에게 견적요청을 **시작할 수 없음**.
-  - 해결안(권장): `PartnerQuoteModal` 후보에 `/api/masterDealerPartners/masterDealers`를 합쳐 노출.
-  - 대안: 그누보드에서 마스터딜러에 협력사 권한 부여.
+- **BOM 검토 화면(BomReview) 관리자 모달**은 `includeMasterDealers` opt-in 안 함 — prop만 추가하면 BOM도
+  관리자→마스터딜러 견적요청 가능(모달 자체는 이미 지원).
 - 발주 단계 POI `selected_sub_order_item_id`/`margin_rate`는 **컬럼만** 존재(현재 발주 화면은
   견적 `selected_sub` 연동으로 동작 — 발주 단계 자체의 하위 재선정/마진 UI는 미사용).
 

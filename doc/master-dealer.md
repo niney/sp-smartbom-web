@@ -6,7 +6,8 @@
 | 영역 | 문서 |
 |------|------|
 | DB 스키마 변경 전수 | [master-dealer-data.md](./master-dealer-data.md) |
-| 견적 계층 (3·4단계) | [master-dealer-estimate.md](./master-dealer-estimate.md) |
+| 견적 계층 (3·4단계, BOM) | [master-dealer-estimate.md](./master-dealer-estimate.md) |
+| PCB 견적(RFQ) 계층 | [master-dealer-pcb-estimate.md](./master-dealer-pcb-estimate.md) |
 | 발주 계층 (5단계) | [master-dealer-order.md](./master-dealer-order.md) |
 | 물류 두 트랙 (6단계) | [master-dealer-shipment.md](./master-dealer-shipment.md) |
 
@@ -109,4 +110,4 @@ sp_estimate_document (견적서)
   - `alter_sp_partner_order_masterdealer.sql`
 - 마스터딜러 회원: `g5_member.mb_1 = 'MASTER_DEALER'` 로 지정되어야 목록/식별에 잡힌다.
 - 코드 변경 후 **백엔드 재시작 필요**(실행 중 JVM은 옛 클래스를 들고 있어 `compileJava`만으로는 반영 안 됨).
-- 관리자가 마스터딜러에게 견적요청하려면 마스터딜러가 견적요청 후보(`PartnerQuoteModal`)에 노출되어야 한다 — 현재 후보는 그누보드 `/api/partner`(`mb_partner_auth>0`)만 불러오므로, 마스터딜러를 후보에 합치는 작업은 **미구현**(별도 과제). 자세한 내용은 [master-dealer-estimate.md](./master-dealer-estimate.md) §미구현 참조.
+- 관리자가 마스터딜러에게 견적요청하려면 마스터딜러가 견적요청 후보(`PartnerQuoteModal`)에 노출되어야 한다. `PartnerQuoteModal`에 `includeMasterDealers` prop이 추가되어 후보에 `/api/masterDealerPartners/masterDealers`를 합쳐 노출한다 — **PCB 관리자 화면(`PcbReviewDetail`)은 적용 완료**, BOM 검토 화면은 prop opt-in만 하면 됨([master-dealer-estimate.md](./master-dealer-estimate.md) §미구현). PCB 견적(RFQ) 2단 중개 전반은 [master-dealer-pcb-estimate.md](./master-dealer-pcb-estimate.md) 참조.
