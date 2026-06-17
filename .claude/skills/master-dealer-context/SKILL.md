@@ -126,6 +126,12 @@ description: >-
   prep(선정 하위 mb_no/회사명/하위가)를 동봉 → `PcbPurchaseOrderDetail`이 "재발주(자유선택)"를
   "하위 협력사 발주(선정 고정 + 하위가 프리필)"로 교체. 발주는 발주(수주) 상세에서, 발주가=하위가(마진 X).
   정본: `doc/master-dealer-pcb-estimate.md` §6.
+- **PCB EQ 단일화**: 한 견적건의 EQ/생산은 하위 발주서(B) 하나에서만. 생산=하위(+MD fallback), **승인=관리자만**,
+  관리자↔MD 발주서(A)는 자체 EQ 없이 B를 **미러**(+"마스터딜러 경유" 배지). 관리자는 A 상세에서 B의 EQ 패널로 승인.
+  백엔드 `isOrderer`=관리자만/`isReceiver`=mb+parent fallback/경유 EQ 차단/`mirrorToParent`/`getDetail` eqDocId·myEqRole 위임,
+  프론트 `PcbPurchaseOrderDetail`(eqDocId 위임)·`PcbPurchaseOrderHistory`(eqRoleOf, MD=null). 정본: `…pcb-estimate.md` §7. DB 변경 없음.
+- **PCB 발주 내역 MD 병합 목록**: 견적건당 수주+발주를 1행으로 — 백엔드 `_searchGrouped`(MD 전용, `SpPcbPartnerOrderDocGroupDTO` inbound/outbound),
+  프론트 `PcbPurchaseOrderHistory`가 MD면 그룹 호출 → 중개체인·수주가→발주가(마진)·단일상태 1행, 클릭=수주 허브 상세. 정본 §6.
 
 ### 미구현 / 후속 과제 (중요)
 - 발주 단계 POI `selected_sub_order_item_id`/`margin_rate`(BOM)는 **컬럼만** 존재(현재 발주 화면은

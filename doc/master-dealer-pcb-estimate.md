@@ -122,7 +122,32 @@ ALTER TABLE sp_pcb_partner_order ADD KEY idx_sp_pcb_po_parent (parent_mb_no);
 
 ---
 
-## 7. 운영 주의
+### 발주 내역 목록 (마스터딜러 — 견적건 1행 병합)
+마스터딜러 발주 내역은 한 견적건(it_id)에 수주(관리자→MD)·발주(MD→하위) 2행이 생기므로, 목록에서 **1행으로 병합**한다.
+- 백엔드 `GET /api/spPcbPartnerOrderDocs/_searchGrouped`(MD 전용) — it_id 그룹 페이징, `SpPcbPartnerOrderDocGroupDTO`(`inbound`=수주 / `outbound`=발주). RepositoryImpl `findGroupedItIds`/`countGroupedItIds`.
+- 프론트 `PcbPurchaseOrderHistory`: MD면 그룹 호출 → 1행에 **거래처 중개체인(SamplePCB→나→하위) / 수주가→발주가(+마진) / 단일 상태(미러) / 선적**, 클릭 시 **수주(허브) 상세**. 관리자·협력사는 기존 플랫 목록 유지.
+
+## 7. EQ 승인 / 생산 단일화 (마스터딜러 경유)
+
+관리자→MD 발주서(A)와 MD→하위 발주서(B)는 같은 견적건이지만, EQ/생산은 **하위 발주서 B 하나에서만** 진행한다(견적 1건=하위 1곳).
+- **생산**(EQ올림·생산시작·완료) = 하위(B.mb_no) **+ MD(B.parent) fallback** / **EQ 승인·반려 = 관리자만** / MD = 다리
+- A(경유 발주서)는 자체 EQ 없음 — B 상태를 **미러**하고 "마스터딜러 경유" 배지 표시
+- 관리자는 A 상세에서 **B의 EQ 패널**로 승인(서버가 `eqDocId`/`myEqRole` 위임 계산)
+
+**백엔드** (`SpPcbPartnerOrderDocumentService`):
+- `isOrderer` = 루트 관리자만(요청자 null). `isReceiver` = `mb_no` 또는 `parent_mb_no`(MD fallback).
+- `doTransition`/`revert`: 경유 발주서(`parent=0 && isMasterDealer(mb)`)는 EQ 차단; 하위 전이 후 `mirrorToParent`로 A.status 갱신.
+- `getDetail`: 경유면 하위 B의 `eqDocId`/`eqFiles`/`eqHistory` 위임 + `viaMasterDealer` + `myEqRole`(eqDoc 기준) + `eqFallback`(MD가 parent-fallback 생산자일 때 true).
+- `myTurnCount`: 관리자=EQ승인요청(미러 포함), 협력사=생산, 마스터딜러=0(다리).
+
+**프론트**:
+- `PcbPurchaseOrderDetail`: EQ 패널 `:doc-id="eqDocId"` `:my-role="myEqRole"`(서버값) `:fallback="eqFallback"`, 경유+하위 미발주면 안내, "마스터딜러 경유" 배지.
+- `PcbEqPanel`: `fallback`이면 생산/EQ 액션을 **"하위 협력사 차례 + 마스터딜러가 대신 진행(보조 버튼)"** 으로 약하게 표시(강행 가능). `EQ_ROLE_LABEL.ORDERER`='관리자'(승인 대기 문구 정확화).
+- `PcbPurchaseOrderHistory`: `eqRoleOf` — 관리자=ORDERER, 협력사=RECEIVER, 마스터딜러=null(⚡내차례 미표시).
+
+DB 변경 없음(기존 `status`/eq 필드 재사용).
+
+## 8. 운영 주의
 - 마이그레이션 `alter_sp_pcb_partner_order_masterdealer.sql` **수동 적용 필수**(엔티티가 새 컬럼 참조 — 미적용 시 부팅/쿼리 실패).
 - 마스터딜러 회원은 `g5_member.mb_1='MASTER_DEALER'`.
 - 백엔드 코드 변경 후 **재시작**.
