@@ -97,8 +97,33 @@ ALTER TABLE sp_pcb_partner_order ADD KEY idx_sp_pcb_po_parent (parent_mb_no);
 
 ---
 
-## 6. 운영 주의
+## 6. 발주 연계 (견적 선정 → 하위 발주)
+
+견적에서 마스터딜러가 선정한 하위(`selected_sub_partner_order_id`)를 **발주 단계가 그대로 실행**하도록 연결한다.
+발주 행위는 견적 화면이 아니라 **발주(수주) 내역 상세**(`PcbPurchaseOrderDetail`)에서 일어난다(관리자가 MD에게
+발주해 MD의 수주가 생긴 뒤에만). BOM `getMasterDealerOrderPrep`(`/masterDealer/orderPrep/{itId}`)에 대응하되,
+별도 엔드포인트 없이 **발주서 상세 응답에 prep를 동봉**한다.
+
+### 백엔드 (`SpPcbPartnerOrderDocumentService.getDetail`)
+- MD 수주건(`masterDealer && doc.mbNo==요청자`)일 때, 견적행(`partner=MD, parent=0`)의 `selected_sub_partner_order_id`
+  → 선정 하위 견적행을 찾아 **prep**(`SpPcbPartnerOrderDocDetailDTO.SelectedSubPrep`)로 응답에 포함:
+  `subPartnerOrderId / subMbNo / subCompanyName / subName / subPrice(하위 견적가)`.
+- 발주 생성 API(`POST /api/spPcbPartnerOrderDocs`)는 기존 그대로(엔티티/마이그레이션 변경 없음).
+
+### 프론트 (`src/views/PcbPurchaseOrderDetail.vue`)
+- 기존 "하위 협력사 **재발주**(자유 드롭다운)" → "하위 협력사 **발주**"로 교체.
+- 발주 대상 = **견적 선정 하위로 자동 고정**(드롭다운 재선택 아님), "견적 선정" 뱃지 + 하위 견적가 표시.
+- 발주가 = 하위 견적가 **프리필**(수정 가능). **마진은 하위 발주가에 붙지 않음**(마진은 MD→관리자 회신가에만 박제).
+- 예외: 선정과 다른 하위로 보내야 하면 [다른 하위로 변경]으로 드롭다운 노출(escape hatch). 견적 선정이 없으면 직접 선택 안내.
+
+### 가격 정리
+- MD → 관리자 회신가 = 하위 선정가 × (1+마진) — 견적에서 박제(§3).
+- MD → 하위 발주가 = 하위 견적가(마진 X) — 발주에서 프리필·수정 가능.
+
+---
+
+## 7. 운영 주의
 - 마이그레이션 `alter_sp_pcb_partner_order_masterdealer.sql` **수동 적용 필수**(엔티티가 새 컬럼 참조 — 미적용 시 부팅/쿼리 실패).
 - 마스터딜러 회원은 `g5_member.mb_1='MASTER_DEALER'`.
 - 백엔드 코드 변경 후 **재시작**.
-- 발주 단계 POI의 하위 재선정/마진은 여전히 견적 `selected_sub` 연동(컬럼만 존재) — 본 작업은 **견적 단계**만 다룬다.
+- 발주 단계 POI(BOM)·PCB 발주서 자체의 하위 재선정 UI는 없음 — PCB는 위 §6처럼 **견적 선정을 발주로 그대로 실행**하는 방식.

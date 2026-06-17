@@ -120,13 +120,15 @@ description: >-
   `/request` 마스터딜러 확장(parent 스코프 diff·소속 검증), `/masterDealer/{id}/subs`·`/select`,
   격리(관리자=parent0, 선정/취소도 트랙 한정), 프론트 `PcbRfqDetailMaster.vue` + 라우터 분기.
   마이그레이션 `alter_sp_pcb_partner_order_masterdealer.sql`(수동 적용). 정본: `doc/master-dealer-pcb-estimate.md`.
-- **관리자 → 마스터딜러 견적요청 진입**: `PartnerQuoteModal`에 `includeMasterDealers` prop 추가
-  (`/api/masterDealerPartners/masterDealers` 병합). **PCB(`PcbReviewDetail`) 적용 완료**.
+- **관리자 → 마스터딜러 견적요청 진입**: `PartnerQuoteModal`에 `includeMasterDealers` prop
+  (`/api/masterDealerPartners/masterDealers` 병합). **PCB(`PcbReviewDetail`)·BOM(`BomReview`) 모두 적용 완료**.
+- **PCB 발주 연계(견적 선정 → 하위 발주)**: `SpPcbPartnerOrderDocumentService.getDetail`이 MD 수주건에
+  prep(선정 하위 mb_no/회사명/하위가)를 동봉 → `PcbPurchaseOrderDetail`이 "재발주(자유선택)"를
+  "하위 협력사 발주(선정 고정 + 하위가 프리필)"로 교체. 발주는 발주(수주) 상세에서, 발주가=하위가(마진 X).
+  정본: `doc/master-dealer-pcb-estimate.md` §6.
 
 ### 미구현 / 후속 과제 (중요)
-- **BOM 검토 화면(BomReview) 관리자 모달**은 `includeMasterDealers` opt-in 안 함 — prop만 추가하면 BOM도
-  관리자→마스터딜러 견적요청 가능(모달 자체는 이미 지원).
-- 발주 단계 POI `selected_sub_order_item_id`/`margin_rate`는 **컬럼만** 존재(현재 발주 화면은
+- 발주 단계 POI `selected_sub_order_item_id`/`margin_rate`(BOM)는 **컬럼만** 존재(현재 발주 화면은
   견적 `selected_sub` 연동으로 동작 — 발주 단계 자체의 하위 재선정/마진 UI는 미사용).
 
 ## 6. 운영 함정 (작업 전 확인)
