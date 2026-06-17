@@ -23,14 +23,19 @@ const isAdmin = computed(() => role.value === 'ADMIN')
 const isMasterDealer = computed(() => role.value === 'MASTER_DEALER')
 const myMbNo = computed(() => user.value?.mbNo ?? null)
 
-interface DocSearchResponse {
-  result: boolean
-  data: PcbPartnerOrderDoc[]
-  totalCount: number
-  message?: string
+// 마스터딜러 발주 내역: 견적건당 수주(관리자→MD)+발주(MD→하위) 묶음 (1행 표시)
+interface PcbDocGroup {
+  itId: string
+  itName: string | null
+  file: string | null
+  ctQty: number | null
+  mqty: string | null
+  inbound: PcbPartnerOrderDoc | null
+  outbound: PcbPartnerOrderDoc | null
 }
 
 const docs = ref<PcbPartnerOrderDoc[]>([])
+const groups = ref<PcbDocGroup[]>([])
 const currentPage = ref(1)
 const pageSize = ref(10)
 const totalCount = ref(0)
@@ -57,9 +62,14 @@ const fetchDocs = async () => {
     if (searchQuery.value) {
       params.set('q', searchQuery.value)
     }
-    const res = await authFetch(`${searchServerUrl}/api/spPcbPartnerOrderDocs/_search?${params}`)
-    const json: DocSearchResponse = await res.json()
-    docs.value = json.data ?? []
+    const endpoint = isMasterDealer.value ? '_searchGrouped' : '_search'
+    const res = await authFetch(`${searchServerUrl}/api/spPcbPartnerOrderDocs/${endpoint}?${params}`)
+    const json = await res.json() as { result: boolean; data?: unknown; totalCount?: number }
+    if (isMasterDealer.value) {
+      groups.value = (json.data as PcbDocGroup[]) ?? []
+    } else {
+      docs.value = (json.data as PcbPartnerOrderDoc[]) ?? []
+    }
     totalCount.value = json.totalCount ?? 0
   } catch (e) {
     console.error('PCB 발주 내역 조회 실패:', e)
@@ -86,11 +96,23 @@ const goDetail = (doc: PcbPartnerOrderDoc) => {
   router.push({ name: 'PcbPurchaseOrderDetail', params: { id: String(doc.id) } })
 }
 
+// 마스터딜러 병합 행 — 클릭 시 수주(허브) 상세로. 수주가 없으면 발주로.
+const goGroupDetail = (group: PcbDocGroup) => {
+  const target = group.inbound ?? group.outbound
+  if (target) router.push({ name: 'PcbPurchaseOrderDetail', params: { id: String(target.id) } })
+}
+const groupMargin = (group: PcbDocGroup): number | null => {
+  if (group.inbound?.orderPrice == null || group.outbound?.orderPrice == null) return null
+  return group.inbound.orderPrice - group.outbound.orderPrice
+}
+const subLabel = (group: PcbDocGroup) => (group.outbound ? partnerLabelOf(group.outbound) : '미발주')
+
 // 이 발주서에서 내 EQ 역할 — 수주자(받은 쪽=mb_no) vs 발주자(관리자 직접/MD 재발주)
 const eqRoleOf = (doc: PcbPartnerOrderDoc): EqRole | null => {
-  if (myMbNo.value != null && doc.mbNo === myMbNo.value) return 'RECEIVER'
-  if (doc.parentMbNo === 0 && isAdmin.value) return 'ORDERER'
-  if (isMasterDealer.value && myMbNo.value != null && doc.parentMbNo === myMbNo.value) return 'ORDERER'
+  // 마스터딜러는 다리 — 의무 EQ 차례 없음(상세에서 fallback 생산만). 목록 ⚡내차례 표시 안 함.
+  if (isMasterDealer.value) return null
+  if (myMbNo.value != null && doc.mbNo === myMbNo.value) return 'RECEIVER' // 협력사: 생산
+  if (doc.parentMbNo === 0 && isAdmin.value) return 'ORDERER'             // 관리자: 승인(경유 발주서는 하위 상태 미러)
   return null
 }
 // 내 차례면 해야 할 액션 라벨, 아니면 빈 문자열
@@ -172,15 +194,100 @@ onMounted(fetchDocs)
       >
         검색
       </button>
-      <label class="flex cursor-pointer select-none items-center gap-1.5 text-sm text-gray-600 dark:text-gray-300">
+      <label v-if="!isMasterDealer" class="flex cursor-pointer select-none items-center gap-1.5 text-sm text-gray-600 dark:text-gray-300">
         <input type="checkbox" v-model="myTurnOnly" class="h-4 w-4 cursor-pointer accent-indigo-600" />
         내 차례만
         <span v-if="myTurnCountOnPage" class="rounded-full bg-indigo-100 px-1.5 text-xs font-semibold text-indigo-700 dark:bg-indigo-500/20 dark:text-indigo-300">{{ myTurnCountOnPage }}</span>
       </label>
     </div>
 
-    <!-- 테이블 -->
-    <div class="overflow-x-auto rounded-lg border border-gray-200 dark:border-gray-700">
+    <!-- 마스터딜러: 견적건당 1행 (수주+발주 병합) -->
+    <div v-if="isMasterDealer" class="overflow-x-auto rounded-lg border border-gray-200 dark:border-gray-700">
+      <table class="w-full text-sm text-left">
+        <thead class="bg-gray-50 text-gray-600 border-b border-gray-200 dark:bg-gray-800 dark:text-gray-400 dark:border-gray-700">
+          <tr>
+            <th class="px-4 py-3 font-medium w-40">견적건</th>
+            <th class="px-4 py-3 font-medium">거래처 (중개)</th>
+            <th class="px-4 py-3 font-medium text-center w-20">수량</th>
+            <th class="px-4 py-3 font-medium text-right w-52">수주가 → 발주가</th>
+            <th class="px-4 py-3 font-medium w-24">상태</th>
+            <th class="px-4 py-3 font-medium text-center w-28">선적</th>
+            <th class="px-4 py-3 font-medium text-center w-20">관리</th>
+          </tr>
+        </thead>
+        <tbody class="divide-y divide-gray-100 dark:divide-gray-700">
+          <tr v-if="loading">
+            <td colspan="7" class="px-4 py-12 text-center text-gray-400">불러오는 중...</td>
+          </tr>
+          <tr v-else-if="groups.length === 0">
+            <td colspan="7" class="px-4 py-12 text-center text-gray-400">데이터가 없습니다.</td>
+          </tr>
+          <tr
+            v-else
+            v-for="group in groups"
+            :key="group.itId"
+            @click="goGroupDetail(group)"
+            class="cursor-pointer transition-colors hover:bg-gray-50 dark:hover:bg-gray-800"
+          >
+            <td class="px-4 py-3">
+              <div class="font-medium text-gray-900 dark:text-white">Q{{ group.itId }}</div>
+              <a
+                v-if="group.file"
+                :href="`${samplepcbUrl}${group.file}`"
+                target="_blank"
+                rel="noopener"
+                @click.stop
+                class="text-xs text-indigo-600 hover:underline dark:text-indigo-400"
+                style="word-break: break-all"
+              >{{ resolveFileName(group.file) }}</a>
+              <div v-else-if="group.itName" class="text-xs text-gray-500 dark:text-gray-400">{{ group.itName }}</div>
+            </td>
+            <td class="px-4 py-3 text-gray-700 dark:text-gray-300 whitespace-nowrap">
+              <span class="text-gray-500 dark:text-gray-400">SamplePCB</span>
+              <span class="mx-1 text-gray-300 dark:text-gray-600">→</span>
+              <span class="font-medium text-violet-700 dark:text-violet-400">나</span>
+              <span class="mx-1 text-gray-300 dark:text-gray-600">→</span>
+              <span :class="group.outbound ? 'text-gray-900 dark:text-white' : 'text-amber-600 dark:text-amber-400'">{{ subLabel(group) }}</span>
+            </td>
+            <td class="px-4 py-3 text-center text-gray-700 dark:text-gray-300">{{ group.ctQty ?? '-' }}</td>
+            <td class="px-4 py-3 text-right tabular-nums">
+              <span class="text-gray-900 dark:text-white">{{ formatPrice(group.inbound?.orderPrice ?? null) }}</span>
+              <span class="mx-1 text-gray-300 dark:text-gray-600">→</span>
+              <span class="text-gray-900 dark:text-white">{{ formatPrice(group.outbound?.orderPrice ?? null) }}</span>
+              <div v-if="groupMargin(group) != null" class="text-[11px] text-emerald-600 dark:text-emerald-400">마진 {{ formatPrice(groupMargin(group)) }}</div>
+            </td>
+            <td class="px-4 py-3 whitespace-nowrap">
+              <span v-if="group.inbound" class="inline-block rounded-full px-2.5 py-0.5 text-xs font-medium" :class="statusStyle(group.inbound.status)">
+                {{ group.inbound.status }}
+              </span>
+              <span v-else class="text-gray-400">-</span>
+            </td>
+            <td class="px-4 py-3 text-center text-xs">
+              <template v-if="group.inbound">
+                <span v-if="group.inbound.shipmentCount === 0" class="text-gray-400">미시작</span>
+                <span v-else-if="group.inbound.doneCount === group.inbound.shipmentCount" class="font-medium text-emerald-600 dark:text-emerald-400">완료</span>
+                <span v-else class="text-gray-700 dark:text-gray-300">{{ group.inbound.doneCount }}/{{ group.inbound.shipmentCount }} 완료</span>
+              </template>
+              <span v-else class="text-gray-400">-</span>
+            </td>
+            <td class="px-4 py-3 text-center">
+              <button
+                v-if="group.outbound"
+                @click.stop="cancelDoc(group.outbound)"
+                :disabled="canceling"
+                class="cursor-pointer rounded-lg border border-red-200 bg-red-50 px-3 py-1 text-xs font-medium text-red-600 hover:bg-red-100 disabled:opacity-50 dark:border-red-500/30 dark:bg-red-500/10 dark:text-red-400 dark:hover:bg-red-500/20"
+              >
+                발주 취소
+              </button>
+              <span v-else class="text-xs text-gray-400">-</span>
+            </td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <!-- 관리자/협력사: 플랫 목록 -->
+    <div v-else class="overflow-x-auto rounded-lg border border-gray-200 dark:border-gray-700">
       <table class="w-full text-sm text-left">
         <thead class="bg-gray-50 text-gray-600 border-b border-gray-200 dark:bg-gray-800 dark:text-gray-400 dark:border-gray-700">
           <tr>

@@ -29,6 +29,8 @@ const props = defineProps<{
   myRole: EqRole | null
   eqFiles: EqFile[]
   eqHistory: EqHistoryEntry[]
+  // RECEIVER 이지만 실제 생산자(하위)가 아닌 마스터딜러 fallback — '대신 진행'으로 약하게 표현
+  fallback?: boolean
 }>()
 const emit = defineEmits<{ updated: [] }>()
 
@@ -41,6 +43,10 @@ const workingFile = ref<File | null>(null)
 
 const action = computed(() => eqActionFor(props.status))
 const isMyTurn = computed(() => action.value != null && props.myRole != null && action.value.actor === props.myRole)
+// 정방향 액션 버튼 스타일 — fallback(마스터딜러 대신 진행)이면 보조(아웃라인), 아니면 강조(인디고)
+const primaryBtnClass = computed(() => props.fallback
+  ? 'rounded-lg border border-gray-300 px-5 py-2 text-sm font-medium text-gray-600 hover:bg-gray-100 dark:border-gray-600 dark:text-gray-300 dark:hover:bg-white/10'
+  : 'rounded-lg bg-indigo-600 px-5 py-2 text-sm font-medium text-white hover:bg-indigo-700')
 const isDone = computed(() => props.status === '생산완료')
 const currentIndex = computed(() => eqStatusIndex(props.status))
 
@@ -196,9 +202,18 @@ const revert = () => {
         생산이 완료되었습니다. 물류/선적을 진행할 수 있습니다.
       </div>
 
-      <!-- 내 차례 -->
-      <div v-else-if="isMyTurn" class="rounded-lg border border-indigo-200 bg-indigo-50/50 p-3 dark:border-indigo-500/30 dark:bg-indigo-500/[0.06]">
-        <p class="mb-2 text-xs font-semibold text-indigo-700 dark:text-indigo-300">⚡ 지금 당신 차례입니다</p>
+      <!-- 내 차례 (fallback이면 '하위 차례 + 대신 진행'으로 약하게) -->
+      <div
+        v-else-if="isMyTurn"
+        class="rounded-lg border p-3"
+        :class="fallback
+          ? 'border-gray-200 bg-gray-50 dark:border-gray-700 dark:bg-gray-800'
+          : 'border-indigo-200 bg-indigo-50/50 dark:border-indigo-500/30 dark:bg-indigo-500/[0.06]'"
+      >
+        <p v-if="fallback" class="mb-2 text-xs text-gray-600 dark:text-gray-300">
+          하위 협력사가 진행할 차례입니다. 필요하면 마스터딜러가 대신 진행할 수 있습니다.
+        </p>
+        <p v-else class="mb-2 text-xs font-semibold text-indigo-700 dark:text-indigo-300">⚡ 지금 당신 차례입니다</p>
 
         <!-- 발주접수 → EQ승인요청 (수주자: EQ/Working 첨부 + 요청) -->
         <template v-if="status === '발주접수'">
@@ -226,8 +241,9 @@ const revert = () => {
           <button
             @click="submitEqRequest"
             :disabled="submitting"
-            class="mt-3 cursor-pointer rounded-lg bg-indigo-600 px-5 py-2 text-sm font-medium text-white hover:bg-indigo-700 disabled:opacity-50"
-          >EQ 승인요청</button>
+            class="mt-3 cursor-pointer disabled:opacity-50"
+            :class="primaryBtnClass"
+          >{{ fallback ? '마스터딜러가 대신 EQ 승인요청' : 'EQ 승인요청' }}</button>
         </template>
 
         <!-- EQ승인요청 → 승인/반려 (발주자) -->
@@ -241,12 +257,12 @@ const revert = () => {
 
         <!-- EQ완료 → 생산시작 (수주자) -->
         <template v-else-if="status === 'EQ완료'">
-          <button @click="productionStart" :disabled="submitting" class="cursor-pointer rounded-lg bg-indigo-600 px-5 py-2 text-sm font-medium text-white hover:bg-indigo-700 disabled:opacity-50">생산 시작</button>
+          <button @click="productionStart" :disabled="submitting" class="cursor-pointer disabled:opacity-50" :class="primaryBtnClass">{{ fallback ? '대신 생산 시작' : '생산 시작' }}</button>
         </template>
 
         <!-- 생산시작 → 생산완료 (수주자) -->
         <template v-else-if="status === '생산시작'">
-          <button @click="productionComplete" :disabled="submitting" class="cursor-pointer rounded-lg bg-indigo-600 px-5 py-2 text-sm font-medium text-white hover:bg-indigo-700 disabled:opacity-50">생산 완료</button>
+          <button @click="productionComplete" :disabled="submitting" class="cursor-pointer disabled:opacity-50" :class="primaryBtnClass">{{ fallback ? '대신 생산 완료' : '생산 완료' }}</button>
         </template>
       </div>
 

@@ -71,15 +71,12 @@ const isInboundForMe = computed(() =>
   isMasterDealer.value && order.value != null && myMbNo.value != null && order.value.mbNo === myMbNo.value
 )
 
-// 이 발주서에서 내 EQ 역할: 수주자(받은 쪽=mb_no) vs 발주자(관리자 직접발주 or MD 재발주)
-const myEqRole = computed<EqRole | null>(() => {
-  const o = order.value
-  if (!o) return null
-  if (myMbNo.value != null && o.mbNo === myMbNo.value) return 'RECEIVER'
-  if (o.parentMbNo === 0 && role.value === 'ADMIN') return 'ORDERER'
-  if (isMasterDealer.value && myMbNo.value != null && o.parentMbNo === myMbNo.value) return 'ORDERER'
-  return null
-})
+// EQ 위임 — 마스터딜러 경유 발주서(관리자↔MD)는 하위 발주서의 EQ를 표시한다.
+// eqDocId(액션 대상 발주서)·myEqRole(내 역할)·viaMasterDealer 는 서버가 계산해 내려준다.
+const viaMasterDealer = ref(false)
+const eqDocId = ref<number | null>(null)
+const myEqRole = ref<EqRole | null>(null)
+const eqFallback = ref(false)
 
 const fetchDetail = async () => {
   loading.value = true
@@ -97,6 +94,10 @@ const fetchDetail = async () => {
         eqHistory: EqHistoryEntry[]
         subOrders: PcbPartnerOrderDoc[]
         selectedSubPrep?: SelectedSubPrep | null
+        viaMasterDealer?: boolean
+        eqDocId?: number | null
+        myEqRole?: EqRole | null
+        eqFallback?: boolean
       }
     } = await res.json()
     if (!json.result || !json.data) {
@@ -110,6 +111,10 @@ const fetchDetail = async () => {
     eqHistory.value = json.data.eqHistory ?? []
     subOrders.value = json.data.subOrders ?? []
     selectedSubPrep.value = json.data.selectedSubPrep ?? null
+    viaMasterDealer.value = json.data.viaMasterDealer ?? false
+    eqDocId.value = json.data.eqDocId ?? null
+    myEqRole.value = json.data.myEqRole ?? null
+    eqFallback.value = json.data.eqFallback ?? false
   } catch (e) {
     error.value = e instanceof Error ? e.message : String(e)
   } finally {
@@ -310,6 +315,9 @@ const requestRow = computed(() => {
       <span v-if="order" class="inline-block rounded-full px-2.5 py-0.5 text-xs font-medium" :class="statusStyle(order.status)">
         {{ order.status }}
       </span>
+      <span v-if="viaMasterDealer" class="rounded-md bg-violet-50 px-2 py-0.5 text-xs font-semibold text-violet-700 dark:bg-violet-500/15 dark:text-violet-400">
+        마스터딜러 경유
+      </span>
       <button
         @click="router.push('/pcb-shipment-tracking')"
         class="ml-auto cursor-pointer rounded-lg border border-gray-200 px-3 py-1.5 text-xs font-medium text-gray-600 hover:bg-gray-50 dark:border-gray-600 dark:text-gray-400 dark:hover:bg-gray-700"
@@ -475,16 +483,23 @@ const requestRow = computed(() => {
         </div>
       </div>
 
-      <!-- EQ 승인 / 생산 워크플로 -->
+      <!-- EQ 승인 / 생산 워크플로 (마스터딜러 경유면 하위 발주서 EQ로 위임) -->
       <PcbEqPanel
-        v-if="order && myEqRole"
-        :doc-id="order.id"
+        v-if="eqDocId"
+        :doc-id="eqDocId"
         :status="order.status"
         :my-role="myEqRole"
+        :fallback="eqFallback"
         :eq-files="eqFiles"
         :eq-history="eqHistory"
         @updated="fetchDetail"
       />
+      <div
+        v-else-if="viaMasterDealer"
+        class="mb-4 rounded-lg border border-gray-200 bg-gray-50 px-4 py-3 text-xs text-gray-500 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-400"
+      >
+        마스터딜러가 하위 협력사에 발주하면 EQ 승인 / 생산 진행이 시작됩니다.
+      </div>
 
       <!-- 선적 / 첨부 -->
       <div class="mb-4 grid gap-4" style="grid-template-columns: 1fr 1fr">

@@ -66,5 +66,5 @@ export function eqRevertFor(status: string): EqRevert | null {
 
 export const EQ_ROLE_LABEL: Record<EqRole, string> = {
   RECEIVER: '수주 협력사',
-  ORDERER: '발주 주체',
+  ORDERER: '관리자', // 승인자는 항상 루트 관리자 (마스터딜러 경유 포함)
 }
