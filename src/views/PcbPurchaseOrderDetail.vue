@@ -53,6 +53,16 @@ const eqFiles = ref<OrderFileRef[]>([])
 const eqHistory = ref<EqHistoryEntry[]>([])
 const subOrders = ref<PcbPartnerOrderDoc[]>([])
 
+// 견적에서 선정한 하위 협력사 + 하위 견적가 (MD 수주건 + 선정 있을 때만) — 하위 발주 기본값
+interface SelectedSubPrep {
+  subPartnerOrderId: number
+  subMbNo: number
+  subCompanyName: string | null
+  subName: string | null
+  subPrice: number | null
+}
+const selectedSubPrep = ref<SelectedSubPrep | null>(null)
+
 const isMasterDealer = computed(() => role.value === 'MASTER_DEALER')
 const myMbNo = computed(() => user.value?.mbNo ?? null)
 
@@ -86,6 +96,7 @@ const fetchDetail = async () => {
         eqFiles: OrderFileRef[]
         eqHistory: EqHistoryEntry[]
         subOrders: PcbPartnerOrderDoc[]
+        selectedSubPrep?: SelectedSubPrep | null
       }
     } = await res.json()
     if (!json.result || !json.data) {
@@ -98,6 +109,7 @@ const fetchDetail = async () => {
     eqFiles.value = json.data.eqFiles ?? []
     eqHistory.value = json.data.eqHistory ?? []
     subOrders.value = json.data.subOrders ?? []
+    selectedSubPrep.value = json.data.selectedSubPrep ?? null
   } catch (e) {
     error.value = e instanceof Error ? e.message : String(e)
   } finally {
@@ -113,6 +125,7 @@ interface PartnerSummary {
 }
 const myPartners = ref<PartnerSummary[]>([])
 const reorderTargetMbNo = ref('')
+const overridePartner = ref(false)  // 견적 선정과 다른 하위로 변경할 때만 드롭다운 노출
 const reorderModalOpen = ref(false)
 const reorderModalTarget = ref<{ mbNo: number; label: string } | null>(null)
 const reordering = ref(false)
@@ -122,6 +135,18 @@ const partnerSummaryLabel = (p: PartnerSummary) => p.mb2 || p.mbName || String(p
 const myPartnerOptions = computed(() =>
   myPartners.value.map(p => ({ value: String(p.mbNo), label: partnerSummaryLabel(p) }))
 )
+
+const selectedSubLabel = computed(() => {
+  const p = selectedSubPrep.value
+  return p ? (p.subCompanyName || p.subName || String(p.subMbNo)) : ''
+})
+const selectedSubPriceText = computed(() =>
+  selectedSubPrep.value?.subPrice != null ? selectedSubPrep.value.subPrice.toLocaleString('ko-KR') + '원' : null
+)
+const useSelectedSub = () => {
+  overridePartner.value = false
+  if (selectedSubPrep.value) reorderTargetMbNo.value = String(selectedSubPrep.value.subMbNo)
+}
 
 const fetchMyPartners = async () => {
   try {
@@ -137,6 +162,7 @@ const subOrderOf = (mbNo: number) => subOrders.value.find(d => d.mbNo === mbNo) 
 
 const reorderModalInitial = computed<PcbOrderInitial | null>(() => {
   if (!reorderModalTarget.value) return null
+  // 기존 발주가 있을 때만 initial 제공(모달이 '발주 수정'으로 표시). 신규는 quotePrice로 프리필.
   const doc = subOrderOf(reorderModalTarget.value.mbNo)
   if (!doc) return null
   return {
@@ -146,6 +172,15 @@ const reorderModalInitial = computed<PcbOrderInitial | null>(() => {
     deliveryDate: doc.deliveryDate ? moment(doc.deliveryDate).format('YYYY-MM-DD') : null,
     memo: doc.memo,
   }
+})
+
+// 신규 발주 시 발주가 기본값(참고가) — 견적 선정 하위의 하위 견적가. (수정 시엔 initial이 채우므로 null)
+const reorderModalQuotePrice = computed<number | null>(() => {
+  if (!reorderModalTarget.value || subOrderOf(reorderModalTarget.value.mbNo)) return null
+  if (selectedSubPrep.value && reorderModalTarget.value.mbNo === selectedSubPrep.value.subMbNo) {
+    return selectedSubPrep.value.subPrice
+  }
+  return null
 })
 
 const openReorderModal = () => {
@@ -193,15 +228,15 @@ const submitReorder = async (payload: PcbOrderSubmit) => {
     })
     const json: { result: boolean; message?: string } = await res.json()
     if (!json.result) {
-      showToast(json.message || '재발주에 실패했습니다.', 'error')
+      showToast(json.message || '발주에 실패했습니다.', 'error')
       return
     }
-    showToast(`${reorderModalTarget.value.label} 재발주 완료 — 발주가 ${payload.orderPrice.toLocaleString('ko-KR')}원`, 'success')
+    showToast(`${reorderModalTarget.value.label} 발주 완료 — 발주가 ${payload.orderPrice.toLocaleString('ko-KR')}원`, 'success')
     reorderModalOpen.value = false
     reorderModalTarget.value = null
     fetchDetail()
   } catch (e) {
-    showToast(e instanceof Error ? e.message : '재발주에 실패했습니다.', 'error')
+    showToast(e instanceof Error ? e.message : '발주에 실패했습니다.', 'error')
   } finally {
     reordering.value = false
   }
@@ -209,7 +244,10 @@ const submitReorder = async (payload: PcbOrderSubmit) => {
 
 onMounted(() => {
   fetchDetail().then(() => {
-    if (isInboundForMe.value) fetchMyPartners()
+    if (isInboundForMe.value) {
+      fetchMyPartners()
+      if (selectedSubPrep.value) reorderTargetMbNo.value = String(selectedSubPrep.value.subMbNo)
+    }
   })
 })
 
@@ -326,77 +364,62 @@ const requestRow = computed(() => {
         </div>
       </div>
 
-      <!-- EQ 승인 / 생산 워크플로 -->
-      <PcbEqPanel
-        v-if="order && myEqRole"
-        :doc-id="order.id"
-        :status="order.status"
-        :my-role="myEqRole"
-        :eq-files="eqFiles"
-        :eq-history="eqHistory"
-        @updated="fetchDetail"
-      />
-
-      <!-- 선적 / 첨부 -->
-      <div class="mb-4 grid gap-4" style="grid-template-columns: 1fr 1fr">
-        <div class="rounded-lg border border-gray-200 bg-white p-4 dark:border-gray-700 dark:bg-gray-900">
-          <h2 class="mb-3 text-sm font-bold text-gray-900 dark:text-white">선적 진행</h2>
-          <div class="flex items-center gap-3 text-sm">
-            <span v-if="order.shipmentCount === 0" class="text-gray-400">선적 미시작</span>
-            <span v-else-if="order.doneCount === order.shipmentCount" class="font-medium text-emerald-600 dark:text-emerald-400">
-              선적 {{ order.shipmentCount }}건 모두 완료
-            </span>
-            <span v-else class="text-gray-700 dark:text-gray-300">
-              선적 {{ order.shipmentCount }}건 중 {{ order.doneCount }}건 완료
-            </span>
-            <button
-              @click="router.push('/pcb-shipment-tracking')"
-              class="cursor-pointer rounded-lg border border-indigo-200 bg-indigo-50 px-3 py-1 text-xs font-medium text-indigo-600 hover:bg-indigo-100 dark:border-indigo-500/30 dark:bg-indigo-500/10 dark:text-indigo-400 dark:hover:bg-indigo-500/20"
-            >
-              선적 진행하기
-            </button>
-          </div>
-        </div>
-        <div class="rounded-lg border border-gray-200 bg-white p-4 dark:border-gray-700 dark:bg-gray-900">
-          <h2 class="mb-3 text-sm font-bold text-gray-900 dark:text-white">발주 첨부파일</h2>
-          <ul v-if="files.length > 0" class="space-y-1.5 text-sm">
-            <li v-for="f in files" :key="f.id" class="flex items-center gap-2">
-              <a
-                :href="getBomFileDownloadUrl(f.pathToken)"
-                target="_blank"
-                rel="noopener"
-                class="text-indigo-600 hover:underline dark:text-indigo-400"
-                style="word-break: break-all"
-              >{{ f.originFileName }}</a>
-              <span class="text-[11px] text-gray-400">{{ formatSize(f.size) }}</span>
-            </li>
-          </ul>
-          <p v-else class="text-sm text-gray-400">첨부파일 없음</p>
-        </div>
-      </div>
-
-      <!-- 마스터딜러 하위 재발주 -->
+      <!-- 마스터딜러 하위 협력사 발주 -->
       <div v-if="isInboundForMe" class="mb-4 rounded-lg border border-violet-200 bg-violet-50/40 dark:border-violet-500/30 dark:bg-violet-500/[0.06]">
         <div class="flex items-center gap-3 border-b border-violet-200/60 px-4 py-3 dark:border-violet-500/20">
-          <h2 class="text-sm font-bold text-gray-900 dark:text-white m-0">하위 협력사 재발주</h2>
+          <h2 class="text-sm font-bold text-gray-900 dark:text-white m-0">하위 협력사 발주</h2>
           <span class="rounded-md bg-violet-100 px-2 py-0.5 text-xs font-semibold text-violet-700 dark:bg-violet-500/15 dark:text-violet-400">
             마스터딜러
           </span>
           <div class="ml-auto flex items-center gap-2">
-            <SelectBox
-              :options="myPartnerOptions"
-              :model-value="reorderTargetMbNo"
-              placeholder="하위 협력사 선택"
-              auto-width
-              @update:model-value="reorderTargetMbNo = $event"
-            />
-            <button
-              @click="openReorderModal"
-              class="cursor-pointer rounded-lg bg-violet-600 px-4 py-1.5 text-xs font-medium text-white hover:bg-violet-700 dark:hover:bg-violet-500"
-            >
-              재발주
-            </button>
+            <!-- 견적 선정 하위 고정 -->
+            <template v-if="selectedSubPrep && !overridePartner">
+              <span class="text-xs text-gray-600 dark:text-gray-300">
+                발주 대상
+                <span class="font-semibold text-gray-900 dark:text-white">{{ selectedSubLabel }}</span>
+                <span class="ml-1 rounded bg-indigo-100 px-1 py-0.5 text-[10px] font-medium text-indigo-700 dark:bg-indigo-500/20 dark:text-indigo-300">견적 선정</span>
+                <span v-if="selectedSubPriceText" class="ml-2 text-gray-500 dark:text-gray-400">하위 견적가 {{ selectedSubPriceText }}</span>
+              </span>
+              <button
+                @click="openReorderModal"
+                class="cursor-pointer rounded-lg bg-violet-600 px-4 py-1.5 text-xs font-medium text-white hover:bg-violet-700 dark:hover:bg-violet-500"
+              >
+                하위 협력사 발주
+              </button>
+              <button
+                @click="overridePartner = true"
+                class="cursor-pointer text-[11px] text-gray-400 underline hover:text-violet-500 dark:hover:text-violet-400"
+              >
+                다른 하위로 변경
+              </button>
+            </template>
+            <!-- 직접 선택(견적 선정 없음 또는 변경) -->
+            <template v-else>
+              <SelectBox
+                :options="myPartnerOptions"
+                :model-value="reorderTargetMbNo"
+                placeholder="하위 협력사 선택"
+                auto-width
+                @update:model-value="reorderTargetMbNo = $event"
+              />
+              <button
+                @click="openReorderModal"
+                class="cursor-pointer rounded-lg bg-violet-600 px-4 py-1.5 text-xs font-medium text-white hover:bg-violet-700 dark:hover:bg-violet-500"
+              >
+                하위 협력사 발주
+              </button>
+              <button
+                v-if="selectedSubPrep"
+                @click="useSelectedSub"
+                class="cursor-pointer text-[11px] text-gray-400 underline hover:text-violet-500 dark:hover:text-violet-400"
+              >
+                견적 선정으로
+              </button>
+            </template>
           </div>
+        </div>
+        <div v-if="!selectedSubPrep" class="px-4 py-2 text-[11px] text-amber-600 dark:text-amber-400">
+          견적에서 하위 협력사를 선정하지 않았습니다. 직접 선택해 발주하거나, PCB RFQ 상세에서 먼저 선정하세요.
         </div>
         <div v-if="myPartners.length === 0" class="px-4 py-3 text-xs text-gray-500 dark:text-gray-400">
           소속된 하위 협력사가 없습니다. 관리자에게 소속 등록을 요청하세요.
@@ -448,7 +471,56 @@ const requestRow = computed(() => {
           </tbody>
         </table>
         <div v-else-if="myPartners.length > 0" class="px-4 py-3 text-xs text-gray-500 dark:text-gray-400">
-          아직 하위 재발주가 없습니다. 하위 협력사를 선택해 재발주하세요.
+          아직 하위 발주가 없습니다. 위에서 하위 협력사에 발주하세요.
+        </div>
+      </div>
+
+      <!-- EQ 승인 / 생산 워크플로 -->
+      <PcbEqPanel
+        v-if="order && myEqRole"
+        :doc-id="order.id"
+        :status="order.status"
+        :my-role="myEqRole"
+        :eq-files="eqFiles"
+        :eq-history="eqHistory"
+        @updated="fetchDetail"
+      />
+
+      <!-- 선적 / 첨부 -->
+      <div class="mb-4 grid gap-4" style="grid-template-columns: 1fr 1fr">
+        <div class="rounded-lg border border-gray-200 bg-white p-4 dark:border-gray-700 dark:bg-gray-900">
+          <h2 class="mb-3 text-sm font-bold text-gray-900 dark:text-white">선적 진행</h2>
+          <div class="flex items-center gap-3 text-sm">
+            <span v-if="order.shipmentCount === 0" class="text-gray-400">선적 미시작</span>
+            <span v-else-if="order.doneCount === order.shipmentCount" class="font-medium text-emerald-600 dark:text-emerald-400">
+              선적 {{ order.shipmentCount }}건 모두 완료
+            </span>
+            <span v-else class="text-gray-700 dark:text-gray-300">
+              선적 {{ order.shipmentCount }}건 중 {{ order.doneCount }}건 완료
+            </span>
+            <button
+              @click="router.push('/pcb-shipment-tracking')"
+              class="cursor-pointer rounded-lg border border-indigo-200 bg-indigo-50 px-3 py-1 text-xs font-medium text-indigo-600 hover:bg-indigo-100 dark:border-indigo-500/30 dark:bg-indigo-500/10 dark:text-indigo-400 dark:hover:bg-indigo-500/20"
+            >
+              선적 진행하기
+            </button>
+          </div>
+        </div>
+        <div class="rounded-lg border border-gray-200 bg-white p-4 dark:border-gray-700 dark:bg-gray-900">
+          <h2 class="mb-3 text-sm font-bold text-gray-900 dark:text-white">발주 첨부파일</h2>
+          <ul v-if="files.length > 0" class="space-y-1.5 text-sm">
+            <li v-for="f in files" :key="f.id" class="flex items-center gap-2">
+              <a
+                :href="getBomFileDownloadUrl(f.pathToken)"
+                target="_blank"
+                rel="noopener"
+                class="text-indigo-600 hover:underline dark:text-indigo-400"
+                style="word-break: break-all"
+              >{{ f.originFileName }}</a>
+              <span class="text-[11px] text-gray-400">{{ formatSize(f.size) }}</span>
+            </li>
+          </ul>
+          <p v-else class="text-sm text-gray-400">첨부파일 없음</p>
         </div>
       </div>
 
@@ -508,11 +580,12 @@ const requestRow = computed(() => {
 
     </div>
 
-    <!-- 재발주 모달 -->
+    <!-- 하위 협력사 발주 모달 -->
     <PcbOrderModal
       :is-open="reorderModalOpen"
-      title="하위 협력사 재발주"
+      title="하위 협력사 발주"
       :partner-label="reorderModalTarget?.label ?? ''"
+      :quote-price="reorderModalQuotePrice"
       :initial="reorderModalInitial"
       :submitting="reordering"
       @close="reorderModalOpen = false"
