@@ -59,7 +59,7 @@ const pcbMenuItems: MenuItem[] = [
     roles: ['ADMIN'],
     children: [
       { name: 'PCB 검토', path: '/pcb-review', icon: 'list-check', roles: ['ADMIN'] },
-      { name: 'PCB RFQ 내역', path: '/pcb-rfq-history', icon: 'file-lines', roles: ['ADMIN', 'MASTER_DEALER', 'PARTNER'] },
+      { name: 'PCB 견적내역', path: '/pcb-rfq-history', icon: 'file-lines', roles: ['ADMIN', 'MASTER_DEALER', 'PARTNER'] },
     ],
   },
   {
@@ -68,7 +68,7 @@ const pcbMenuItems: MenuItem[] = [
     icon: 'truck',
     roles: ['ADMIN'],
     children: [
-      { name: 'PCB 발주', path: '/pcb-shop-order', icon: 'file-invoice', roles: ['ADMIN'] },
+      { name: 'PCB 주문내역', path: '/pcb-shop-order', icon: 'file-invoice', roles: ['ADMIN'] },
       { name: 'PCB 발주 내역', path: '/pcb-purchase-order-history', icon: 'clipboard-list', roles: ['ADMIN', 'MASTER_DEALER', 'PARTNER'] },
       { name: '물류/선적', path: '/pcb-shipment-tracking', icon: 'ship', roles: ['ADMIN', 'MASTER_DEALER', 'PARTNER'] },
     ],
