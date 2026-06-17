@@ -186,7 +186,7 @@ const reorderModalQuotePrice = computed<number | null>(() => {
 const openReorderModal = () => {
   const mbNo = Number(reorderTargetMbNo.value)
   if (!mbNo) {
-    showToast('재발주할 하위 협력사를 선택해주세요.', 'error')
+    showToast('발주할 하위 협력사를 선택해주세요.', 'error')
     return
   }
   const summary = myPartners.value.find(p => p.mbNo === mbNo)

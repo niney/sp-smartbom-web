@@ -151,7 +151,7 @@ onMounted(fetchDocs)
     </div>
 
     <p v-if="isMasterDealer" class="text-xs text-gray-500 dark:text-gray-400 mb-4">
-      수주(SamplePCB → 나)와 재발주(나 → 하위 협력사)가 함께 표시됩니다.
+      수주(SamplePCB → 나)와 발주(나 → 하위 협력사)가 함께 표시됩니다.
     </p>
 
     <!-- 검색 -->
@@ -238,7 +238,7 @@ onMounted(fetchDocs)
                   ? 'bg-blue-50 text-blue-700 dark:bg-blue-900/30 dark:text-blue-400'
                   : 'bg-amber-50 text-amber-700 dark:bg-amber-900/30 dark:text-amber-400'"
               >
-                {{ isOutboundRow(doc) ? '재발주' : '수주' }}
+                {{ isOutboundRow(doc) ? '발주' : '수주' }}
               </span>
             </td>
             <td class="px-4 py-3 text-gray-900 dark:text-white">{{ counterpartyOf(doc) }}</td>
