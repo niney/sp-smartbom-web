@@ -1,6 +1,6 @@
 ---
 concept: 마스터딜러 중개 구조 (parent_mb_no 2단 중개)
-last_compiled: 2026-06-11
+last_compiled: 2026-06-19
 topics_connected: [master-dealer, rfq, purchase-orders, shipment, pcb-partner-order]
 status: active
 ---
@@ -29,10 +29,19 @@ status: active
 - **2026-06 물류 두 트랙** in [shipment](../topics/shipment.md): 마스터딜러가 `mb_no=나 OR
   parent_mb_no=나`로 두 트랙을 함께 조회하고, 발주서별로 ADMIN↔PARTNER 역할이 자동 전환된다.
   화면은 주문건(itId) 단위로 입고→출고를 묶는다.
-- **2026-06-11 PCB 단순형** in [pcb-partner-order](../topics/pcb-partner-order.md): PCB 발주서
-  (`sp_pcb_partner_order_document`)에 같은 0 센티넬·UK·격리 쿼리를 복제하되, **견적 계층은 복제하지
-  않았다** — MD가 직접 견적가를 입력(마진 포함)하고, 수주건 상세에서 하위를 골라 발주가를 입력해
-  재발주한다(`selected_sub` 연동 없음). 패턴이 "전부 아니면 전무"가 아니라 층 단위로 선택 적용됨을 보여주는 사례.
+- **2026-06-11 PCB — 발주·물류만 먼저** in [pcb-partner-order](../topics/pcb-partner-order.md): PCB 발주서
+  (`sp_pcb_partner_order_document`)에 같은 0 센티넬·UK·격리 쿼리를 복제하되 **견적 계층은 일부러 미뤘다**
+  — MD가 직접 견적가를 입력하고 수주건에서 하위를 골라 재발주했다(`selected_sub` 연동 없음).
+- **2026-06-15 PCB — 견적 계층까지 채움** in [pcb-partner-order](../topics/pcb-partner-order.md)·[master-dealer](../topics/master-dealer.md):
+  `sp_pcb_partner_order`에 `parent_mb_no`/`selected_sub_partner_order_id`/`margin_rate`를 추가해 견적도
+  2단 중개로 정식화(MD 화면 `PcbRfqDetailMaster`, 회신가=하위×(1+마진) 박제). 발주는 견적 selected_sub를
+  prep로 자동 고정. **패턴이 "전부 아니면 전무"가 아니라 층 단위로 점증 적용됨을 보여주는 사례** — 같은
+  parent_mb_no 척추를 발주→물류→견적 순으로 한 층씩 깐 것. PCB는 flat 1행이라 BOM의 부품별 PEI 루프가
+  없어 더 단순.
+- **2026-06-15 EQ 대신 진행 — 다리로서의 MD** in [pcb-partner-order](../topics/pcb-partner-order.md): 견적
+  1건=하위 1곳이므로 EQ/생산은 하위 발주서에서만 진행하고, 관리자 발주서는 그 상태를 미러한다. MD는
+  생산자(하위)도 승인자(관리자)도 아닌 **다리**로서, 하위가 안 움직이면 `fallback`으로 대신 진행할 수 있되
+  버튼이 보조 스타일로 약하게 표시된다. 2단 중개의 "양면성"이 진행 머신에서는 "다리+fallback"으로 나타난다.
 
 ## What This Means
 

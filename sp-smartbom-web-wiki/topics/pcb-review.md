@@ -10,13 +10,13 @@ PCB 검토 모듈은 BOM(부품) 견적과 별개로, 고객이 SamplePCB 쇼핑
 
 **주요 파일:**
 - `src/views/PcbReview.vue` — PCB 검토 리스트 페이지 (라우트: `/pcb-review`). 쇼핑몰 장바구니(`g5ShopCarts`) 목록을 페이지네이션 테이블로 표시. 아이템 컬럼은 itName 대신 **PCB 파일명 다운로드 링크**(`resolveFileName`, itName 폴백)가 메인이고, 카트 상태(`ctStatus`) 컬럼은 제거되어 견적상태(`itemEstimateStatus`=it_24)만 표시한다
-- `src/views/PcbReviewDetail.vue` — PCB 검토 상세 페이지 (라우트: `/pcb-review/:itId`). 메타 카드, 주문자/상품 담당자, PCB 스펙, 요청사항, 가격 요약, 배송·파일 정보 + **협력사 견적요청 버튼, 협력사 견적 현황 카드(선정/취소·발주), PCB 발주 현황 카드, 견적상태(it_24) SelectBox** → [PCB 협력사 흐름](pcb-partner-order.md)
+- `src/views/PcbReviewDetail.vue` — PCB 검토 상세 페이지 (라우트: `/pcb-review/:itId`). 메타 카드, 주문자/상품 담당자, PCB 스펙, 요청사항, 가격 요약, 배송·파일 정보 + **협력사 견적요청 버튼(`include-master-dealers`로 MD도 후보), 협력사 견적 현황 카드(USD 배지·선정/취소·발주), 선정 시 환율 자동조회→환산 KRW 미리보기, PCB 발주 현황 카드, 견적상태(it_24) SelectBox** → [PCB 협력사 흐름](pcb-partner-order.md)·[USD 다중통화 박제](../concepts/usd-currency-stamping.md)
 - `src/views/PcbShopOrder.vue` — PCB 발주 목록 (라우트: `/pcb-shop-order`). 고객 주문(g5_shop_order, `caId=10`) 목록 — `ShopOrderList`의 PCB 판. 상세보기→PcbReviewDetail, 견적서 모달 공용
 - `src/components/pcb/PcbEstimatePrintModal.vue` — 견적서 인쇄 모달. A4 인쇄용 견적서(수신/발신, 스펙 표, 금액 요약, 결제계좌)를 렌더링하고 `window.print()` 실행
 - `src/types/pcbCart.ts` — `PcbCartDetail` 타입(`it24` 포함), `SPEC_ROWS` 스펙 행 정의, 표시 헬퍼 함수
 - `src/composables/useAppMode.ts` — BOM/PCB 앱 모드 싱글톤 상태 (localStorage `app_mode` 키로 영속)
 
-**모드 토글:** `src/components/TopBar.vue`의 BOM/PCB 세그먼트 버튼으로 전환. 전환 시 `setMode()` 호출 후 **역할별** 기본 경로로 라우팅한다(ADMIN: `/bom-review`·`/pcb-review`, 비관리자: `/rfq-history`·`/pcb-rfq-history`). `src/components/SideNav.vue`는 `mode` 값에 따라 BOM 메뉴와 PCB 메뉴(견적관리: PCB 검토·PCB RFQ 내역 / 주문관리: PCB 발주·PCB 발주 내역·물류/선적)를 교체 렌더링한다.
+**모드 토글:** `src/components/TopBar.vue`의 BOM/PCB 세그먼트 버튼으로 전환. 전환 시 `setMode()` 호출 후 **역할별** 기본 경로로 라우팅한다(ADMIN: `/bom-review`·`/pcb-review`, 비관리자: `/rfq-history`·`/pcb-rfq-history`). `src/components/SideNav.vue`는 `mode` 값에 따라 BOM 메뉴와 PCB 메뉴(견적관리: PCB 검토·PCB 견적내역 / 주문관리: PCB 주문내역·PCB 발주 내역·물류/선적 / 설정: 환율 설정)를 교체 렌더링한다. PCB 발주 내역 항목엔 EQ '내 차례' 카운트 배지가 붙는다(`myTurnCount`). 메뉴 문구는 2026-06-18에 'PCB RFQ 내역→PCB 견적내역', 'PCB 발주→PCB 주문내역'으로 변경됐다.
 
 **진입 흐름:** 리스트의 각 행에서 `상세보기`(라우터 이동)와 `견적서`(모달 즉시 열기) 두 가지 액션을 제공한다. 견적서 모달은 리스트·상세·PCB 발주 목록에서 동일 컴포넌트를 재사용한다.
 

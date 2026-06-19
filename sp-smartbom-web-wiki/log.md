@@ -48,3 +48,15 @@
 - **Sources scanned:** 커밋 738aa4d~57e01f8 (8커밋), 프론트 19개 + 백엔드(samplepcb_xpse)·레거시 PHP
 - **Sources changed:** PcbRfqHistory.vue(신규), PcbRfqDetail.vue(신규), PcbShopOrder.vue(신규), PcbPurchaseOrderHistory.vue(신규), PcbPurchaseOrderDetail.vue(신규), PcbShipmentTracking.vue(신규), PcbOrderModal.vue(신규), PcbShipmentDocBoard.vue(신규), pcbPartnerOrderDoc.ts(신규), PcbReviewDetail.vue, PcbReview.vue, PartnerQuoteModal.vue, SideNav.vue, TopBar.vue, router/index.ts, shipmentService.ts, Shipment.types.ts, pcbCart.ts, ShopOrderList.vue + 백엔드 SpPcbPartnerOrder*/SpPcbPartnerOrderDocument*/SpShipment(order_type) + PHP sendPcbEstimateMail
 - **Notes:** (1) PCB 협력사 견적요청(738aa4d) — 신규 `sp_pcb_partner_order`(MyISAM), diff 배정, 레거시 PHP 메일 발송. (2) PCB RFQ 내역/상세(9b546fa·a71524c) — 관리자 그룹 뷰/협력사 플랫, 견적가 제출. (3) 선정/취소 + it_24(d24865b) — 판매가 전파 + meta_item 스냅샷 원복. (4) PCB 발주 목록(1e35634) — caId 기본값 백엔드 제거, BOM 41/PCB 10 프론트 명시. (5) 발주~물류(57e01f8) — `sp_pcb_partner_order_document`(parent_mb_no 2단 중개, POI 없음), `sp_shipment.order_type` 공용화(진행 API·ShipmentPanel 무수정 재사용), MD 수주/재발주 두 트랙 + myPartnerSummaries. DDL 2건 수동 적용 필요(create_sp_pcb_partner_order_document.sql, alter_sp_shipment_order_type.sql).
+
+## 2026-06-19 — PCB USD 다중통화 + EQ 워크플로 + MD 견적 2단 중개
+
+- **Topics updated:** pcb-partner-order(대폭), master-dealer, pcb-review, routing-auth, services-api, ui-foundation
+- **New topics:** 없음
+- **New concepts:** usd-currency-stamping
+- **Concepts updated:** master-dealer-intermediation(PCB 견적 복제·EQ 다리), bom-pcb-mirroring(견적 점증·EQ status 재사용·USD 비파괴 증분), price-hierarchy(USD 환율 박제), role-based-access(EQ 역할 교대·ADMIN 기본라우트 /quote→/bom-review 정정)
+- **Schema:** usd-currency-stamping 개념 등록, master-dealer/pcb-partner-order/bom-pcb-mirroring 설명 갱신, Evolution Log 추가
+- **Sources scanned:** ~86 (81 + 신규 5: ExchangeRateSetting.vue, PcbRfqDetailMaster.vue, PcbEqPanel.vue, pcbEqWorkflow.ts, doc/master-dealer-pcb-estimate.md)
+- **Sources changed:** 22 (커밋 3093919~22ab111 중 USD/EQ/MD견적 관련, e32dffc 이후). 프론트 18 + doc 3 + main.ts. 백엔드(samplepcb_xpse) ExchangeRateService/KoreaEximExchangeRateService/ConfigExchangeRateService·G5Member(@DynamicUpdate)·SpPcbPartnerOrder*(parent/selected_sub/margin·통화)·SpPcbPartnerOrderDocument*(EQ 전이·미러·prep). 메모리 project_pcb_usd_currency.md 1차 소스.
+- **옛 결정 정정 2건:** (1) "PCB 견적단계 MD는 일반 협력사·하위 재견적 없음"(커밋 2252b5d~5a4b757 PcbRfqDetailMaster로 정식화) → 견적 2단 중개. (2) "관리자→마스터딜러 견적요청 진입 미구현"(includeMasterDealers prop으로 해결, PCB 적용·BOM opt-in 대기).
+- **Notes:** (1) USD 다중통화(568f15b·22ab111) — 통화=`g5_member.mb_currency` 멤버속성, 원본 보존(`price`/`order_price`는 KRW 유지)+선정/발주 시 환율 박제(원본/환율 옆컬럼), `ExchangeRateService`(KoreaEximExchangeRateService @Primary → Config fallback), `/api/exchangeRate/usd`, 환율 설정 화면. MD-하위 통화 일치 모델. (2) EQ 워크플로(7634fa0~5a4b757) — 발주서 status 5단계 진행 머신(발주접수→EQ승인요청→EQ완료→생산시작→생산완료), RECEIVER/ORDERER 역할 교대·revert·내차례 배지·MD fallback, `PcbEqPanel`/`pcbEqWorkflow.ts`. (3) MD PCB 견적 2단 중개 + 발주목록 견적건 1행 병합(`_searchGrouped`). DDL 수동 적용(alter_sp_pcb_partner_order_masterdealer.sql, alter_pcb_usd_support.sql, MyISAM이라 ADD COLUMN만), 통화 토글 G5Member @DynamicUpdate는 코드만(DDL 불필요).

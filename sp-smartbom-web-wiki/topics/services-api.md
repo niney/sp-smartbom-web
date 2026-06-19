@@ -20,7 +20,7 @@
   - `GET /api/login` — 쿠키 기반 SSO 로그인으로 JWT 토큰 획득
   - `/bbs/login.php`로 리다이렉트 — 로그인 페이지
   - `/bbs/logout.php`로 리다이렉트 — 로그아웃
-- **검색 서버** (`VITE_SEARCH_SERVER_URL`) — 모든 데이터 API 호출이 `authFetch`를 통해 수행
+- **검색 서버** (`VITE_SEARCH_SERVER_URL`) — 모든 데이터 API 호출이 `authFetch`를 통해 수행. USD 환율(`GET/POST /api/exchangeRate/usd`)은 전용 서비스 래퍼 없이 화면(`ExchangeRateSetting`/`PcbReviewDetail`/`PcbOrderModal`)이 `authFetch`로 직접 호출. 백엔드는 한국수출입은행 API 우선·Config fallback → [pcb-partner-order](pcb-partner-order.md)·[USD 다중통화 박제](../concepts/usd-currency-stamping.md)
 - **파일 서버** (`VITE_FILE_SERVER_URL`) — `uploadService`의 익명 업로드(`POST /api/uploadFileByAnonymous`) 및 다운로드(`GET /api/host/{pathToken}`)
 
 ## API Surface
@@ -52,7 +52,7 @@
 제거된 함수 (9d7bb87, 세트수량 박제 전환): `getEffectiveQty`, `getSetAwareCostTotal`, `getSetAwarePrice`, `getSetAwareSalePrice` — 세트수량을 즉석에서 파생 계산하던 계열. 이제 BomReview의 `applySetQuantities`가 행 수량을 `max(BOM수량 × (세트+예비), MOQ)`로 일괄 재설정하고, 모든 소계·합계·마진은 박제된 수량으로 단순 계산한다.
 
 ### uploadService
-- `uploadBomFile(file)` — BOM 발주 첨부 업로드 (`serviceType='bom'`). BomOrder/PurchaseOrderHistory(+Partner) 및 PCB 발주(`PcbOrderModal` 첨부)가 공유.
+- `uploadBomFile(file)` — BOM 발주 첨부 업로드 (`serviceType='bom'`). BomOrder/PurchaseOrderHistory(+Partner), PCB 발주(`PcbOrderModal`), **PCB EQ/Working 첨부(`PcbEqPanel`)** 가 공유.
 - `uploadShipmentFile(file)` — 선적 AWB/Invoice 업로드 (`serviceType='bom_shipment'`).
 - `getBomFileDownloadUrl(pathToken)` / `getShipmentFileDownloadUrl` — pathToken 기준 다운로드 URL (serviceType 무관, 동일 패턴).
 - 내부 공용 `uploadFileByAnonymous(file, serviceType)`로 serviceType만 분기 — 호출자별 분류가 섞이지 않게 격리.

@@ -21,9 +21,10 @@
   /bom-review/:itId     → BomReview (ADMIN)
   /pcb-review           → PcbReview (ADMIN)          # PCB 검토 리스트 → [pcb-review](pcb-review.md)
   /pcb-review/:itId     → PcbReviewDetail (ADMIN)    # PCB 검토 상세
-  /pcb-shop-order       → PcbShopOrder (ADMIN)       # PCB 발주 목록 (고객 주문, caId=10)
-  /pcb-rfq-history      → PcbRfqHistory (ADMIN, MASTER_DEALER, PARTNER)   # PCB RFQ 내역 → [pcb-partner-order](pcb-partner-order.md)
-  /pcb-rfq-history/:id  → PcbRfqDetail (ADMIN, MASTER_DEALER, PARTNER)    # 협력사 견적 제출
+  /pcb-shop-order       → PcbShopOrder (ADMIN)       # PCB 주문내역 (고객 주문, caId=10)
+  /pcb-exchange-rate    → ExchangeRateSetting (ADMIN)  # USD 환율 설정 → [pcb-partner-order](pcb-partner-order.md)
+  /pcb-rfq-history      → PcbRfqHistory (ADMIN, MASTER_DEALER, PARTNER)   # PCB 견적내역 → [pcb-partner-order](pcb-partner-order.md)
+  /pcb-rfq-history/:id  → PcbRfqDetail | PcbRfqDetailMaster(MASTER_DEALER) (ADMIN, MASTER_DEALER, PARTNER)  # 협력사 견적 제출 / MD 하위 선정
   /pcb-purchase-order-history      → PcbPurchaseOrderHistory (ADMIN, MASTER_DEALER, PARTNER)  # PCB 발주 내역
   /pcb-purchase-order-history/:id  → PcbPurchaseOrderDetail (ADMIN, MASTER_DEALER, PARTNER)   # PCB 발주서 상세 (MD 재발주)
   /pcb-shipment-tracking → PcbShipmentTracking (ADMIN, MASTER_DEALER, PARTNER)  # PCB 물류/선적
@@ -94,10 +95,10 @@ interface UserInfo {
 - **기본 거부(deny-by-default) 가드:** `requiredRoles` 메타가 없는 라우트는 접근 허용이 아닌 역할별 기본 라우트로 리다이렉트.
 - **클라이언트 측 JWT 디코드:** JWT 페이로드에서 직접 사용자 정보를 추출(`atob` base64 디코드)하여 별도 프로필 API 호출 불필요.
 - **싱글톤 사용자 상태:** `useCurrentUser`가 모듈 레벨 `ref`(컴포넌트별 아님)를 사용하여 모든 컴포넌트가 사용자 상태를 공유.
-- **역할별 동적 컴포넌트 import:** `/rfq-history`, `/purchase-order-history` 등의 라우트가 역할에 따라 다른 Vue 컴포넌트를 로드하여 각 역할의 화면을 독립적으로 유지. `MASTER_DEALER`는 `rfq-history/:id` → `RfqDetailMaster`, `purchase-order-history/:itId` → `PurchaseOrderDetailMaster`로 분기하고, ADMIN 전용 `master-dealer-partners`(소속 관리) 라우트가 추가됐다. → [마스터딜러](master-dealer.md)
+- **역할별 동적 컴포넌트 import:** `/rfq-history`, `/purchase-order-history` 등의 라우트가 역할에 따라 다른 Vue 컴포넌트를 로드하여 각 역할의 화면을 독립적으로 유지. `MASTER_DEALER`는 `rfq-history/:id` → `RfqDetailMaster`, `purchase-order-history/:itId` → `PurchaseOrderDetailMaster`, **`pcb-rfq-history/:id` → `PcbRfqDetailMaster`**(2026-06-15 PCB 견적 2단 중개)로 분기하고, ADMIN 전용 `master-dealer-partners`(소속 관리)·`pcb-exchange-rate`(환율 설정) 라우트가 추가됐다. → [마스터딜러](master-dealer.md)·[pcb-partner-order](pcb-partner-order.md)
 - **캐치올 리다이렉트:** 매칭되지 않는 모든 라우트는 `/`로 리다이렉트되고, 이후 역할별 기본 라우트로 재리다이렉트.
 - **BOM/PCB 앱 모드는 라우트가 아닌 UI 토글:** `useAppMode`는 라우트 가드와 무관한 별도 싱글톤 상태다. 모드 전환은 네비게이션 메뉴 표시(BOM 검토 ↔ PCB 검토)를 바꾸는 용도이며, `/pcb-review` 라우트 자체는 일반 ADMIN 라우트로 가드된다. → [pcb-review](pcb-review.md)
-- **PCB 라우트는 BOM과 같은 역할 구성을 미러:** PCB RFQ/발주 내역/물류 라우트는 BOM 대응 라우트와 동일하게 `['ADMIN','MASTER_DEALER','PARTNER']`이되, BOM처럼 역할별 동적 컴포넌트 분기를 쓰지 않고 한 컴포넌트가 내부에서 역할 분기한다(관리자 그룹 뷰/협력사 플랫 등). TopBar 모드 전환의 비관리자 기본 경로는 `MODE_DEFAULT_PATH_PARTNER`(BOM: `/rfq-history`, PCB: `/pcb-rfq-history`)로 역할 인지형. → [pcb-partner-order](pcb-partner-order.md)
+- **PCB 라우트는 BOM과 같은 역할 구성을 미러:** PCB 견적/발주 내역/물류 라우트는 BOM 대응 라우트와 동일하게 `['ADMIN','MASTER_DEALER','PARTNER']`. 목록(`pcb-rfq-history` 등)은 한 컴포넌트가 내부에서 역할 분기(관리자 그룹 뷰/협력사 플랫)하지만, **상세 `pcb-rfq-history/:id`는 BOM처럼 역할별 동적 컴포넌트 분기**(`MASTER_DEALER`→`PcbRfqDetailMaster`)를 도입했다 — MD 하위 선정 UI가 협력사 제출 화면과 너무 달라서다. TopBar 모드 전환의 비관리자 기본 경로는 `MODE_DEFAULT_PATH_PARTNER`(BOM: `/rfq-history`, PCB: `/pcb-rfq-history`)로 역할 인지형. → [pcb-partner-order](pcb-partner-order.md)
 
 ## Gotchas
 

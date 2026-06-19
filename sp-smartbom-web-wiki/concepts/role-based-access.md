@@ -4,7 +4,7 @@
 
 | 역할 | 파생 조건 | 기본 라우트 | 접근 범위 |
 |------|----------|------------|----------|
-| **ADMIN** | `mbLevel === 10` | `/quote` | 모든 라우트 접근 가능 |
+| **ADMIN** | `mbLevel === 10` | `/bom-review` | 모든 라우트 접근 가능 (`/quote`는 폐기됨) |
 | **MASTER_DEALER** | `memberType === 'MASTER_DEALER'` | `/rfq-history` | RFQ 내역/상세, 발주 내역/상세, 물류/선적 + PCB RFQ/발주/물류 (관리자 화면 일부 + 협력사 화면 일부의 하이브리드) |
 | **PARTNER** | `memberType === '파트너'` 또는 `'기업'` | `/rfq-history` | RFQ 내역, 발주 내역, 물류/선적 + PCB RFQ/발주/물류 (협력사 화면) |
 | **GENERAL** | 그 외 전부 | `/access-denied` | 접근 불가 (차단) |
@@ -34,6 +34,17 @@
 ## 마스터딜러의 양면 역할 (`forcedRole`)
 
 [마스터딜러](../topics/master-dealer.md)는 단일 역할이지만 **발주서 트랙에 따라 행동이 뒤바뀐다.** 물류/선적에서 자기 POD(관리자와의 건)에선 *협력사* 역할(선적요청·국내도착), 하위 POD(협력사와의 건)에선 *관리자* 역할(선적·통관·완료)로 동작한다. `ShipmentTracking.vue`가 선택한 발주서의 `parent_mb_no === 내 mb_no`인지로 `forcedRole`(ADMIN/PARTNER)을 정해 `ShipmentDocBoard`→`ShipmentPanel`에 내려준다. 즉 역할 교대가 *주체 간*이 아니라 *한 주체 안에서* 일어나는 변형이다. PCB 물류(`PcbShipmentTracking`→`PcbShipmentDocBoard`)도 동일한 forcedRole 체인을 쓴다 — [PCB 협력사 흐름](../topics/pcb-partner-order.md).
+
+## PCB EQ 워크플로 — 발주 단계의 역할 교대 (RECEIVER/ORDERER)
+
+물류뿐 아니라 [PCB 발주](../topics/pcb-partner-order.md)의 **EQ 승인 단계**도 같은 화면 안에서 역할이 교대한다. 단 여기선 ADMIN/PARTNER 대신 발주 관계에서 파생한 **EQ 전용 역할** 쌍을 쓴다:
+
+- **RECEIVER**(수주자=발주서 `mb_no`) — EQ 올림(`eq-request`)·생산 시작/완료.
+- **ORDERER**(발주자=관리자) — EQ 승인/반려. 승인자는 마스터딜러 경유 포함 **항상 루트 관리자**.
+
+상태→액션→주체 매핑은 프론트 `pcbEqWorkflow.ts`(`eqActionFor`/`eqRevertFor`)가 단일 진실이고, `PcbEqPanel`이 `myRole`과 현재 상태를 비교해 '내 차례'면 버튼을 활성화한다. **마스터딜러는 EQ에서 다리(bridge)** — 견적 1건=하위 1곳이라 EQ/생산은 하위 발주서에서만 진행하고, 관리자 발주서는 하위 상태를 미러한다. 하위가 멈추면 MD가 `fallback`(RECEIVER이지만 실제 생산자 아님)으로 대신 진행할 수 있되 버튼이 보조 스타일로 약하게 표시된다. forcedRole(물류)이 "한 주체가 트랙 따라 양면"이라면, EQ fallback은 "한 주체가 남의 차례를 대신"이라는 또 다른 변형이다.
+
+> **백엔드 비강제 주의(물류와 공유):** EQ 단계 주체 검증도 서버는 인증(`@JwtAuth`)만 하고 mutation 단계 순서는 강제하지 않는다 — '내 차례' 게이팅은 프론트 책임이다.
 
 ## 관련 토픽
 

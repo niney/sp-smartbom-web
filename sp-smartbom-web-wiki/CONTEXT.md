@@ -17,7 +17,8 @@
 | 라우트 추가 또는 역할 권한 변경 | [라우팅 & 인증](topics/routing-auth.md) |
 | 레이아웃, 네비게이션, 공유 컴포넌트 수정 | [UI 기반](topics/ui-foundation.md) |
 | PCB 제작 견적 조회/검토, BOM·PCB 모드 토글 작업 | [PCB 검토](topics/pcb-review.md) |
-| PCB 협력사 견적요청/선정/발주/물류 작업 | [PCB 협력사 흐름](topics/pcb-partner-order.md) |
+| PCB 협력사 견적요청/선정/발주/EQ 승인·생산/물류 작업 | [PCB 협력사 흐름](topics/pcb-partner-order.md) |
+| PCB USD 통화/환율 박제, 환율 설정 작업 | [USD 다중통화 박제](concepts/usd-currency-stamping.md) |
 | BOM 기능을 PCB로 복제하거나 새 도메인 추가 검토 | [BOM→PCB 미러링](concepts/bom-pcb-mirroring.md) |
 | 가격/마진 로직 이해 | [가격 계층](concepts/price-hierarchy.md) |
 | 세트/예비수량, 주문수량(qty) 의미 관련 작업 | [세트수량 박제](concepts/set-quantity-stamping.md) |

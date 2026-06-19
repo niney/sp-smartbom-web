@@ -14,12 +14,12 @@
 - `purchase-orders`: 발주 추적, 협력사 이행, 가격 비교
 - `quote-management`: 관리자 랜딩 페이지 및 견적 목록
 - `shipment`: 협력사 발주서 단위 선적/물류 6단계 진행, 발주서당 N선적·항목 단위 배정, AWB/Invoice 첨부, 마스터딜러 두 트랙(입고→출고)
-- `master-dealer`: 관리자 ↔ 마스터딜러 ↔ 하위 협력사 2단 중개(견적/발주/물류), parent_mb_no 계층, selected_sub/margin 박제, 두 레포(프론트+samplepcb_xpse 백엔드)
+- `master-dealer`: 관리자 ↔ 마스터딜러 ↔ 하위 협력사 2단 중개(견적/발주/물류), parent_mb_no 계층, selected_sub/margin 박제, 두 레포(프론트+samplepcb_xpse 백엔드). PCB도 견적·발주·물류·EQ 전 영역 2단 중개(2026-06-15)
 - `services-api`: 인증, fetch 래퍼, 쿠키, 가격 계산, 파일 업로드
 - `routing-auth`: 라우트 구조, 역할 기반 접근, 사용자 신원
 - `ui-foundation`: 레이아웃, 공유 컴포넌트, 컴포저블, 스타일링
 - `pcb-review`: SamplePCB 쇼핑몰 PCB 제작 견적(장바구니)을 관리자가 조회·검토하고 견적서를 인쇄하는 PCB 모드 전용 모듈 (BOM/PCB 앱 모드 토글). PCB 협력사 흐름의 관리자 진입점
-- `pcb-partner-order`: PCB 협력사 거래 전체 생명주기 — 견적요청(sp_pcb_partner_order, diff 배정+PHP 메일) → 협력사 견적 제출 → 선정(판매가 전파+스냅샷) → 발주(sp_pcb_partner_order_document, parent_mb_no) → 물류(sp_shipment order_type='PCB'). 3-프로젝트 합작(프론트+samplepcb_xpse+레거시 PHP 메일)
+- `pcb-partner-order`: PCB 협력사 거래 전체 생명주기 — 견적요청(sp_pcb_partner_order, diff 배정+PHP 메일) → 협력사 견적 제출 → 선정(판매가 전파+스냅샷) → 발주(sp_pcb_partner_order_document, parent_mb_no) → EQ 승인/생산(status 진행 머신) → 물류(sp_shipment order_type='PCB'). MD 견적 2단 중개·USD 다중통화(원본 보존+환율 박제) 포함. 3-프로젝트 합작(프론트+samplepcb_xpse+레거시 PHP 메일)
 
 ## Concepts
 
@@ -28,7 +28,8 @@
 - `master-dealer-intermediation`: parent_mb_no 2단 중개 패턴(견적·발주·물류 동형), 0 센티넬, 마진 박제 — connects [master-dealer, rfq, purchase-orders, shipment]
 - `sso-auth`: SamplePCB PHP 백엔드와의 쿠키 기반 SSO — connects [services-api, routing-auth]
 - `set-quantity-stamping`: 세트수량 수량 박제(수량이 단일 진실) — applySetQuantities 양방향 재설정, getSetAware* 파생 계산 제거, sp_estimate_item.qty 의미가 저장 주체마다 다른 함정 — connects [bom, rfq, services-api]
-- `bom-pcb-mirroring`: BOM→PCB 도메인 미러링 패턴 — 도메인 데이터는 별도 테이블 신설, 상태 없는 진행 머신은 공용+구분 컬럼(sp_shipment.order_type), 화면은 클론, PCB 고유 단순화(항목 계층 생략) — connects [pcb-partner-order, pcb-review, shipment, purchase-orders, rfq, master-dealer]
+- `bom-pcb-mirroring`: BOM→PCB 도메인 미러링 패턴 — 도메인 데이터는 별도 테이블 신설, 상태 없는 진행 머신은 공용+구분 컬럼(sp_shipment.order_type) 또는 기존 컬럼 재해석(EQ status), 화면은 클론, PCB 고유 단순화(항목 계층 영구 생략 vs 마진박제 점증 추가) — connects [pcb-partner-order, pcb-review, shipment, purchase-orders, rfq, master-dealer]
+- `usd-currency-stamping`: USD 다중통화 박제 — 통화는 멤버 속성(g5_member.mb_currency), 원본 통화 보존+KRW 환산 병기, 선정/발주 시 환율 박제, ExchangeRateService 추상화(Eximbank→Config fallback), 표시 전수 통화 분기·@DynamicUpdate 함정 — connects [pcb-partner-order, master-dealer, services-api, pcb-review]
 
 ## Article Structure
 
@@ -60,6 +61,7 @@
 
 ## Evolution Log
 
+- 2026-06-19: `usd-currency-stamping` 개념 신규 추가 — PCB USD 다중통화(커밋 568f15b·22ab111). 통화=멤버속성(g5_member.mb_currency), 원본 보존+환율 박제(price/order_price는 KRW 유지+원본/환율 옆컬럼), ExchangeRateService 추상화(KoreaEximExchangeRateService @Primary → ConfigExchangeRateService fallback). **옛 결정 정정 2건**: (1) `pcb-partner-order`·`master-dealer`의 "PCB 견적 단계 MD는 일반 협력사·하위 재견적 없음" → PCB 견적 2단 중개 정식화(커밋 2252b5d~5a4b757, `PcbRfqDetailMaster`·sp_pcb_partner_order에 parent/selected_sub/margin). (2) "관리자→마스터딜러 견적요청 진입 미구현" → `includeMasterDealers` prop으로 해결(PCB 적용, BOM opt-in 대기). 신규 영역: PCB EQ 승인 워크플로(발주서 status 5단계 진행 머신·RECEIVER/ORDERER 역할 교대·revert·MD fallback, `PcbEqPanel`/`pcbEqWorkflow.ts`), MD 발주목록 견적건 1행 병합(`_searchGrouped`), 환율 설정 화면(`/pcb-exchange-rate`). 갱신: `pcb-partner-order`(대폭)·`master-dealer`·`pcb-review`·`routing-auth`·`services-api`·`ui-foundation` 토픽, `master-dealer-intermediation`(견적 복제·EQ 다리)·`bom-pcb-mirroring`(견적 점증·EQ status 재사용·USD 비파괴 증분)·`price-hierarchy`(USD 환산 박제)·`role-based-access`(EQ 역할 교대·ADMIN 기본라우트 /quote→/bom-review 정정) 개념. 메뉴 문구(PCB RFQ 내역→PCB 견적내역, PCB 발주→PCB 주문내역, dfdb318).
 - 2026-06-11 (2차): `pcb-partner-order` 토픽 추가 — PCB 협력사 견적요청→선정→발주→물류 전 흐름(커밋 738aa4d~57e01f8). 신규 테이블 `sp_pcb_partner_order`(견적행, diff 배정·선정 스냅샷)·`sp_pcb_partner_order_document`(발주서, parent_mb_no 2단 중개)·`sp_shipment.order_type` 공용화. `bom-pcb-mirroring` 개념 추가 — 데이터 분리/진행 머신 공용/화면 클론 기준. `pcb-review`(협력사 흐름 진입점·it_24 단일화·PcbShopOrder), `shipment`(PCB 트랙·orderType 필터 전수), `master-dealer`(PCB 단순형 2단 중개·myPartnerSummaries), `routing-auth`(PCB 라우트 6개), `rfq`/`purchase-orders`/`services-api`/`ui-foundation` 교차참조 갱신. `master-dealer-intermediation`에 PCB 인스턴스, `role-based-access`에 PCB 접근 범위 반영.
 - 2026-06-11: `pcb-review` 토픽 추가 — BOM/PCB 앱 모드 토글(`useAppMode`, localStorage `app_mode`)과 PCB 검토 리스트/상세/견적서 인쇄 모달. `set-quantity-stamping` 개념 추가 — 세트수량 수량 박제 전환(9d7bb87), getSetAware* 파생 계산 제거, 견적 비교 탭 적용→롤백(e278168→c7888f8) 이력, `sp_estimate_item.qty` 의미 차이 함정. `bom`/`rfq`/`services-api`에 박제 모델, `routing-auth`/`ui-foundation`에 PCB 라우트·모드 토글, `master-dealer`/`rfq`에 관리자 readonly 위임(77bcb73) 반영. `price-hierarchy` 세트수량 섹션을 박제 모델로 갱신.
 - 2026-06-07: `master-dealer` 토픽 + `master-dealer-intermediation` 개념 추가 — 관리자 ↔ 마스터딜러 ↔ 하위 협력사 2단 중개(견적/발주/물류), `parent_mb_no` 0 센티넬 계층, `selected_sub`/`margin_rate` 마진 박제. `role-based-access`를 4역할(MASTER_DEALER)+`forcedRole`로 확장, `price-hierarchy`에 마진 박제 추가. `rfq`/`purchase-orders`/`shipment`/`routing-auth`에 마스터딜러 분기·격리 교차참조, `shipment`에 주문건 그룹화(입고→출고) 반영. `doc/master-dealer*.md` 5개 전수 반영(10토픽/4개념).

@@ -36,6 +36,15 @@ SmartBOM은 캐스케이딩 계층으로 판매가를 계산한다 (첫 번째 �
   바뀌어도 이미 회신한 상위 가격은 변하지 않는다.
 - 가격을 다루는 변경은 이 박제 흐름을 깨지 않아야 한다. 상세는 [마스터딜러 중개 구조](master-dealer-intermediation.md).
 
+## USD 통화 환산 박제 (PCB, 2026-06)
+
+PCB 협력사 흐름에는 위 마진 박제와 **직교(orthogonal)하는 또 한 겹의 박제**가 있다. 해외 협력사는 USD로
+견적하므로, 협력사 입력 시점엔 USD 원본만 저장하고 **관리자가 선정/발주 시점에 환율을 확정해 KRW로 환산·
+박제**한다(`price`/`order_price`는 항상 KRW, 원본·환율은 옆 컬럼). 따라서 한 PCB 건의 최종 KRW 가격은
+**환율 박제 → (MD면) 마진 박제 → 고객 판매가 전파**가 겹쳐 결정되며, 어느 박제도 나중의 환율·단가 변동에
+영향받지 않는다. 고객측 전파(`applySellPrice`)는 KRW만 다루므로 USD 도입에도 무변경이다.
+상세는 [USD 다중통화 박제](usd-currency-stamping.md).
+
 ## 구현 위치
 
 - `src/services/priceService.ts` — 모든 계산 함수
@@ -48,3 +57,6 @@ SmartBOM은 캐스케이딩 계층으로 판매가를 계산한다 (첫 번째 �
 - [BOM](../topics/bom.md) — 가격 계산의 주요 소비자
 - [서비스 & API](../topics/services-api.md) — priceService 구현 상세
 - [마스터딜러](../topics/master-dealer.md) — 중개 마진 박제
+- [PCB 협력사 흐름](../topics/pcb-partner-order.md) — USD 환율 박제의 소비자
+- [USD 다중통화 박제](usd-currency-stamping.md) — 환율 환산 박제 상세
+- [세트수량 박제](set-quantity-stamping.md) — 같은 박제 철학의 수량 버전
