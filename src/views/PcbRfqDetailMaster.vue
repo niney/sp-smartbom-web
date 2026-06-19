@@ -52,6 +52,8 @@ interface PcbSubOrder {
   partnerName: string | null
   status: string
   price: number | null
+  currency?: string | null
+  priceOriginal?: number | null
   memo: string | null
   files: QuoteFile[]
 }
@@ -115,15 +117,31 @@ onMounted(fetchAll)
 
 const selectedSub = computed(() => subs.value.find(s => s.id === sel.value.subId) ?? null)
 
-// 최종 견적가(관리자 회신가) = 하위 선정가 × (1 + 마진/100)
+// 하위 견적 제출 여부 — USD 는 선정 전 price(KRW)가 null 이라 원본 기준
+const isQuoted = (s: { priceOriginal?: number | null; price: number | null }) =>
+  s.priceOriginal != null || s.price != null
+
+// 최종 견적가(관리자 회신가) = 하위 선정가 × (1 + 마진/100). 통화는 선정 하위 통화 승계(통화 일치 모델).
+const finalIsUsd = computed(() => selectedSub.value?.currency === 'USD')
 const finalPrice = computed(() => {
-  const p = selectedSub.value?.price
-  if (p == null) return null
-  return Math.round(p * (1 + (sel.value.margin || 0) / 100))
+  const s = selectedSub.value
+  if (!s) return null
+  const factor = 1 + (sel.value.margin || 0) / 100
+  if (s.currency === 'USD') {
+    return s.priceOriginal != null ? Math.round(s.priceOriginal * factor * 100) / 100 : null
+  }
+  return s.price != null ? Math.round(s.price * factor) : null
+})
+const finalPriceText = computed(() => {
+  const v = finalPrice.value
+  if (v == null) return '-'
+  return finalIsUsd.value
+    ? '$' + v.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+    : v.toLocaleString('ko-KR') + '원'
 })
 
 const pick = (sub: PcbSubOrder) => {
-  if (!editable.value || sub.price == null) return
+  if (!editable.value || !isQuoted(sub)) return
   sel.value.subId = sub.id
 }
 
@@ -175,7 +193,11 @@ const handleQuoteSubmit = async (partners: Partner[]) => {
   }
 }
 
-const fmt = (n: number | null | undefined) => (n == null ? '-' : n.toLocaleString('ko-KR') + '원')
+// 하위 견적가 표시 — USD 면 달러 원본($), 아니면 원
+const quotePriceText = (s: { currency?: string | null; priceOriginal?: number | null; price: number | null }) =>
+  s.currency === 'USD'
+    ? (s.priceOriginal != null ? '$' + s.priceOriginal.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : '-')
+    : (s.price != null ? s.price.toLocaleString('ko-KR') + '원' : '-')
 const writeDate = computed(() =>
   order.value?.writeDate ? moment(order.value.writeDate).format('YYYY-MM-DD HH:mm') : ''
 )
@@ -286,7 +308,7 @@ const quoteFileDownloadUrl = (pathToken: string) => getBomFileDownloadUrl(pathTo
                 %
               </label>
               <span class="text-xs text-gray-500 dark:text-gray-400">
-                최종 견적가 <span class="text-sm font-semibold text-gray-900 dark:text-white">{{ fmt(finalPrice) }}</span>
+                최종 견적가 <span class="text-sm font-semibold text-gray-900 dark:text-white">{{ finalPriceText }}</span>
               </span>
             </div>
           </div>
@@ -316,10 +338,10 @@ const quoteFileDownloadUrl = (pathToken: string) => getBomFileDownloadUrl(pathTo
                   :key="s.id"
                   class="transition-colors"
                   :class="[
-                    (editable && s.price != null) ? 'cursor-pointer' : 'cursor-default',
+                    (editable && isQuoted(s)) ? 'cursor-pointer' : 'cursor-default',
                     sel.subId === s.id
                       ? 'bg-indigo-50 dark:bg-indigo-500/15'
-                      : ((editable && s.price != null) ? 'hover:bg-gray-50 dark:hover:bg-gray-800/40' : ''),
+                      : ((editable && isQuoted(s)) ? 'hover:bg-gray-50 dark:hover:bg-gray-800/40' : ''),
                   ]"
                   @click="pick(s)"
                 >
@@ -334,7 +356,7 @@ const quoteFileDownloadUrl = (pathToken: string) => getBomFileDownloadUrl(pathTo
                     </span>
                   </td>
                   <td class="px-3 py-2 text-gray-800 dark:text-gray-100">{{ s.partnerCompanyName || s.partnerName || s.partnerMbNo }}</td>
-                  <td class="px-3 py-2 text-right font-medium text-gray-900 dark:text-white">{{ fmt(s.price) }}</td>
+                  <td class="px-3 py-2 text-right font-medium text-gray-900 dark:text-white">{{ quotePriceText(s) }}</td>
                   <td class="px-3 py-2">
                     <span class="inline-block rounded-full px-2 py-0.5 text-[11px] font-medium" :class="statusStyle(s.status)">{{ s.status }}</span>
                   </td>
