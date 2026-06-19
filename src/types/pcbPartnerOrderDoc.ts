@@ -10,6 +10,9 @@ export interface PcbPartnerOrderDoc {
   pcbPartnerOrderId: number | null
   status: string
   orderPrice: number | null
+  orderCurrency?: string | null
+  orderPriceOriginal?: number | null
+  orderExchangeRate?: number | null
   memo: string | null
   deliveryDate: string | null
   paymentTerms: string | null
@@ -32,3 +35,15 @@ export const partnerLabelOf = (doc: PcbPartnerOrderDoc): string =>
 // 발주를 보낸 주체 표시 — parent=0 은 관리자(SamplePCB) 직접 발주
 export const senderLabelOf = (doc: PcbPartnerOrderDoc): string =>
   doc.parentMbNo === 0 ? 'SamplePCB' : (doc.parentCompanyName || String(doc.parentMbNo))
+
+// 발주가 표시 — USD 발주면 달러 원본($), 아니면 원
+export const orderPriceText = (
+  doc: Pick<PcbPartnerOrderDoc, 'orderCurrency' | 'orderPriceOriginal' | 'orderPrice'>,
+): string => {
+  if (doc.orderCurrency === 'USD') {
+    return doc.orderPriceOriginal != null
+      ? '$' + doc.orderPriceOriginal.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+      : '-'
+  }
+  return doc.orderPrice != null ? doc.orderPrice.toLocaleString('ko-KR') + '원' : '-'
+}

@@ -51,6 +51,12 @@ const router = createRouter({
           meta: { requiredRoles: ['ADMIN'] },
         },
         {
+          path: 'pcb-exchange-rate',
+          name: 'PcbExchangeRate',
+          component: () => import('../views/ExchangeRateSetting.vue'),
+          meta: { requiredRoles: ['ADMIN'] },
+        },
+        {
           path: 'pcb-purchase-order-history',
           name: 'PcbPurchaseOrderHistory',
           component: () => import('../views/PcbPurchaseOrderHistory.vue'),

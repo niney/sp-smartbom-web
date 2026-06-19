@@ -15,7 +15,7 @@ import { uploadBomFile, getBomFileDownloadUrl } from '../services/uploadService'
 import type { PcbCartDetail } from '../types/pcbCart'
 import type { Partner } from '../types/bom'
 import type { PcbPartnerOrderDoc } from '../types/pcbPartnerOrderDoc'
-import { partnerLabelOf } from '../types/pcbPartnerOrderDoc'
+import { partnerLabelOf, orderPriceText } from '../types/pcbPartnerOrderDoc'
 import { SPEC_ROWS, rowValue, isRowVisible, resolveCompanyName, resolveFileName } from '../types/pcbCart'
 
 const route = useRoute()
@@ -42,6 +42,9 @@ interface PcbPartnerOrderRow {
   status: string
   isSelectPartner: number
   price: number | null
+  currency?: string
+  priceOriginal?: number | null
+  exchangeRate?: number | null
   memo: string | null
   writeDate: string
   modifyDate: string | null
@@ -58,14 +61,54 @@ const isDirectProcessed = computed(() => detail.value?.it24 === '견적완료' &
 const selectModalOpen = ref(false)
 const selectTarget = ref<PcbPartnerOrderRow | null>(null)
 const sellPriceInput = ref('')
+const exchangeRateInput = ref('')
 const selecting = ref(false)
 
 const partnerLabel = (po: PcbPartnerOrderRow) =>
   po.partnerCompanyName || po.partnerName || String(po.partnerMbNo)
 
+// USD 협력사 견적가는 $ 원본, KRW 는 원 표시
+const partnerPriceText = (po: PcbPartnerOrderRow) => {
+  if (po.currency === 'USD') {
+    return po.priceOriginal != null
+      ? '$' + po.priceOriginal.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+      : '-'
+  }
+  return po.price != null ? po.price.toLocaleString('ko-KR') + '원' : '-'
+}
+
+// 선정 모달: USD 견적이면 환율 입력 → 협력사 원가의 KRW 환산
+const selectIsUsd = computed(() => selectTarget.value?.currency === 'USD')
+const selectConvertedKrw = computed(() => {
+  if (!selectIsUsd.value || selectTarget.value?.priceOriginal == null) return null
+  const rate = parseFloat(exchangeRateInput.value.replace(/[^0-9.]/g, ''))
+  if (!rate) return null
+  return Math.round(selectTarget.value.priceOriginal * rate)
+})
+const formatRateInput = () => {
+  const num = parseFloat(exchangeRateInput.value.replace(/[^0-9.]/g, ''))
+  exchangeRateInput.value = num > 0 ? num.toLocaleString('en-US', { maximumFractionDigits: 2 }) : ''
+}
+const fetchExchangeRate = async () => {
+  try {
+    const res = await authFetch(`${searchServerUrl}/api/exchangeRate/usd`)
+    const json: { result: boolean; data?: number } = await res.json()
+    if (json.result && json.data != null) {
+      exchangeRateInput.value = Number(json.data).toLocaleString('en-US', { maximumFractionDigits: 2 })
+    }
+  } catch { /* prefill 실패는 무시 — 수동 입력 */ }
+}
+
 const openSelectModal = (po: PcbPartnerOrderRow) => {
   selectTarget.value = po
-  sellPriceInput.value = po.price != null ? po.price.toLocaleString('ko-KR') : ''
+  if (po.currency === 'USD') {
+    // USD 견적: 환율 자동조회 prefill → 관리자 확정. 판매가는 환산가+마진으로 직접 입력.
+    exchangeRateInput.value = ''
+    sellPriceInput.value = ''
+    fetchExchangeRate()
+  } else {
+    sellPriceInput.value = po.price != null ? po.price.toLocaleString('ko-KR') : ''
+  }
   selectModalOpen.value = true
 }
 
@@ -81,13 +124,21 @@ const confirmSelect = async () => {
     showToast('판매가를 입력해주세요.', 'error')
     return
   }
+  let exchangeRate: number | undefined
+  if (selectIsUsd.value) {
+    exchangeRate = parseFloat(exchangeRateInput.value.replace(/[^0-9.]/g, ''))
+    if (!exchangeRate || exchangeRate <= 0) {
+      showToast('USD 협력사 선정에는 환율을 입력해야 합니다.', 'error')
+      return
+    }
+  }
   if (selecting.value) return
   selecting.value = true
   try {
     const res = await authFetch(`${searchServerUrl}/api/spPcbPartnerOrders/${selectTarget.value.id}/select`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ sellPrice }),
+      body: JSON.stringify({ sellPrice, ...(exchangeRate ? { exchangeRate } : {}) }),
     })
     const json: { result: boolean; message?: string } = await res.json()
     if (!json.result) {
@@ -178,7 +229,23 @@ const confirmDirectPrice = async () => {
 const orderDocs = ref<PcbPartnerOrderDoc[]>([])
 const orderModalOpen = ref(false)
 const orderTarget = ref<PcbPartnerOrderRow | null>(null)
+const orderModalCurrency = ref<'KRW' | 'USD'>('KRW')
 const ordering = ref(false)
+
+// 발주 대상 통화 결정 — 직접 발주(PHP 목록엔 통화 없음)는 단건 조회
+const resolveOrderCurrency = async (mbNo: number) => {
+  try {
+    const res = await authFetch(`${searchServerUrl}/api/spPcbPartnerOrders/partnerCurrencies`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ mbNos: [mbNo] }),
+    })
+    const json: { result: boolean; data?: Record<number, string> } = await res.json()
+    orderModalCurrency.value = json.result && json.data?.[mbNo] === 'USD' ? 'USD' : 'KRW'
+  } catch {
+    orderModalCurrency.value = 'KRW'
+  }
+}
 
 const orderDocOf = (mbNo: number) => orderDocs.value.find(d => d.mbNo === mbNo) ?? null
 
@@ -213,6 +280,7 @@ const directPartnerOptions = computed(() =>
 const openDirectOrderModal = () => {
   if (!directOrderMbNo.value) return
   orderTarget.value = null
+  resolveOrderCurrency(Number(directOrderMbNo.value))
   orderModalOpen.value = true
 }
 
@@ -231,6 +299,8 @@ const orderModalInitial = computed(() => {
   if (!doc) return null
   return {
     orderPrice: doc.orderPrice,
+    orderPriceOriginal: doc.orderPriceOriginal,
+    exchangeRate: doc.orderExchangeRate,
     paymentTerms: doc.paymentTerms,
     remitted: doc.remittedAt != null,
     deliveryDate: doc.deliveryDate ? moment(doc.deliveryDate).format('YYYY-MM-DD') : null,
@@ -238,8 +308,17 @@ const orderModalInitial = computed(() => {
   }
 })
 
+// 발주 모달 협력사 견적가 참고값 — USD 면 원본 달러
+const orderQuotePrice = computed(() => {
+  if (!orderTarget.value) return null
+  return orderModalCurrency.value === 'USD'
+    ? orderTarget.value.priceOriginal ?? null
+    : orderTarget.value.price ?? null
+})
+
 const openOrderModal = (po: PcbPartnerOrderRow) => {
   orderTarget.value = po
+  orderModalCurrency.value = po.currency === 'USD' ? 'USD' : 'KRW'
   orderModalOpen.value = true
 }
 
@@ -263,6 +342,7 @@ const submitOrder = async (payload: PcbOrderSubmit) => {
         itId,
         mbNo: orderMbNo.value,
         orderPrice: payload.orderPrice,
+        ...(payload.exchangeRate ? { exchangeRate: payload.exchangeRate } : {}),
         paymentTerms: payload.paymentTerms || null,
         remittedAt: payload.remitted ? new Date().toISOString() : null,
         deliveryDate: payload.deliveryDate || null,
@@ -275,7 +355,10 @@ const submitOrder = async (payload: PcbOrderSubmit) => {
       showToast(json.message || 'PCB 발주에 실패했습니다.', 'error')
       return
     }
-    showToast(`${orderLabel.value} 발주 완료 — 발주가 ${payload.orderPrice.toLocaleString('ko-KR')}원`, 'success')
+    const priceText = orderModalCurrency.value === 'USD'
+      ? '$' + payload.orderPrice.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+      : payload.orderPrice.toLocaleString('ko-KR') + '원'
+    showToast(`${orderLabel.value} 발주 완료 — 발주가 ${priceText}`, 'success')
     orderModalOpen.value = false
     orderTarget.value = null
     directOrderMbNo.value = ''
@@ -632,7 +715,8 @@ const requestRow = computed(() => {
                 </span>
               </td>
               <td class="px-4 py-2 text-right tabular-nums text-gray-900 dark:text-white">
-                {{ po.price != null ? po.price.toLocaleString('ko-KR') + '원' : '-' }}
+                <span>{{ partnerPriceText(po) }}</span>
+                <span v-if="po.currency === 'USD'" class="ml-1 rounded bg-emerald-100 px-1 py-0.5 text-[10px] font-semibold text-emerald-700 dark:bg-emerald-500/20 dark:text-emerald-300">USD</span>
               </td>
               <td class="px-4 py-2 text-gray-700 dark:text-gray-300" style="word-break: break-word">{{ po.memo || '-' }}</td>
               <td class="px-4 py-2">
@@ -767,7 +851,7 @@ const requestRow = computed(() => {
                 </span>
               </td>
               <td class="px-4 py-2 text-right tabular-nums text-gray-900 dark:text-white">
-                {{ doc.orderPrice != null ? doc.orderPrice.toLocaleString('ko-KR') + '원' : '-' }}
+                {{ orderPriceText(doc) }}
               </td>
               <td class="px-4 py-2 text-gray-700 dark:text-gray-300">{{ doc.paymentTerms || '-' }}</td>
               <td class="px-4 py-2 text-center">
@@ -872,6 +956,7 @@ const requestRow = computed(() => {
       :selected-item-count="1"
       :preselected-mb-nos="assignedMbNos"
       include-master-dealers
+      show-currency
       @close="partnerModalOpen = false"
       @submit="handlePartnerQuoteSubmit"
     />
@@ -880,7 +965,8 @@ const requestRow = computed(() => {
     <PcbOrderModal
       :is-open="orderModalOpen"
       :partner-label="orderLabel"
-      :quote-price="orderTarget?.price"
+      :quote-price="orderQuotePrice"
+      :currency="orderModalCurrency"
       :initial="orderModalInitial"
       :submitting="ordering"
       @close="orderModalOpen = false"
@@ -907,11 +993,36 @@ const requestRow = computed(() => {
           <div class="flex gap-3">
             <dt class="w-24 text-gray-500 dark:text-gray-400">협력사 견적가</dt>
             <dd class="tabular-nums text-gray-900 dark:text-white">
-              {{ selectTarget.price != null ? selectTarget.price.toLocaleString('ko-KR') + '원' : '-' }}
+              {{ partnerPriceText(selectTarget) }}
+              <span v-if="selectIsUsd" class="ml-1 rounded bg-emerald-100 px-1 py-0.5 text-[10px] font-semibold text-emerald-700 dark:bg-emerald-500/20 dark:text-emerald-300">USD</span>
             </dd>
           </div>
+          <template v-if="selectIsUsd">
+            <div class="flex gap-3 items-center">
+              <dt class="w-24 shrink-0 text-gray-500 dark:text-gray-400">적용 환율</dt>
+              <dd class="flex items-center gap-1">
+                <input
+                  v-model="exchangeRateInput"
+                  @blur="formatRateInput"
+                  type="text"
+                  inputmode="decimal"
+                  placeholder="예: 1350"
+                  class="w-28 rounded-lg border border-gray-200 bg-white px-2 py-1 text-right text-sm tabular-nums text-gray-900 dark:border-gray-600 dark:bg-gray-700 dark:text-white"
+                />
+                <span class="text-xs text-gray-400">원/$</span>
+              </dd>
+            </div>
+            <div class="flex gap-3">
+              <dt class="w-24 shrink-0 text-gray-500 dark:text-gray-400">환산 견적가</dt>
+              <dd class="tabular-nums font-medium text-gray-900 dark:text-white">
+                {{ selectConvertedKrw != null ? selectConvertedKrw.toLocaleString('ko-KR') + '원' : '환율 입력 필요' }}
+              </dd>
+            </div>
+          </template>
         </dl>
-        <label class="mb-1 block text-xs text-gray-500 dark:text-gray-400">판매가(원) — 마진 반영 최종 견적가</label>
+        <label class="mb-1 block text-xs text-gray-500 dark:text-gray-400">
+          판매가(원) — {{ selectIsUsd ? '환산 견적가에 마진 반영' : '마진 반영 최종 견적가' }}
+        </label>
         <input
           v-model="sellPriceInput"
           @blur="formatSellPriceInput"

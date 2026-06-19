@@ -17,6 +17,8 @@ interface PcbPartnerOrder {
   partnerName: string | null
   status: string
   price: number | null
+  currency?: string | null
+  priceOriginal?: number | null
   memo: string | null
   writeDate: string
   modifyDate: string | null
@@ -106,8 +108,11 @@ const formatDate = (dateStr: string | null) => {
   return moment(dateStr).format('YYYY-MM-DD')
 }
 
-const formatPrice = (price: number | null) =>
-  price != null ? `${price.toLocaleString('ko-KR')}원` : '-'
+// 견적가 표시 — USD 협력사는 달러 원본($), 아니면 원. USD 견적은 선정 전 price(KRW)가 null이라 원본 사용 필수.
+const quotePriceText = (q: { currency?: string | null; priceOriginal?: number | null; price: number | null }) =>
+  q.currency === 'USD'
+    ? (q.priceOriginal != null ? '$' + q.priceOriginal.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : '-')
+    : (q.price != null ? q.price.toLocaleString('ko-KR') + '원' : '-')
 
 const resolveFileName = (file: string | null) => {
   if (!file) return ''
@@ -221,7 +226,7 @@ onMounted(fetchOrders)
                   {{ po.status }}
                 </span>
               </td>
-              <td class="px-4 py-2.5 text-right tabular-nums text-gray-900 dark:text-white">{{ formatPrice(po.price) }}</td>
+              <td class="px-4 py-2.5 text-right tabular-nums text-gray-900 dark:text-white">{{ quotePriceText(po) }}</td>
               <td class="px-4 py-2.5 text-gray-700 dark:text-gray-300" style="word-break: break-word">{{ po.memo || '-' }}</td>
               <td class="px-4 py-2.5 text-gray-500 dark:text-gray-400">{{ formatDate(po.writeDate) }}</td>
               <td class="px-4 py-2.5 text-gray-500 dark:text-gray-400">{{ po.status === '협력사 견적완료' ? formatDate(po.modifyDate) : '-' }}</td>
@@ -273,7 +278,7 @@ onMounted(fetchOrders)
               </div>
             </td>
             <td class="px-4 py-3 text-center text-gray-700 dark:text-gray-300">{{ qtyDisplay(order) }}</td>
-            <td class="px-4 py-3 text-right tabular-nums text-gray-900 dark:text-white">{{ formatPrice(order.price) }}</td>
+            <td class="px-4 py-3 text-right tabular-nums text-gray-900 dark:text-white">{{ quotePriceText(order) }}</td>
             <td class="px-4 py-3">
               <span class="inline-block rounded-full px-2.5 py-0.5 text-xs font-medium" :class="statusStyle(order.status)">
                 {{ order.status }}

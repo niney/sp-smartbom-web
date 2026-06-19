@@ -16,6 +16,8 @@ const props = defineProps<{
   preselectedMbNos?: number[]
   // 관리자 진입 시 마스터딜러를 후보에 합쳐 노출 (그누보드 /api/partner 는 mb_partner_auth>0 만 반환해 마스터딜러가 빠짐)
   includeMasterDealers?: boolean
+  // PCB 전용: 협력사 거래 통화(USD/KRW) 배지·토글 노출 (xpse mb_currency)
+  showCurrency?: boolean
 }>()
 
 const isAllItemSelected = computed(() => props.totalItemCount === props.selectedItemCount)
@@ -33,6 +35,50 @@ const rightSelected = ref<Set<string>>(new Set())
 // 후보 중 마스터딜러인 mb_no (뱃지 표시용)
 const masterDealerIds = ref<Set<number>>(new Set())
 const isMasterDealer = (mbNo: string | number) => masterDealerIds.value.has(Number(mbNo))
+
+// 협력사 거래 통화 (showCurrency 시) — mb_no -> 'KRW'|'USD'
+const currencyByMbNo = ref<Record<number, 'KRW' | 'USD'>>({})
+const currencySaving = ref<Set<number>>(new Set())
+const currencyOf = (mbNo: string | number): 'KRW' | 'USD' => currencyByMbNo.value[Number(mbNo)] ?? 'KRW'
+
+const fetchCurrencies = async (mbNos: number[]) => {
+  if (!props.showCurrency || mbNos.length === 0) return
+  try {
+    const res = await authFetch(`${searchServerUrl}/api/spPcbPartnerOrders/partnerCurrencies`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ mbNos }),
+    })
+    const json = await res.json()
+    if (json.result && json.data) {
+      const map: Record<number, 'KRW' | 'USD'> = {}
+      for (const [k, v] of Object.entries(json.data)) map[Number(k)] = v === 'USD' ? 'USD' : 'KRW'
+      currencyByMbNo.value = map
+    }
+  } catch (e) {
+    console.error('협력사 통화 조회 실패:', e)
+  }
+}
+
+const toggleCurrency = async (mbNo: string | number) => {
+  const id = Number(mbNo)
+  if (currencySaving.value.has(id)) return
+  const next: 'KRW' | 'USD' = currencyOf(id) === 'USD' ? 'KRW' : 'USD'
+  const s = new Set(currencySaving.value); s.add(id); currencySaving.value = s
+  try {
+    const res = await authFetch(`${searchServerUrl}/api/spPcbPartnerOrders/partner/${id}/currency`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ currency: next }),
+    })
+    const json = await res.json()
+    if (json.result) currencyByMbNo.value = { ...currencyByMbNo.value, [id]: next }
+  } catch (e) {
+    console.error('협력사 통화 변경 실패:', e)
+  } finally {
+    const s2 = new Set(currencySaving.value); s2.delete(id); currencySaving.value = s2
+  }
+}
 
 const selectedIds = computed(() => new Set(selectedPartners.value.map(p => p.mb_no)))
 const allowedSet = computed(() => props.allowedMbNos ? new Set(props.allowedMbNos.map(Number)) : null)
@@ -79,6 +125,7 @@ const fetchPartners = async () => {
     }
 
     allPartners.value = partners
+    fetchCurrencies(partners.map(p => Number(p.mb_no)))
     if (props.preselectedMbNos && props.preselectedMbNos.length > 0) {
       const preset = new Set(props.preselectedMbNos.map(Number))
       selectedPartners.value = allPartners.value.filter(p => preset.has(Number(p.mb_no)))
@@ -243,6 +290,17 @@ const handleSubmit = () => {
                       v-if="isMasterDealer(partner.mb_no)"
                       class="shrink-0 rounded px-1 py-0.5 text-[10px] font-semibold bg-violet-100 text-violet-700 dark:bg-violet-500/20 dark:text-violet-300"
                     >마스터딜러</span>
+                    <button
+                      v-if="showCurrency"
+                      type="button"
+                      class="shrink-0 rounded px-1 py-0.5 text-[10px] font-semibold transition-colors disabled:opacity-50"
+                      :class="currencyOf(partner.mb_no) === 'USD'
+                        ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-500/20 dark:text-emerald-300'
+                        : 'bg-gray-200 text-gray-600 dark:bg-gray-600/40 dark:text-gray-300'"
+                      :disabled="currencySaving.has(Number(partner.mb_no))"
+                      :title="currencyOf(partner.mb_no) === 'USD' ? '외국 협력사(USD) — 클릭 시 KRW로 변경' : '국내 협력사(KRW) — 클릭 시 USD로 변경'"
+                      @click.stop="toggleCurrency(partner.mb_no)"
+                    >{{ currencyOf(partner.mb_no) === 'USD' ? 'USD $' : 'KRW ₩' }}</button>
                   </div>
                   <div class="text-[11px] truncate text-gray-400 dark:text-gray-500">
                     {{ partner.mb_name }} · {{ partner.mb_email }}
@@ -342,6 +400,17 @@ const handleSubmit = () => {
                       v-if="isMasterDealer(partner.mb_no)"
                       class="shrink-0 rounded px-1 py-0.5 text-[10px] font-semibold bg-violet-100 text-violet-700 dark:bg-violet-500/20 dark:text-violet-300"
                     >마스터딜러</span>
+                    <button
+                      v-if="showCurrency"
+                      type="button"
+                      class="shrink-0 rounded px-1 py-0.5 text-[10px] font-semibold transition-colors disabled:opacity-50"
+                      :class="currencyOf(partner.mb_no) === 'USD'
+                        ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-500/20 dark:text-emerald-300'
+                        : 'bg-gray-200 text-gray-600 dark:bg-gray-600/40 dark:text-gray-300'"
+                      :disabled="currencySaving.has(Number(partner.mb_no))"
+                      :title="currencyOf(partner.mb_no) === 'USD' ? '외국 협력사(USD) — 클릭 시 KRW로 변경' : '국내 협력사(KRW) — 클릭 시 USD로 변경'"
+                      @click.stop="toggleCurrency(partner.mb_no)"
+                    >{{ currencyOf(partner.mb_no) === 'USD' ? 'USD $' : 'KRW ₩' }}</button>
                   </div>
                   <div class="text-[11px] truncate text-gray-400 dark:text-gray-500">
                     {{ partner.mb_name }} · {{ partner.mb_email }}

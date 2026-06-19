@@ -14,7 +14,7 @@ import { uploadBomFile, getBomFileDownloadUrl } from '../services/uploadService'
 import type { PcbCartDetail } from '../types/pcbCart'
 import { SPEC_ROWS, rowValue, isRowVisible, resolveFileName } from '../types/pcbCart'
 import type { PcbPartnerOrderDoc } from '../types/pcbPartnerOrderDoc'
-import { partnerLabelOf, senderLabelOf } from '../types/pcbPartnerOrderDoc'
+import { partnerLabelOf, senderLabelOf, orderPriceText } from '../types/pcbPartnerOrderDoc'
 import PcbEqPanel from '../components/pcb/PcbEqPanel.vue'
 import type { EqRole } from '../types/pcbEqWorkflow'
 
@@ -346,7 +346,7 @@ const requestRow = computed(() => {
           <div>
             <div class="text-xs text-gray-500 dark:text-gray-400">발주가</div>
             <div class="mt-1 text-sm font-medium tabular-nums text-gray-900 dark:text-white">
-              {{ order.orderPrice != null ? order.orderPrice.toLocaleString('ko-KR') + '원' : '-' }}
+              {{ orderPriceText(order) }}
             </div>
           </div>
           <div>
@@ -454,7 +454,7 @@ const requestRow = computed(() => {
                 </span>
               </td>
               <td class="px-4 py-2 text-right tabular-nums text-gray-900 dark:text-white">
-                {{ sub.orderPrice != null ? sub.orderPrice.toLocaleString('ko-KR') + '원' : '-' }}
+                {{ orderPriceText(sub) }}
               </td>
               <td class="px-4 py-2 text-gray-700 dark:text-gray-300">
                 {{ sub.paymentTerms || '-' }}

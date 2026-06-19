@@ -9,7 +9,7 @@ import { useToast } from '../composables/useToast'
 import ToastMessage from '../components/ui/ToastMessage.vue'
 import { resolveFileName } from '../types/pcbCart'
 import type { PcbPartnerOrderDoc } from '../types/pcbPartnerOrderDoc'
-import { partnerLabelOf, senderLabelOf } from '../types/pcbPartnerOrderDoc'
+import { partnerLabelOf, senderLabelOf, orderPriceText } from '../types/pcbPartnerOrderDoc'
 import { eqActionFor, type EqRole } from '../types/pcbEqWorkflow'
 
 const router = useRouter()
@@ -350,7 +350,7 @@ onMounted(fetchDocs)
             </td>
             <td class="px-4 py-3 text-gray-900 dark:text-white">{{ counterpartyOf(doc) }}</td>
             <td class="px-4 py-3 text-center text-gray-700 dark:text-gray-300">{{ doc.ctQty ?? '-' }}</td>
-            <td class="px-4 py-3 text-right tabular-nums text-gray-900 dark:text-white">{{ formatPrice(doc.orderPrice) }}</td>
+            <td class="px-4 py-3 text-right tabular-nums text-gray-900 dark:text-white">{{ orderPriceText(doc) }}</td>
             <td class="px-4 py-3 text-gray-700 dark:text-gray-300">
               {{ doc.paymentTerms || '-' }}
               <span v-if="doc.remittedAt" class="ml-1 text-xs text-emerald-600 dark:text-emerald-400">송금완료</span>

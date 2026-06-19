@@ -73,6 +73,15 @@ const pcbMenuItems: MenuItem[] = [
       { name: '물류/선적', path: '/pcb-shipment-tracking', icon: 'ship', roles: ['ADMIN', 'MASTER_DEALER', 'PARTNER'] },
     ],
   },
+  {
+    name: '설정',
+    path: '/pcb-exchange-rate',
+    icon: 'gear',
+    roles: ['ADMIN'],
+    children: [
+      { name: '환율 설정', path: '/pcb-exchange-rate', icon: 'money-bill-transfer', roles: ['ADMIN'] },
+    ],
+  },
 ]
 
 const menuItems = computed(() => {

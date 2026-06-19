@@ -1,10 +1,15 @@
 <script setup lang="ts">
-import { ref, watch } from 'vue'
+import { ref, computed, watch } from 'vue'
 import SelectBox from '../ui/SelectBox.vue'
 import type { SelectOption } from '../ui/SelectBox.vue'
+import { authFetch } from '../../services/fetchService'
+
+const searchServerUrl = import.meta.env.VITE_SEARCH_SERVER_URL
 
 export interface PcbOrderInitial {
   orderPrice: number | null
+  orderPriceOriginal?: number | null // USD 발주 수정 시 원본 달러 금액
+  exchangeRate?: number | null       // USD 발주 수정 시 박제 환율
   paymentTerms: string | null
   remitted: boolean
   deliveryDate: string | null // YYYY-MM-DD
@@ -12,7 +17,8 @@ export interface PcbOrderInitial {
 }
 
 export interface PcbOrderSubmit {
-  orderPrice: number
+  orderPrice: number          // 발주 대상 통화 기준 원본 금액
+  exchangeRate?: number       // USD 발주 시 적용 환율
   paymentTerms: string
   remitted: boolean
   deliveryDate: string // '' = 미지정
@@ -24,10 +30,14 @@ const props = defineProps<{
   isOpen: boolean
   title?: string
   partnerLabel: string
-  quotePrice?: number | null // 협력사 견적가 (참고 표시 + 발주가 기본값)
+  quotePrice?: number | null // 협력사 견적가 (참고 표시 + 발주가 기본값. USD 면 달러 원본)
   initial?: PcbOrderInitial | null // 기존 발주서 수정 시 프리필
   submitting?: boolean
+  currency?: string // 발주 대상 통화 'KRW'(기본) | 'USD'
 }>()
+
+const isUsd = computed(() => props.currency === 'USD')
+const moneyUnit = computed(() => (isUsd.value ? '$' : '원'))
 
 const emit = defineEmits<{
   close: []
@@ -41,6 +51,7 @@ const PAYMENT_TERMS_OPTIONS: SelectOption[] = [
 ]
 
 const priceInput = ref('')
+const exchangeRateInput = ref('')
 const paymentTerms = ref('')
 const remitted = ref(false)
 const deliveryDate = ref('')
@@ -48,22 +59,59 @@ const memoInput = ref('')
 const file = ref<File | null>(null)
 const errorMsg = ref('')
 
+const convertedKrw = computed(() => {
+  if (!isUsd.value) return null
+  const amt = parseFloat(priceInput.value.replace(/[^0-9.]/g, ''))
+  const rate = parseFloat(exchangeRateInput.value.replace(/[^0-9.]/g, ''))
+  if (!amt || !rate) return null
+  return Math.round(amt * rate)
+})
+const formatRateInput = () => {
+  const num = parseFloat(exchangeRateInput.value.replace(/[^0-9.]/g, ''))
+  exchangeRateInput.value = num > 0 ? num.toLocaleString('en-US', { maximumFractionDigits: 2 }) : ''
+}
+const fetchExchangeRate = async () => {
+  try {
+    const res = await authFetch(`${searchServerUrl}/api/exchangeRate/usd`)
+    const json: { result: boolean; data?: number } = await res.json()
+    if (json.result && json.data != null) {
+      exchangeRateInput.value = Number(json.data).toLocaleString('en-US', { maximumFractionDigits: 2 })
+    }
+  } catch { /* prefill 실패 무시 — 수동 입력 */ }
+}
+
 watch(() => props.isOpen, (open) => {
   if (!open) return
   const init = props.initial
-  const basePrice = init?.orderPrice ?? props.quotePrice ?? null
-  priceInput.value = basePrice != null ? basePrice.toLocaleString('ko-KR') : ''
   paymentTerms.value = init?.paymentTerms ?? ''
   remitted.value = init?.remitted ?? false
   deliveryDate.value = init?.deliveryDate ?? ''
   memoInput.value = init?.memo ?? ''
   file.value = null
   errorMsg.value = ''
+  if (isUsd.value) {
+    const base = init?.orderPriceOriginal ?? props.quotePrice ?? null
+    priceInput.value = base != null ? base.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : ''
+    if (init?.exchangeRate != null) {
+      exchangeRateInput.value = Number(init.exchangeRate).toLocaleString('en-US', { maximumFractionDigits: 2 })
+    } else {
+      exchangeRateInput.value = ''
+      fetchExchangeRate()
+    }
+  } else {
+    const basePrice = init?.orderPrice ?? props.quotePrice ?? null
+    priceInput.value = basePrice != null ? basePrice.toLocaleString('ko-KR') : ''
+  }
 })
 
 const formatPriceInput = () => {
-  const num = Number(priceInput.value.replace(/[^0-9]/g, ''))
-  priceInput.value = num > 0 ? num.toLocaleString('ko-KR') : ''
+  if (isUsd.value) {
+    const num = parseFloat(priceInput.value.replace(/[^0-9.]/g, ''))
+    priceInput.value = num > 0 ? num.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : ''
+  } else {
+    const num = Number(priceInput.value.replace(/[^0-9]/g, ''))
+    priceInput.value = num > 0 ? num.toLocaleString('ko-KR') : ''
+  }
 }
 
 const onFileChange = (e: Event) => {
@@ -79,14 +127,25 @@ const formatSize = (size: number): string => {
 
 const handleSubmit = () => {
   if (props.submitting) return
-  const orderPrice = Number(priceInput.value.replace(/[^0-9]/g, ''))
-  if (!orderPrice) {
+  const orderPrice = isUsd.value
+    ? parseFloat(priceInput.value.replace(/[^0-9.]/g, ''))
+    : Number(priceInput.value.replace(/[^0-9]/g, ''))
+  if (!orderPrice || orderPrice <= 0) {
     errorMsg.value = '발주가를 입력해주세요.'
     return
+  }
+  let exchangeRate: number | undefined
+  if (isUsd.value) {
+    exchangeRate = parseFloat(exchangeRateInput.value.replace(/[^0-9.]/g, ''))
+    if (!exchangeRate || exchangeRate <= 0) {
+      errorMsg.value = 'USD 발주에는 환율을 입력해야 합니다.'
+      return
+    }
   }
   errorMsg.value = ''
   emit('submit', {
     orderPrice,
+    ...(exchangeRate ? { exchangeRate } : {}),
     paymentTerms: paymentTerms.value,
     remitted: remitted.value,
     deliveryDate: deliveryDate.value,
@@ -116,22 +175,48 @@ const handleSubmit = () => {
         </div>
         <div v-if="quotePrice != null" class="flex gap-3">
           <dt class="w-24 text-gray-500 dark:text-gray-400">협력사 견적가</dt>
-          <dd class="tabular-nums text-gray-900 dark:text-white">{{ quotePrice.toLocaleString('ko-KR') }}원</dd>
+          <dd class="tabular-nums text-gray-900 dark:text-white">
+            {{ isUsd
+              ? '$' + quotePrice.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+              : quotePrice.toLocaleString('ko-KR') + '원' }}
+          </dd>
         </div>
       </dl>
 
       <div class="space-y-3">
         <div>
-          <label class="mb-1 block text-xs text-gray-500 dark:text-gray-400">발주가(원) — 필수</label>
+          <label class="mb-1 block text-xs text-gray-500 dark:text-gray-400">
+            발주가({{ moneyUnit }}) — 필수
+            <span v-if="isUsd" class="ml-1 rounded bg-emerald-100 px-1 py-0.5 text-[10px] font-semibold text-emerald-700 dark:bg-emerald-500/20 dark:text-emerald-300">USD</span>
+          </label>
           <input
             v-model="priceInput"
             @blur="formatPriceInput"
             :disabled="submitting"
             type="text"
-            inputmode="numeric"
-            placeholder="0"
+            :inputmode="isUsd ? 'decimal' : 'numeric'"
+            :placeholder="isUsd ? '0.00' : '0'"
             class="w-full rounded-lg border border-gray-200 bg-white px-3 py-2 text-right text-sm tabular-nums text-gray-900 dark:border-gray-600 dark:bg-gray-800 dark:text-white"
           />
+        </div>
+
+        <div v-if="isUsd" class="flex items-end gap-3">
+          <div>
+            <label class="mb-1 block text-xs text-gray-500 dark:text-gray-400">적용 환율 (원/$) — 필수</label>
+            <input
+              v-model="exchangeRateInput"
+              @blur="formatRateInput"
+              :disabled="submitting"
+              type="text"
+              inputmode="decimal"
+              placeholder="예: 1350"
+              class="w-32 rounded-lg border border-gray-200 bg-white px-3 py-2 text-right text-sm tabular-nums text-gray-900 dark:border-gray-600 dark:bg-gray-800 dark:text-white"
+            />
+          </div>
+          <div class="pb-2 text-sm">
+            <span class="text-gray-500 dark:text-gray-400">환산 발주가: </span>
+            <span class="font-medium tabular-nums text-gray-900 dark:text-white">{{ convertedKrw != null ? convertedKrw.toLocaleString('ko-KR') + '원' : '-' }}</span>
+          </div>
         </div>
 
         <div class="flex items-end gap-3">

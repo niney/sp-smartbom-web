@@ -28,6 +28,8 @@ interface PcbPartnerOrderInfo {
   status: string
   isSelectPartner: number
   price: number | null
+  currency?: string
+  priceOriginal?: number | null
   memo: string | null
   writeDate: string
   modifyDate: string | null
@@ -58,6 +60,13 @@ const editable = computed(() =>
   !!order.value && ['협력사 견적요청', '협력사 견적완료'].includes(order.value.status)
 )
 
+// 협력사 거래 통화 (USD 면 달러·소수점 입력, 그 외 원·정수)
+const isUsd = computed(() => order.value?.currency === 'USD')
+const moneyUnit = computed(() => (isUsd.value ? '$' : '원'))
+const formatMoney = (num: number) => (isUsd.value
+  ? num.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+  : num.toLocaleString('ko-KR'))
+
 const fetchDetail = async () => {
   loading.value = true
   error.value = null
@@ -76,7 +85,12 @@ const fetchDetail = async () => {
     cart.value = json.data.cart
     quoteFiles.value = json.data.files ?? []
     selectedFile.value = null
-    priceInput.value = json.data.order.price != null ? json.data.order.price.toLocaleString('ko-KR') : ''
+    const initPrice = json.data.order.priceOriginal != null ? json.data.order.priceOriginal : json.data.order.price
+    priceInput.value = initPrice != null
+      ? (json.data.order.currency === 'USD'
+          ? initPrice.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+          : initPrice.toLocaleString('ko-KR'))
+      : ''
     memoInput.value = json.data.order.memo ?? ''
   } catch (e) {
     error.value = e instanceof Error ? e.message : String(e)
@@ -88,8 +102,13 @@ const fetchDetail = async () => {
 onMounted(fetchDetail)
 
 const formatPriceInput = () => {
-  const num = Number(priceInput.value.replace(/[^0-9]/g, ''))
-  priceInput.value = num > 0 ? num.toLocaleString('ko-KR') : ''
+  if (isUsd.value) {
+    const num = parseFloat(priceInput.value.replace(/[^0-9.]/g, ''))
+    priceInput.value = num > 0 ? formatMoney(num) : ''
+  } else {
+    const num = Number(priceInput.value.replace(/[^0-9]/g, ''))
+    priceInput.value = num > 0 ? num.toLocaleString('ko-KR') : ''
+  }
 }
 
 const onFileChange = (e: Event) => {
@@ -128,8 +147,10 @@ onMounted(() => window.addEventListener('beforeunload', beforeUnloadHandler))
 onBeforeUnmount(() => window.removeEventListener('beforeunload', beforeUnloadHandler))
 
 const submitQuote = async () => {
-  const price = Number(priceInput.value.replace(/[^0-9]/g, ''))
-  if (!price) {
+  const price = isUsd.value
+    ? parseFloat(priceInput.value.replace(/[^0-9.]/g, ''))
+    : Number(priceInput.value.replace(/[^0-9]/g, ''))
+  if (!price || price <= 0) {
     showToast('견적가를 입력해주세요.', 'error')
     return
   }
@@ -263,14 +284,17 @@ const requestRow = computed(() => {
         <h2 class="mb-3 text-sm font-bold text-gray-900 dark:text-white">견적 입력</h2>
         <div class="flex flex-wrap items-end gap-3">
           <div>
-            <label class="mb-1 block text-xs text-gray-500 dark:text-gray-400">견적가(원)</label>
+            <label class="mb-1 block text-xs text-gray-500 dark:text-gray-400">
+              견적가({{ moneyUnit }})
+              <span v-if="isUsd" class="ml-1 rounded bg-emerald-100 px-1 py-0.5 text-[10px] font-semibold text-emerald-700 dark:bg-emerald-500/20 dark:text-emerald-300">USD</span>
+            </label>
             <input
               v-model="priceInput"
               @blur="formatPriceInput"
               :disabled="!editable"
               type="text"
-              inputmode="numeric"
-              placeholder="0"
+              :inputmode="isUsd ? 'decimal' : 'numeric'"
+              :placeholder="isUsd ? '0.00' : '0'"
               class="w-44 rounded-lg border border-gray-200 bg-white px-3 py-2 text-right text-sm tabular-nums text-gray-900 disabled:bg-gray-100 disabled:text-gray-400 dark:border-gray-600 dark:bg-gray-800 dark:text-white dark:disabled:bg-gray-700"
             />
           </div>
