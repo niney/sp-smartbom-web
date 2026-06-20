@@ -20,7 +20,10 @@ interface Mapping {
   id: number
   masterDealerMbNo: number
   partnerMbNo: number
+  settlementCurrency?: string | null // MD↔이 협력사 링크 결제통화 (NULL=기본 USD)
 }
+
+const SETTLE_OPTIONS = ['USD', 'CNY', 'KRW']
 
 const masterDealers = ref<MasterDealer[]>([])
 const partners = ref<Partner[]>([])
@@ -117,6 +120,33 @@ const removeMapping = async (id: number) => {
   }
 }
 
+// MD↔하위 협력사 링크 결제통화 (NULL=기본 USD)
+const settleSaving = ref<Set<number>>(new Set())
+const settleOf = (m: Mapping): string => m.settlementCurrency || 'USD'
+const setSettlement = async (m: Mapping, ccy: string) => {
+  if (settleSaving.value.has(m.id) || settleOf(m) === ccy) return
+  const s = new Set(settleSaving.value); s.add(m.id); settleSaving.value = s
+  try {
+    const res = await authFetch(`${searchServerUrl}/api/masterDealerPartners/${m.id}/currency`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ currency: ccy }),
+    })
+    const json = await res.json()
+    if (json.result) {
+      mappings.value = mappings.value.map(mp => mp.id === m.id ? { ...mp, settlementCurrency: ccy } : mp)
+    } else {
+      showToast(json.message || '결제통화 변경에 실패했습니다.', 'error')
+    }
+  } catch (e) {
+    showToast(e instanceof Error ? e.message : '결제통화 변경에 실패했습니다.', 'error')
+  } finally {
+    const s2 = new Set(settleSaving.value); s2.delete(m.id); settleSaving.value = s2
+  }
+}
+
+const ccyActiveClass = (c: string): string =>
+  c === 'USD' ? 'bg-emerald-500 text-white' : c === 'CNY' ? 'bg-amber-500 text-white' : 'bg-indigo-500 text-white'
+const settleInactiveClass = 'bg-white text-gray-500 hover:bg-gray-50 dark:bg-gray-800 dark:text-gray-300 dark:hover:bg-white/5'
+
 onMounted(async () => {
   loading.value = true
   try {
@@ -174,19 +204,35 @@ onMounted(async () => {
             <div class="text-[11px] font-medium uppercase tracking-wide text-gray-500 dark:text-gray-400 mb-2">소속 협력사 {{ assigned.length }}곳</div>
             <div v-if="assigned.length === 0" class="text-sm text-gray-400 py-3">아직 지정된 협력사가 없습니다.</div>
             <div v-else class="flex flex-wrap gap-2">
-              <span
+              <div
                 v-for="a in assigned"
                 :key="a.mapping.id"
-                class="inline-flex items-center gap-2 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-sm dark:border-emerald-500/30 dark:bg-emerald-500/10"
+                class="inline-flex flex-col gap-1.5 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm dark:border-emerald-500/30 dark:bg-emerald-500/10"
               >
-                <span class="text-gray-800 dark:text-gray-200">{{ a.partner?.mb_2 || a.partner?.mb_name || `mb_no ${a.mapping.partnerMbNo}` }}</span>
-                <button
-                  class="text-gray-400 hover:text-red-500 cursor-pointer disabled:opacity-40"
-                  :disabled="busy"
-                  @click="removeMapping(a.mapping.id)"
-                  title="소속 해제"
-                >✕</button>
-              </span>
+                <div class="flex items-center gap-2">
+                  <span class="text-gray-800 dark:text-gray-200">{{ a.partner?.mb_2 || a.partner?.mb_name || `mb_no ${a.mapping.partnerMbNo}` }}</span>
+                  <button
+                    class="ml-auto text-gray-400 hover:text-red-500 cursor-pointer disabled:opacity-40"
+                    :disabled="busy"
+                    @click="removeMapping(a.mapping.id)"
+                    title="소속 해제"
+                  >✕</button>
+                </div>
+                <div class="flex items-center gap-1.5">
+                  <span class="text-[10px] text-gray-500 dark:text-gray-400">결제</span>
+                  <div class="inline-flex overflow-hidden rounded border border-gray-300 dark:border-gray-600">
+                    <button
+                      v-for="c in SETTLE_OPTIONS"
+                      :key="c"
+                      type="button"
+                      class="px-1.5 py-0.5 text-[10px] font-semibold transition-colors disabled:opacity-50"
+                      :class="settleOf(a.mapping) === c ? ccyActiveClass(c) : settleInactiveClass"
+                      :disabled="settleSaving.has(a.mapping.id)"
+                      @click="setSettlement(a.mapping, c)"
+                    >{{ c }}</button>
+                  </div>
+                </div>
+              </div>
             </div>
           </div>
 

@@ -9,19 +9,23 @@ const searchServerUrl = import.meta.env.VITE_SEARCH_SERVER_URL
 const samplepcbUrl = import.meta.env.VITE_SAMPLEPCB_URL
 const { showToast } = useToast()
 
+type Ccy = 'KRW' | 'USD' | 'CNY'
+const CCY_OPTIONS: Ccy[] = ['KRW', 'USD', 'CNY']
+const INPUT_OPTIONS: ('' | 'USD' | 'CNY')[] = ['', 'USD', 'CNY']
+
 const partners = ref<Partner[]>([])
 const masterDealerIds = ref<Set<number>>(new Set())
 const loading = ref(false)
 const search = ref('')
 
-// mb_no -> 통화. 견적요청 모달과 동일한 배치조회/토글 로직.
-const currencyByMbNo = ref<Record<number, 'KRW' | 'USD'>>({})
+// mb_no -> 통화. 결제통화(관리자와의 거래)와 입력통화(결제와 다른 통화로 입력 허용).
+const currencyByMbNo = ref<Record<number, Ccy>>({})
 const subCurrencyByMbNo = ref<Record<number, string>>({})
 const currencySaving = ref<Set<number>>(new Set())
 const subCurrencySaving = ref<Set<number>>(new Set())
 
 const isMasterDealer = (mbNo: string | number) => masterDealerIds.value.has(Number(mbNo))
-const currencyOf = (mbNo: string | number): 'KRW' | 'USD' => currencyByMbNo.value[Number(mbNo)] ?? 'KRW'
+const currencyOf = (mbNo: string | number): Ccy => currencyByMbNo.value[Number(mbNo)] ?? 'KRW'
 const subCurrencyOf = (mbNo: string | number): string | null => subCurrencyByMbNo.value[Number(mbNo)] ?? null
 
 const filtered = computed(() => {
@@ -33,7 +37,8 @@ const filtered = computed(() => {
     || (p.mb_email || '').toLowerCase().includes(q))
 })
 const usdCount = computed(() => partners.value.filter(p => currencyOf(p.mb_no) === 'USD').length)
-const cnyCount = computed(() => partners.value.filter(p => subCurrencyOf(p.mb_no) === 'CNY').length)
+const cnyCount = computed(() => partners.value.filter(p => currencyOf(p.mb_no) === 'CNY').length)
+const inputCount = computed(() => partners.value.filter(p => subCurrencyOf(p.mb_no)).length)
 
 const fetchCurrencies = async (mbNos: number[]) => {
   if (mbNos.length === 0) return
@@ -42,8 +47,10 @@ const fetchCurrencies = async (mbNos: number[]) => {
   })
   const json = await res.json()
   if (json.result && json.data) {
-    const map: Record<number, 'KRW' | 'USD'> = {}
-    for (const [k, v] of Object.entries(json.data)) map[Number(k)] = v === 'USD' ? 'USD' : 'KRW'
+    const map: Record<number, Ccy> = {}
+    for (const [k, v] of Object.entries(json.data)) {
+      map[Number(k)] = (v === 'USD' || v === 'CNY') ? v : 'KRW'
+    }
     currencyByMbNo.value = map
   }
 }
@@ -104,18 +111,17 @@ const fetchPartners = async () => {
 }
 onMounted(fetchPartners)
 
-// 주화폐 토글 — KRW ⇄ USD
-const toggleCurrency = async (mbNo: string | number) => {
+// 관리자와의 결제 통화 설정 (KRW/USD/CNY)
+const setCurrency = async (mbNo: string | number, ccy: Ccy) => {
   const id = Number(mbNo)
-  if (currencySaving.value.has(id)) return
-  const next: 'KRW' | 'USD' = currencyOf(id) === 'USD' ? 'KRW' : 'USD'
+  if (currencySaving.value.has(id) || currencyOf(id) === ccy) return
   const s = new Set(currencySaving.value); s.add(id); currencySaving.value = s
   try {
     const res = await authFetch(`${searchServerUrl}/api/spPcbPartnerOrders/partner/${id}/currency`, {
-      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ currency: next }),
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ currency: ccy }),
     })
     const json = await res.json()
-    if (json.result) currencyByMbNo.value = { ...currencyByMbNo.value, [id]: next }
+    if (json.result) currencyByMbNo.value = { ...currencyByMbNo.value, [id]: ccy }
     else showToast(json.message || '통화 변경에 실패했습니다.', 'error')
   } catch (e) {
     showToast(e instanceof Error ? e.message : '통화 변경에 실패했습니다.', 'error')
@@ -124,36 +130,46 @@ const toggleCurrency = async (mbNo: string | number) => {
   }
 }
 
-// 부화폐 토글 — 없음 ⇄ CNY
-const toggleSubCurrency = async (mbNo: string | number) => {
+// 입력/표시 통화 설정 (''=없음=결제통화로 입력, 그 외 USD/CNY)
+const setSubCurrency = async (mbNo: string | number, ccy: '' | 'USD' | 'CNY') => {
   const id = Number(mbNo)
-  if (subCurrencySaving.value.has(id)) return
-  const next = subCurrencyOf(id) === 'CNY' ? '' : 'CNY'
+  if (subCurrencySaving.value.has(id) || (subCurrencyOf(id) ?? '') === ccy) return
   const s = new Set(subCurrencySaving.value); s.add(id); subCurrencySaving.value = s
   try {
     const res = await authFetch(`${searchServerUrl}/api/spPcbPartnerOrders/partner/${id}/subCurrency`, {
-      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ subCurrency: next }),
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ subCurrency: ccy }),
     })
     const json = await res.json()
     if (json.result) {
       const map = { ...subCurrencyByMbNo.value }
-      if (next) map[id] = next; else delete map[id]
+      if (ccy) map[id] = ccy; else delete map[id]
       subCurrencyByMbNo.value = map
-    } else showToast(json.message || '부화폐 변경에 실패했습니다.', 'error')
+    } else showToast(json.message || '입력 통화 변경에 실패했습니다.', 'error')
   } catch (e) {
-    showToast(e instanceof Error ? e.message : '부화폐 변경에 실패했습니다.', 'error')
+    showToast(e instanceof Error ? e.message : '입력 통화 변경에 실패했습니다.', 'error')
   } finally {
     const s2 = new Set(subCurrencySaving.value); s2.delete(id); subCurrencySaving.value = s2
   }
 }
+
+// 세그먼트 버튼 색 — 활성 통화별
+const ccyActiveClass = (c: string): string => {
+  if (c === 'USD') return 'bg-emerald-500 text-white'
+  if (c === 'CNY') return 'bg-amber-500 text-white'
+  if (c === 'KRW') return 'bg-indigo-500 text-white'
+  return 'bg-gray-400 text-white' // 없음
+}
+const inactiveClass = 'bg-white text-gray-500 hover:bg-gray-50 dark:bg-gray-800 dark:text-gray-300 dark:hover:bg-white/5'
 </script>
 
 <template>
   <div class="p-6">
-    <div style="max-width: 880px">
-      <h1 class="mb-2 text-base font-bold text-gray-900 dark:text-white">협력사 통화</h1>
+    <div style="max-width: 920px">
+      <h1 class="mb-2 text-base font-bold text-gray-900 dark:text-white">거래 통화</h1>
       <p class="mb-4 text-sm text-gray-500 dark:text-gray-400">
-        PCB 협력사별 거래 통화를 지정합니다. 주화폐(USD/KRW)는 견적·발주의 정본 통화이고, 부화폐(위안화 CNY)를 추가하면 협력사가 위안화로도 입력할 수 있습니다(정본은 그래도 달러로 환산·저장). 견적요청 모달에서도 동일하게 설정할 수 있습니다.
+        PCB 협력사별 거래 통화를 지정합니다. <b>관리자와의 결제 통화</b>(KRW/USD/CNY)는 관리자↔이 협력사 견적·발주의 정본 통화입니다.
+        <b>입력 통화</b>를 결제 통화와 다르게 두면 협력사가 그 통화로 입력하고 제출 시 결제 통화로 환산·박제됩니다(원본 보존).
+        마스터딜러↔하위 협력사 결제 통화는 ‘마스터딜러 소속’ 화면에서 별도로 설정합니다.
       </p>
 
       <div class="mb-3 flex items-center gap-3">
@@ -164,7 +180,7 @@ const toggleSubCurrency = async (mbNo: string | number) => {
           class="w-64 rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm text-gray-900 dark:border-gray-600 dark:bg-gray-800 dark:text-white"
         />
         <span class="text-xs text-gray-500 dark:text-gray-400">
-          전체 {{ partners.length }} · USD {{ usdCount }} · 부화폐(CNY) {{ cnyCount }}
+          전체 {{ partners.length }} · USD {{ usdCount }} · CNY {{ cnyCount }} · 입력통화 {{ inputCount }}
         </span>
       </div>
 
@@ -176,8 +192,8 @@ const toggleSubCurrency = async (mbNo: string | number) => {
               <tr class="border-b border-gray-200 text-left text-xs text-gray-500 dark:border-gray-700 dark:text-gray-400">
                 <th class="px-4 py-2 font-medium">협력사</th>
                 <th class="px-4 py-2 font-medium">담당자 · 이메일</th>
-                <th class="px-4 py-2 font-medium w-40 text-center">주화폐</th>
-                <th class="px-4 py-2 font-medium w-40 text-center">부화폐</th>
+                <th class="px-4 py-2 font-medium w-48 text-center">관리자와 결제 통화</th>
+                <th class="px-4 py-2 font-medium w-44 text-center">입력 통화</th>
               </tr>
             </thead>
             <tbody>
@@ -199,28 +215,30 @@ const toggleSubCurrency = async (mbNo: string | number) => {
                   {{ p.mb_name }}<span v-if="p.mb_email"> · {{ p.mb_email }}</span>
                 </td>
                 <td class="px-4 py-2 text-center">
-                  <button
-                    type="button"
-                    class="rounded px-2 py-1 text-xs font-semibold transition-colors disabled:opacity-50"
-                    :class="currencyOf(p.mb_no) === 'USD'
-                      ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-500/20 dark:text-emerald-300'
-                      : 'bg-gray-200 text-gray-600 dark:bg-gray-600/40 dark:text-gray-300'"
-                    :disabled="currencySaving.has(Number(p.mb_no))"
-                    :title="currencyOf(p.mb_no) === 'USD' ? '외국 협력사(USD) — 클릭 시 KRW로 변경' : '국내 협력사(KRW) — 클릭 시 USD로 변경'"
-                    @click="toggleCurrency(p.mb_no)"
-                  >{{ currencyOf(p.mb_no) === 'USD' ? 'USD $' : 'KRW ₩' }}</button>
+                  <div class="inline-flex overflow-hidden rounded border border-gray-300 dark:border-gray-600">
+                    <button
+                      v-for="c in CCY_OPTIONS"
+                      :key="c"
+                      type="button"
+                      class="px-2.5 py-1 text-xs font-semibold transition-colors disabled:opacity-50"
+                      :class="currencyOf(p.mb_no) === c ? ccyActiveClass(c) : inactiveClass"
+                      :disabled="currencySaving.has(Number(p.mb_no))"
+                      @click="setCurrency(p.mb_no, c)"
+                    >{{ c }}</button>
+                  </div>
                 </td>
                 <td class="px-4 py-2 text-center">
-                  <button
-                    type="button"
-                    class="rounded px-2 py-1 text-xs font-semibold transition-colors disabled:opacity-50"
-                    :class="subCurrencyOf(p.mb_no) === 'CNY'
-                      ? 'bg-amber-100 text-amber-700 dark:bg-amber-500/20 dark:text-amber-300'
-                      : 'bg-gray-100 text-gray-400 dark:bg-gray-700/40 dark:text-gray-500'"
-                    :disabled="subCurrencySaving.has(Number(p.mb_no))"
-                    :title="subCurrencyOf(p.mb_no) === 'CNY' ? '부화폐 위안화(¥) — 클릭 시 해제' : '부화폐 없음 — 클릭 시 위안화(¥) 추가'"
-                    @click="toggleSubCurrency(p.mb_no)"
-                  >{{ subCurrencyOf(p.mb_no) === 'CNY' ? '부 ¥ CNY' : '부 ―' }}</button>
+                  <div class="inline-flex overflow-hidden rounded border border-gray-300 dark:border-gray-600">
+                    <button
+                      v-for="c in INPUT_OPTIONS"
+                      :key="c || 'none'"
+                      type="button"
+                      class="px-2.5 py-1 text-xs font-semibold transition-colors disabled:opacity-50"
+                      :class="(subCurrencyOf(p.mb_no) ?? '') === c ? ccyActiveClass(c) : inactiveClass"
+                      :disabled="subCurrencySaving.has(Number(p.mb_no))"
+                      @click="setSubCurrency(p.mb_no, c)"
+                    >{{ c || '없음' }}</button>
+                  </div>
                 </td>
               </tr>
               <tr v-if="filtered.length === 0">

@@ -152,10 +152,10 @@ const selectedSubLabel = computed(() => {
   const p = selectedSubPrep.value
   return p ? (p.subCompanyName || p.subName || String(p.subMbNo)) : ''
 })
-// MD-하위 통화 일치 모델 — 하위 발주 통화는 선정 하위 통화를 따른다
-const reorderModalCurrency = computed(() => (selectedSubPrep.value?.subCurrency === 'USD' ? 'USD' : 'KRW'))
-// 하위 협력사 부화폐(위안화) 설정값 — MD 재발주 위안화 입력 토글 노출용
-const reorderModalSubCurrency = computed(() => (selectedSubPrep.value?.subPartnerSubCurrency === 'CNY' ? 'CNY' : ''))
+// 하위 발주 결제통화 = MD↔협력사 링크 통화(하위 견적행 결제통화 그대로). 보통 CNY.
+const reorderModalCurrency = computed<string>(() => selectedSubPrep.value?.subCurrency || 'KRW')
+// 하위 협력사 입력통화 설정값 — MD 재발주 입력 토글 노출용
+const reorderModalSubCurrency = computed<string>(() => selectedSubPrep.value?.subPartnerSubCurrency || '')
 const selectedSubPriceText = computed(() => {
   const p = selectedSubPrep.value
   if (!p) return null
@@ -200,7 +200,7 @@ const reorderModalInitial = computed<PcbOrderInitial | null>(() => {
 const reorderModalQuotePrice = computed<number | null>(() => {
   if (!reorderModalTarget.value || subOrderOf(reorderModalTarget.value.mbNo)) return null
   if (selectedSubPrep.value && reorderModalTarget.value.mbNo === selectedSubPrep.value.subMbNo) {
-    return reorderModalCurrency.value === 'USD'
+    return reorderModalCurrency.value !== 'KRW'
       ? selectedSubPrep.value.subPriceOriginal ?? null
       : selectedSubPrep.value.subPrice
   }
@@ -623,8 +623,9 @@ const requestRow = computed(() => {
       title="하위 협력사 발주"
       :partner-label="reorderModalTarget?.label ?? ''"
       :quote-price="reorderModalQuotePrice"
-      :currency="reorderModalCurrency"
-      :sub-currency="reorderModalSubCurrency"
+      :settlement-currency="reorderModalCurrency"
+      :input-currency="reorderModalSubCurrency"
+      :krw-accounting="false"
       :initial="reorderModalInitial"
       :submitting="reordering"
       @close="reorderModalOpen = false"

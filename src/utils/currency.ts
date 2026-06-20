@@ -1,6 +1,7 @@
-// PCB 다중통화 표시 공용 헬퍼.
-// 정본(저장/정산)은 항상 주화폐(USD/KRW). 부화폐(위안화 CNY)는 입력/표시 보조 레이어.
-// 표시는 "주화폐 정본 (부화폐 병기)" 형태 — 예: "$1,000.00 (¥7,200)".
+// PCB 다중통화 표시 공용 헬퍼 — "링크별 결제 통화" 모델.
+// 가격의 정본은 각 행의 결제 통화(currency, 링크별 KRW/USD/CNY). 입력 통화(sub*)는 협력사가
+// 결제 통화와 다른 통화로 입력한 원본 — 표시에 "결제금액 (입력원본 병기)"로 덧붙인다.
+// 예: 결제 USD + 입력 ¥ → "$1,000.80 (¥7,200)". 결제 CNY → "¥7,200".
 
 export type CurrencyCode = 'KRW' | 'USD' | 'CNY'
 
@@ -19,31 +20,46 @@ export const formatCny = (n: number): string =>
 /** KRW 금액 — 정수 (1,350) */
 export const formatKrw = (n: number): string => n.toLocaleString('ko-KR')
 
+/** 통화별 금액 포맷 (기호 없이 숫자만). KRW 는 정수, USD/CNY 는 소수점. */
+export const formatByCurrency = (n: number, currency?: string | null): string =>
+  currency === 'USD' ? formatUsd(n) : currency === 'CNY' ? formatCny(n) : formatKrw(Math.round(n))
+
+/** 통화 + 금액 텍스트 — "$1,000.00" / "¥7,200" / "1,350원". null 이면 '-'. */
+export const moneyText = (currency: string | null | undefined, amount: number | null | undefined): string => {
+  if (amount == null) return '-'
+  if (currency === 'USD') return '$' + formatUsd(amount)
+  if (currency === 'CNY') return '¥' + formatCny(amount)
+  return formatKrw(Math.round(amount)) + '원'
+}
+
 /**
- * 주화폐 정본 금액 텍스트.
- * USD 면 원본 달러($12.50), 그 외(KRW)는 환산가 원(1,350원).
- * USD 견적은 선정 전 krw 가 null 이므로 original(달러)로 표시한다.
+ * 결제 통화 정본 금액 텍스트.
+ * USD/CNY 면 원본 금액($/¥), KRW 면 환산가 원. 외화 견적은 선정 전 krw 가 null 이므로 original 로 표시.
  */
 export const mainMoneyText = (
   currency: string | null | undefined,
   original: number | null | undefined,
   krw: number | null | undefined,
 ): string => {
-  if (currency === 'USD') {
-    return original != null ? '$' + formatUsd(original) : '-'
-  }
+  if (currency === 'USD') return original != null ? '$' + formatUsd(original) : '-'
+  if (currency === 'CNY') return original != null ? '¥' + formatCny(original) : '-'
   if (krw != null) return formatKrw(krw) + '원'
   return original != null ? formatKrw(Math.round(original)) + '원' : '-'
 }
 
-/** 부화폐 병기 접미사 — 부화폐(위안화)로 입력된 건이면 " (¥7,200)", 아니면 빈 문자열. */
+/**
+ * 입력 원본 병기 접미사 — 결제 통화와 다른 통화로 입력한 건이면 " (¥7,200)"/" ($12.50)"/" (1,350원)".
+ * 입력 원본이 없으면 빈 문자열.
+ */
 export const subMoneySuffix = (
   subCurrency: string | null | undefined,
   subOriginal: number | null | undefined,
-): string =>
-  subCurrency === 'CNY' && subOriginal != null ? ' (¥' + formatCny(subOriginal) + ')' : ''
+): string => {
+  if (subOriginal == null || !subCurrency) return ''
+  return ' (' + moneyText(subCurrency, subOriginal) + ')'
+}
 
-/** "주화폐 정본 (부화폐 병기)" 전체 텍스트. */
+/** "결제 정본 (입력원본 병기)" 전체 텍스트. */
 export const moneyWithSub = (
   currency: string | null | undefined,
   original: number | null | undefined,

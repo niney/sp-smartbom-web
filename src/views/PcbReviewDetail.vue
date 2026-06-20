@@ -77,10 +77,11 @@ const partnerLabel = (po: PcbPartnerOrderRow) =>
 const partnerPriceText = (po: PcbPartnerOrderRow) =>
   moneyWithSub(po.currency, po.priceOriginal, po.price, po.subCurrency, po.subPriceOriginal)
 
-// 선정 모달: USD 견적이면 환율 입력 → 협력사 원가의 KRW 환산
-const selectIsUsd = computed(() => selectTarget.value?.currency === 'USD')
+// 선정 모달: 외화(USD/CNY) 견적이면 환율 입력(결제통화→KRW) → 협력사 원가의 KRW 환산
+const selectCcy = computed<string>(() => selectTarget.value?.currency || 'KRW')
+const selectIsNonKrw = computed(() => selectCcy.value !== 'KRW')
 const selectConvertedKrw = computed(() => {
-  if (!selectIsUsd.value || selectTarget.value?.priceOriginal == null) return null
+  if (!selectIsNonKrw.value || selectTarget.value?.priceOriginal == null) return null
   const rate = parseFloat(exchangeRateInput.value.replace(/[^0-9.]/g, ''))
   if (!rate) return null
   return Math.round(selectTarget.value.priceOriginal * rate)
@@ -91,7 +92,7 @@ const formatRateInput = () => {
 }
 const fetchExchangeRate = async () => {
   try {
-    const res = await authFetch(`${searchServerUrl}/api/exchangeRate/usd`)
+    const res = await authFetch(`${searchServerUrl}/api/exchangeRate/rate?from=${selectCcy.value}&to=KRW`)
     const json: { result: boolean; data?: number } = await res.json()
     if (json.result && json.data != null) {
       exchangeRateInput.value = Number(json.data).toLocaleString('en-US', { maximumFractionDigits: 2 })
@@ -101,8 +102,8 @@ const fetchExchangeRate = async () => {
 
 const openSelectModal = (po: PcbPartnerOrderRow) => {
   selectTarget.value = po
-  if (po.currency === 'USD') {
-    // USD 견적: 환율 자동조회 prefill → 관리자 확정. 판매가는 환산가+마진으로 직접 입력.
+  if (po.currency && po.currency !== 'KRW') {
+    // 외화 견적: 환율 자동조회 prefill → 관리자 확정. 판매가는 환산가+마진으로 직접 입력.
     exchangeRateInput.value = ''
     sellPriceInput.value = ''
     fetchExchangeRate()
@@ -125,10 +126,10 @@ const confirmSelect = async () => {
     return
   }
   let exchangeRate: number | undefined
-  if (selectIsUsd.value) {
+  if (selectIsNonKrw.value) {
     exchangeRate = parseFloat(exchangeRateInput.value.replace(/[^0-9.]/g, ''))
     if (!exchangeRate || exchangeRate <= 0) {
-      showToast('USD 협력사 선정에는 환율을 입력해야 합니다.', 'error')
+      showToast('외화 협력사 선정에는 환율을 입력해야 합니다.', 'error')
       return
     }
   }
@@ -229,11 +230,11 @@ const confirmDirectPrice = async () => {
 const orderDocs = ref<PcbPartnerOrderDoc[]>([])
 const orderModalOpen = ref(false)
 const orderTarget = ref<PcbPartnerOrderRow | null>(null)
-const orderModalCurrency = ref<'KRW' | 'USD'>('KRW')
-const orderModalSubCurrency = ref<string>('') // 'CNY' 면 발주 모달에 위안화 입력 토글 노출
+const orderModalCurrency = ref<string>('KRW') // 발주 결제통화 'KRW'|'USD'|'CNY' (관리자↔협력사 링크)
+const orderModalSubCurrency = ref<string>('') // 입력통화(결제통화와 다르면 발주 모달 입력 토글 노출)
 const ordering = ref(false)
 
-// 발주 대상 통화 결정 — 직접 발주(PHP 목록엔 통화 없음)는 단건 조회 (주화폐 + 부화폐)
+// 발주 대상 통화 결정 — 직접 발주(PHP 목록엔 통화 없음)는 단건 조회 (결제통화 + 입력통화)
 const resolveOrderCurrency = async (mbNo: number) => {
   try {
     const [curRes, subRes] = await Promise.all([
@@ -245,7 +246,7 @@ const resolveOrderCurrency = async (mbNo: number) => {
       }),
     ])
     const curJson: { result: boolean; data?: Record<number, string> } = await curRes.json()
-    orderModalCurrency.value = curJson.result && curJson.data?.[mbNo] === 'USD' ? 'USD' : 'KRW'
+    orderModalCurrency.value = curJson.result && curJson.data?.[mbNo] ? String(curJson.data[mbNo]) : 'KRW'
     const subJson: { result: boolean; data?: Record<number, string> } = await subRes.json()
     orderModalSubCurrency.value = subJson.result && subJson.data?.[mbNo] ? String(subJson.data[mbNo]) : ''
   } catch {
@@ -284,10 +285,11 @@ const directPartnerOptions = computed(() =>
   directPartners.value.map(p => ({ value: p.mb_no, label: p.mb_2 || p.mb_name || p.mb_no })),
 )
 
-const openDirectOrderModal = () => {
+const openDirectOrderModal = async () => {
   if (!directOrderMbNo.value) return
   orderTarget.value = null
-  resolveOrderCurrency(Number(directOrderMbNo.value))
+  // 통화(결제/입력)가 정해진 뒤에 모달을 연다 — 먼저 열면 모달이 KRW로 오인해 환율칸을 안 띄운다
+  await resolveOrderCurrency(Number(directOrderMbNo.value))
   orderModalOpen.value = true
 }
 
@@ -317,18 +319,18 @@ const orderModalInitial = computed(() => {
   }
 })
 
-// 발주 모달 협력사 견적가 참고값 — USD 면 원본 달러
+// 발주 모달 협력사 견적가 참고값 — 외화면 결제통화 원본
 const orderQuotePrice = computed(() => {
   if (!orderTarget.value) return null
-  return orderModalCurrency.value === 'USD'
+  return orderModalCurrency.value !== 'KRW'
     ? orderTarget.value.priceOriginal ?? null
     : orderTarget.value.price ?? null
 })
 
 const openOrderModal = (po: PcbPartnerOrderRow) => {
   orderTarget.value = po
-  orderModalCurrency.value = po.currency === 'USD' ? 'USD' : 'KRW'
-  orderModalSubCurrency.value = po.partnerSubCurrency === 'CNY' ? 'CNY' : ''
+  orderModalCurrency.value = po.currency || 'KRW'
+  orderModalSubCurrency.value = po.partnerSubCurrency || ''
   orderModalOpen.value = true
 }
 
@@ -976,8 +978,8 @@ const requestRow = computed(() => {
       :is-open="orderModalOpen"
       :partner-label="orderLabel"
       :quote-price="orderQuotePrice"
-      :currency="orderModalCurrency"
-      :sub-currency="orderModalSubCurrency"
+      :settlement-currency="orderModalCurrency"
+      :input-currency="orderModalSubCurrency"
       :initial="orderModalInitial"
       :submitting="ordering"
       @close="orderModalOpen = false"
@@ -1005,10 +1007,10 @@ const requestRow = computed(() => {
             <dt class="w-24 text-gray-500 dark:text-gray-400">협력사 견적가</dt>
             <dd class="tabular-nums text-gray-900 dark:text-white">
               {{ partnerPriceText(selectTarget) }}
-              <span v-if="selectIsUsd" class="ml-1 rounded bg-emerald-100 px-1 py-0.5 text-[10px] font-semibold text-emerald-700 dark:bg-emerald-500/20 dark:text-emerald-300">USD</span>
+              <span v-if="selectIsNonKrw" class="ml-1 rounded bg-emerald-100 px-1 py-0.5 text-[10px] font-semibold text-emerald-700 dark:bg-emerald-500/20 dark:text-emerald-300">{{ selectCcy }}</span>
             </dd>
           </div>
-          <template v-if="selectIsUsd">
+          <template v-if="selectIsNonKrw">
             <div class="flex gap-3 items-center">
               <dt class="w-24 shrink-0 text-gray-500 dark:text-gray-400">적용 환율</dt>
               <dd class="flex items-center gap-1">
@@ -1020,7 +1022,7 @@ const requestRow = computed(() => {
                   placeholder="예: 1350"
                   class="w-28 rounded-lg border border-gray-200 bg-white px-2 py-1 text-right text-sm tabular-nums text-gray-900 dark:border-gray-600 dark:bg-gray-700 dark:text-white"
                 />
-                <span class="text-xs text-gray-400">원/$</span>
+                <span class="text-xs text-gray-400">{{ selectCcy }}→KRW</span>
               </dd>
             </div>
             <div class="flex gap-3">
@@ -1032,7 +1034,7 @@ const requestRow = computed(() => {
           </template>
         </dl>
         <label class="mb-1 block text-xs text-gray-500 dark:text-gray-400">
-          판매가(원) — {{ selectIsUsd ? '환산 견적가에 마진 반영' : '마진 반영 최종 견적가' }}
+          판매가(원) — {{ selectIsNonKrw ? '환산 견적가에 마진 반영' : '마진 반영 최종 견적가' }}
         </label>
         <input
           v-model="sellPriceInput"

@@ -8,7 +8,7 @@ import { useToast } from '../composables/useToast'
 import ToastMessage from '../components/ui/ToastMessage.vue'
 import PartnerQuoteModal from '../components/bom/PartnerQuoteModal.vue'
 import { statusStyle } from '../utils/statusStyle'
-import { moneyWithSub } from '../utils/currency'
+import { moneyWithSub, moneyText } from '../utils/currency'
 import type { PcbCartDetail } from '../types/pcbCart'
 import { SPEC_ROWS, rowValue, isRowVisible, resolveFileName } from '../types/pcbCart'
 import type { Partner } from '../types/bom'
@@ -124,24 +124,19 @@ const selectedSub = computed(() => subs.value.find(s => s.id === sel.value.subId
 const isQuoted = (s: { priceOriginal?: number | null; price: number | null }) =>
   s.priceOriginal != null || s.price != null
 
-// 최종 견적가(관리자 회신가) = 하위 선정가 × (1 + 마진/100). 통화는 선정 하위 통화 승계(통화 일치 모델).
-const finalIsUsd = computed(() => selectedSub.value?.currency === 'USD')
+// 최종 견적가 미리보기 = 하위 선정가 × (1 + 마진/100), 하위 결제통화(MD↔협력사) 기준.
+// 관리자 회신 시 결제통화(관리자↔MD)로 환산·박제하는 건 선정 시 백엔드가 처리한다.
+const finalCcy = computed<string>(() => selectedSub.value?.currency || 'KRW')
 const finalPrice = computed(() => {
   const s = selectedSub.value
   if (!s) return null
   const factor = 1 + (sel.value.margin || 0) / 100
-  if (s.currency === 'USD') {
+  if (finalCcy.value !== 'KRW') {
     return s.priceOriginal != null ? Math.round(s.priceOriginal * factor * 100) / 100 : null
   }
   return s.price != null ? Math.round(s.price * factor) : null
 })
-const finalPriceText = computed(() => {
-  const v = finalPrice.value
-  if (v == null) return '-'
-  return finalIsUsd.value
-    ? '$' + v.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
-    : v.toLocaleString('ko-KR') + '원'
-})
+const finalPriceText = computed(() => moneyText(finalCcy.value, finalPrice.value))
 
 const pick = (sub: PcbSubOrder) => {
   if (!editable.value || !isQuoted(sub)) return
