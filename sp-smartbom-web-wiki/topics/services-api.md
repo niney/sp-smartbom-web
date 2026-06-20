@@ -12,7 +12,7 @@
 - `src/services/cookieService.ts` — 브라우저 쿠키 읽기/쓰기 유틸리티
 - `src/services/priceService.ts` — 가격 계산 엔진 (마진, MOQ, 가격 단계, 오버라이드). 세트수량은 더 이상 여기서 파생 계산하지 않음 — 호출자(BomReview `applySetQuantities`)가 수량 자체에 박제
 - `src/services/uploadService.ts` — 외부 파일서버 익명 업로드 + 다운로드 URL (BOM 발주 첨부, 선적 AWB/Invoice)
-- `src/services/shipmentService.ts` — 선적 보드/진행 API + DTO 매핑 ([물류/선적](shipment.md) 전용). BOM 보드(`getShipmentBoard`/`createShipment`/`reassignShipmentItems`)와 PCB 보드(`getPcbShipmentBoard`/`createPcbShipment`)를 함께 제공하고 진행 저장/삭제는 공용
+- `src/services/shipmentService.ts` — 선적 보드/진행 API + DTO 매핑 ([물류/선적](shipment.md) 전용). BOM 보드(`getShipmentBoard`/`createShipment`/`reassignShipmentItems`), PCB **선적 그룹**(`getShipmentGroups`/`getShipmentPool`/`createShipmentGroup`/`getShipmentGroupBoard`/`addGroupOrders`/`removeGroupOrder`/`deleteShipmentGroup`/`createGroupShipment`/`reassignGroupShipmentDocs`/`deleteGroupShipment`), **상업송장 생성기**(`getInvoiceDraft`/`saveInvoiceDraft`/`renderInvoiceXlsx`→Blob)를 함께 제공하고 진행 저장/삭제(`saveShipmentProgress`/`deleteShipment`)는 BOM/PCB 공용. 구 PCB per-doc 함수(`getPcbShipmentBoard`/`createPcbShipment`)는 그룹 모델 전환으로 제거
 
 ## Talks To
 

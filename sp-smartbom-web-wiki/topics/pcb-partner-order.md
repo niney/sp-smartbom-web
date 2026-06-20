@@ -10,12 +10,12 @@ PCB 제작 견적(쇼핑몰 장바구니 건)에 대한 **협력사 거래 전�
 관리자: 견적 비교 → [선정] (판매가+환율 입력 → it_price/카트/주문서 전파) → [발주] (sp_pcb_partner_order_document)
 마스터딜러: 받은 RFQ → 하위 재요청·선정+마진 회신 → 수주 후 하위에 발주 (견적·발주 모두 2단 중개)
 발주 후:  EQ 승인요청 → EQ완료 → 생산시작 → 생산완료 (수주 협력사↔관리자 역할 교대, 한 칸 되돌리기)
-양측:   PCB 물류/선적 — 발주서당 N선적, 6단계 역할 교대 (BOM ShipmentPanel 공용)
+양측:   PCB 물류/선적 — 여러 견적건을 선적 그룹으로 묶어 진행, 6단계 역할 교대 (BOM ShipmentPanel 공용) + 그룹 선적당 상업송장 자동 생성
 ```
 
 의존 주체: [PCB 검토](pcb-review.md)(진입점·선정 UI), [물류/선적](shipment.md)(진행 머신 공용), [마스터딜러](master-dealer.md)(2단 중개). 횡단 개념은 [BOM→PCB 미러링](../concepts/bom-pcb-mirroring.md)·[마스터딜러 중개 구조](../concepts/master-dealer-intermediation.md)·[USD 다중통화 박제](../concepts/usd-currency-stamping.md).
 
-> **2026-06-15~19 확장** — 초기(2026-06-11)엔 "발주는 단순 발주접수 상태, 견적 단계 MD는 일반 협력사"였으나 이후 세 갈래로 확장됐다: (1) **MD 견적 2단 중개** — PCB 견적도 하위 재요청+선정+마진 박제(별도 화면 `PcbRfqDetailMaster`), (2) **EQ 승인 워크플로** — 발주서가 `발주접수→EQ승인요청→EQ완료→생산시작→생산완료` 5단계 역할 교대 진행으로 확장, (3) **USD 다중통화** — 협력사별 통화(KRW/USD), 원본 보존 + 환율 박제. 아래 본문은 확장 후 상태를 반영하며, 옛 결정의 정정은 Key Decisions에 표시한다.
+> **2026-06-15~19 확장** — 초기(2026-06-11)엔 "발주는 단순 발주접수 상태, 견적 단계 MD는 일반 협력사"였으나 이후 세 갈래로 확장됐다: (1) **MD 견적 2단 중개** — PCB 견적도 하위 재요청+선정+마진 박제(별도 화면 `PcbRfqDetailMaster`), (2) **EQ 승인 워크플로** — 발주서가 `발주접수→EQ승인요청→EQ완료→생산시작→생산완료` 5단계 역할 교대 진행으로 확장, (3) **USD 다중통화** — 협력사별 통화(KRW/USD), 원본 보존 + 환율 박제. 이어 **2026-06-20** 물류가 발주서 단위에서 **선적 그룹**(여러 견적건 묶음) 단위로 전환되고 **그룹 선적당 상업송장 자동 생성기**가 추가됐다 → [물류/선적](shipment.md). 아래 본문은 확장 후 상태를 반영하며, 옛 결정의 정정은 Key Decisions에 표시한다.
 
 ## Architecture
 
@@ -31,8 +31,8 @@ PCB 제작 견적(쇼핑몰 장바구니 건)에 대한 **협력사 거래 전�
 - `src/views/PcbPurchaseOrderHistory.vue` — PCB 발주 내역(`/pcb-purchase-order-history`): 역할 공용, MD는 `_searchGrouped`로 견적건 1행 병합(수주가→발주가+마진), 선적 진행 배지, **'⚡내 차례' 배지/필터**(EQ 역할 기준)
 - `src/views/PcbPurchaseOrderDetail.vue` — PCB 발주서 상세: 발주 정보·첨부·제작사양·선적 요약 + **EQ 패널**(`:doc-id="eqDocId"` `:my-role="myEqRole"` `:fallback="eqFallback"`, 서버 위임값) + **MD 수주건이면 하위 협력사 발주 섹션**(견적 선정 하위로 자동 고정·프리필, [다른 하위로 변경] escape hatch)
 - `src/views/ExchangeRateSetting.vue` — **환율 설정**(`/pcb-exchange-rate`, ADMIN): USD→KRW 기준 환율 조회/저장. 선정·발주 시 기본 환율로 제시되고 건별 조정·박제
-- `src/views/PcbShipmentTracking.vue` + `src/components/shipment/PcbShipmentDocBoard.vue` — PCB 물류/선적 → [물류/선적](shipment.md)
-- `src/types/pcbPartnerOrderDoc.ts` — `PcbPartnerOrderDoc` 타입(통화 필드 포함) + `partnerLabelOf`/`senderLabelOf`(parent=0 → 'SamplePCB')·`orderPriceText`(USD면 $원본, 아니면 원) 헬퍼
+- `src/views/PcbShipmentTracking.vue` + `src/components/shipment/PcbShipmentGroupBoard.vue` — PCB 물류/선적, **선적 그룹 모델**(여러 견적건=발주서를 한 물류 단위로). 구 per-doc 보드(`PcbShipmentDocBoard`) 대체 → [물류/선적](shipment.md)·doc `shipment-group.md`
+- `src/types/pcbPartnerOrderDoc.ts` — `PcbPartnerOrderDoc` 타입(통화 필드 + `shipmentGroupId`/`shipmentId` 그룹 멤버십·배정 포함) + `partnerLabelOf`/`senderLabelOf`(parent=0 → 'SamplePCB')·`orderPriceText`(USD면 $원본, 아니면 원) 헬퍼
 
 **백엔드 (`samplepcb_xpse`):**
 - 견적: `SpPcbPartnerOrder`(엔티티, +parent_mb_no·selected_sub·margin·통화 3종) / `SpPcbPartnerOrderService` / `SpPcbPartnerOrderResource` (`/api/spPcbPartnerOrders`). MD 선정·격리는 `SpPcbPartnerOrderRepositoryImpl.buildSearchCondition`(관리자=parent 0, 협력사/MD=본인)
@@ -82,8 +82,8 @@ PCB 제작 견적(쇼핑몰 장바구니 건)에 대한 **협력사 거래 전�
 | POST | `/{id}/eq-approve` · `/{id}/eq-reject` | **(ORDERER=관리자)** EQ 승인(→EQ완료) / 반려(→발주접수) |
 | POST | `/{id}/production-start` · `/{id}/production-complete` | **(RECEIVER)** 생산시작 / 생산완료 |
 | POST | `/{id}/revert` | 한 칸 되돌리기(직전 상태로, 그 전이 주체만) |
-| GET/POST | `/{id}/shipments` | PCB 선적 보드 조회/생성(`order_type='PCB'`, shipQty 기록) |
 
+- ~~`GET/POST /{id}/shipments`~~ (PCB per-doc 선적 보드/생성) **제거됨** — PCB 물류가 발주서 단위에서 **선적 그룹** 단위로 전환(2026-06-20). 그룹 API는 `/api/spShipmentGroups/*`, 발주서 멤버십/배정은 `doc.shipment_group_id`/`doc.shipment_id`. 발주 취소/삭제 cascade는 `shipmentGroupService.detachDocs`로 그룹/빈 선적 정리, 발주서 선적 집계(`enrichShipmentCounts`)·생산완료 되돌리기 가드는 `doc.shipment_id` 기준. → [물류/선적](shipment.md)
 - 선적 **진행/삭제는 기존 `/api/spShipments/{id}/progress`·`DELETE`를 그대로 공용** — shipmentId가 전역 유일이라 분기 불필요
 - MD 소속 조회: `GET /api/masterDealerPartners/myPartnerSummaries`(회사명 포함) → [마스터딜러](master-dealer.md)
 
@@ -100,7 +100,7 @@ PCB 제작 견적(쇼핑몰 장바구니 건)에 대한 **협력사 거래 전�
 
 **status 전이:** `협력사 견적요청` → `협력사 견적완료`(quote 제출) → `견적완료`(선정) / `미선정`(보존 — 레거시는 삭제했음). 취소 시 견적가 유무에 따라 앞 두 상태로 복귀.
 
-**`sp_pcb_partner_order_document` (발주서, MyISAM):** `it_id`, `mb_no`, `parent_mb_no`(0=관리자 직접), `pcb_partner_order_id`(견적행 링크, MD 발주는 null 가능), `status`(기본 '발주접수', **EQ 5단계 진행 머신 재사용**), `order_price`(KRW 환산)·`order_currency`·`order_price_original`·`order_exchange_rate`(USD 발주), `payment_terms`, `remitted_at`, `delivery_date`, `memo` + EQ 첨부/이력 필드. UK(it_id, mb_no, parent_mb_no). **POI(발주 항목) 테이블 없음** — 발주서 자체가 항목.
+**`sp_pcb_partner_order_document` (발주서, MyISAM):** `it_id`, `mb_no`, `parent_mb_no`(0=관리자 직접), `pcb_partner_order_id`(견적행 링크, MD 발주는 null 가능), `status`(기본 '발주접수', **EQ 5단계 진행 머신 재사용**), `order_price`(KRW 환산)·`order_currency`·`order_price_original`·`order_exchange_rate`(USD 발주), `payment_terms`, `remitted_at`, `delivery_date`, `memo` + EQ 첨부/이력 필드 + `shipment_group_id`(선적 그룹 멤버십, NULL=미배치 풀)·`shipment_id`(그룹 안 배정 물리 선적, NULL=미배정). UK(it_id, mb_no, parent_mb_no). **POI(발주 항목) 테이블 없음** — 발주서 자체가 항목이자 **물류 배정 단위**(BOM의 항목 역할).
 
 **EQ status 전이(발주서):** `발주접수` → `EQ승인요청`(RECEIVER, EQ/Working 첨부) → `EQ완료`(ORDERER 승인 / 반려 시 발주접수 복귀) → `생산시작`(RECEIVER) → `생산완료`(RECEIVER). 각 단계 `revert`로 한 칸 되돌리기. 별도 status 컬럼 없이 발주서 `status` 재사용(DB 변경 없음). MD 경유 발주서(A)는 하위(B) 상태를 **미러**.
 
@@ -108,9 +108,9 @@ PCB 제작 견적(쇼핑몰 장바구니 건)에 대한 **협력사 거래 전�
 
 **고객 견적상태 `it_24`** (g5_shop_item): `견적접수`/`견적확인중`/`견적완료` — 자동 전환(요청 등록·선정 취소→견적확인중, 선정→견적완료) + PcbReviewDetail 헤더 SelectBox 수동 변경. `ct_status`(카트 상태)·`sp_pcb_partner_order.status`(협력사 RFQ 상태)와 3종 구분 주의.
 
-**선적:** `sp_shipment`(order_type='PCB') + 첨부 `sp_file`(refType='shipment') — [물류/선적](shipment.md). 발주 첨부는 `sp_file`(refType='pcb_partner_order_document').
+**선적:** PCB 물류는 **선적 그룹**(`sp_shipment_group`) 단위 — 같은 leg(sender→receiver)의 발주서들을 묶고, 그룹 안 물리 선적(`sp_shipment` order_type='PCB')에 발주서를 배정(`doc.shipment_id`)한다. 그룹 선적은 `partner_order_document_id`가 NULL(다건 포괄). 첨부는 `sp_file`(refType='shipment'), 발주 첨부는 `sp_file`(refType='pcb_partner_order_document'). 그룹 선적 1건당 상업송장(인보이스) 자동 생성기(`sp_shipment.invoice_data`) — [물류/선적](shipment.md)·doc `shipment-group.md`/`invoice-generator.md`.
 
-**마이그레이션(수동 SQL):** `create_sp_pcb_partner_order.sql`(사용자 직접 생성), `create_sp_pcb_partner_order_document.sql`, `alter_sp_shipment_order_type.sql`, `alter_sp_pcb_partner_order_masterdealer.sql`(parent/selected_sub/margin + UK 재정의), `alter_pcb_usd_support.sql`(통화 컬럼 — MyISAM이라 ADD COLUMN만). 통화 토글의 G5Member `@DynamicUpdate`는 코드만(DDL 불필요).
+**마이그레이션(수동 SQL):** `create_sp_pcb_partner_order.sql`(사용자 직접 생성), `create_sp_pcb_partner_order_document.sql`, `alter_sp_shipment_order_type.sql`, `alter_sp_pcb_partner_order_masterdealer.sql`(parent/selected_sub/margin + UK 재정의), `alter_pcb_usd_support.sql`(통화 컬럼 — MyISAM이라 ADD COLUMN만), `create_sp_shipment_group.sql`·`alter_sp_pcb_partner_order_document_shipment_group.sql`·`alter_sp_shipment_shipment_group.sql`(선적 그룹), `alter_sp_shipment_invoice_data.sql`(인보이스). 통화 토글의 G5Member `@DynamicUpdate`는 코드만(DDL 불필요).
 
 ## Key Decisions
 
@@ -155,13 +155,13 @@ PCB 제작 견적(쇼핑몰 장바구니 건)에 대한 **협력사 거래 전�
 - `src/views/ExchangeRateSetting.vue`
 - `src/components/pcb/PcbOrderModal.vue`
 - `src/components/pcb/PcbEqPanel.vue`
-- `src/components/shipment/PcbShipmentDocBoard.vue`
+- `src/components/shipment/PcbShipmentGroupBoard.vue`, `src/components/shipment/InvoiceEditorModal.vue`
 - `src/components/bom/PartnerQuoteModal.vue`
 - `src/types/pcbPartnerOrderDoc.ts`
 - `src/types/pcbEqWorkflow.ts`
 - `src/types/pcbCart.ts`
 - `src/router/index.ts`, `src/components/SideNav.vue`, `src/main.ts`(아이콘)
-- `doc/master-dealer-pcb-estimate.md` (PCB 견적 2단 중개·발주 연계·EQ 단일화 전수)
-- (백엔드 `samplepcb_xpse`) `SpPcbPartnerOrder*`(parent/selected_sub/margin·통화), `SpPcbPartnerOrderDocument*`(EQ 전이·미러·prep), `ExchangeRateService`/`KoreaEximExchangeRateService`/`ConfigExchangeRateService`/`ExchangeRateResource`, `G5Member`(@DynamicUpdate·mb_currency), `G5ShopDefaultRepository`(환율), `SpShipment`, `G5ShopCartService`(it_24)
-- (마이그레이션) `create_sp_pcb_partner_order_document.sql`, `alter_sp_shipment_order_type.sql`, `alter_sp_pcb_partner_order_masterdealer.sql`, `alter_pcb_usd_support.sql`
+- `doc/master-dealer-pcb-estimate.md` (PCB 견적 2단 중개·발주 연계·EQ 단일화 전수), `doc/shipment-group.md`(선적 그룹 정본), `doc/invoice-generator.md`(상업송장 생성기 정본)
+- (백엔드 `samplepcb_xpse`) `SpPcbPartnerOrder*`(parent/selected_sub/margin·통화), `SpPcbPartnerOrderDocument*`(EQ 전이·미러·prep·shipment_group_id/shipment_id), `ExchangeRateService`/`KoreaEximExchangeRateService`/`ConfigExchangeRateService`/`ExchangeRateResource`, `G5Member`(@DynamicUpdate·mb_currency), `G5ShopDefaultRepository`(환율), `SpShipment`, `SpShipmentGroup*`(선적 그룹), `SpShipmentInvoice*`/`SpInvoiceXlsxRenderer`(송장), `G5ShopCartService`(it_24)
+- (마이그레이션) `create_sp_pcb_partner_order_document.sql`, `alter_sp_shipment_order_type.sql`, `alter_sp_pcb_partner_order_masterdealer.sql`, `alter_pcb_usd_support.sql`, `create_sp_shipment_group.sql`, `alter_sp_pcb_partner_order_document_shipment_group.sql`, `alter_sp_shipment_shipment_group.sql`, `alter_sp_shipment_invoice_data.sql`
 - (레거시 `samplepcb_php`) `api/partner.php`(sendPcbEstimateMail·`?w=rpl` 협력사 목록)

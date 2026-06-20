@@ -1,6 +1,6 @@
 ---
 concept: BOM→PCB 미러링 (도메인 복제 패턴)
-last_compiled: 2026-06-19
+last_compiled: 2026-06-20
 topics_connected: [pcb-partner-order, pcb-review, shipment, purchase-orders, rfq, master-dealer]
 status: active
 ---
@@ -25,6 +25,7 @@ PCB 도메인은 BOM에서 검증된 흐름(RFQ → 선정 → 발주 → 물류
 - **2026-06-18 USD 다중통화** in [pcb-partner-order](../topics/pcb-partner-order.md): BOM은 KRW 단일이지만 PCB는 해외 협력사가 있어 통화 분기 도입. 기존 `price`/`order_price`(KRW)는 그대로 두고 원본·환율 컬럼을 옆에 더하는 **비파괴 증분** 방식 — 미러링이 "BOM에 없는 축"도 BOM 코드를 안 깨고 얹을 수 있음을 보여줌. → [USD 다중통화 박제](usd-currency-stamping.md)
 - **2026-06-08~11 견적 단계** in [pcb-partner-order](../topics/pcb-partner-order.md)·[rfq](../topics/rfq.md): BOM RFQ의 역할별 화면 분기(관리자 그룹 뷰/협력사 플랫)·본인 강제 격리·한글 status 리터럴을 PCB RFQ가 미러. PartnerQuoteModal은 `preselectedMbNos`/`includeMasterDealers`/`showCurrency` prop 추가로 공유.
 - **2026-06-11 주문 목록 분리** in [purchase-orders](../topics/purchase-orders.md): g5ShopOrders 검색의 `caId` 기본값(41)을 백엔드에서 제거하고 BOM(41)/PCB(10)를 프론트가 명시 — 공용 API를 분기 없이 양쪽이 쓰는 방식.
+- **2026-06-20 물류 단위 승격 — PCB가 BOM을 앞지름** in [shipment](../topics/shipment.md)·[pcb-partner-order](../topics/pcb-partner-order.md): PCB 물류 단위를 발주서 1건에서 **선적 그룹**(여러 견적건=발주서 묶음)으로 올렸다(`PcbShipmentDocBoard`→`PcbShipmentGroupBoard`). 진행 머신·`ShipmentPanel`은 그대로 공용이지만 **BOM은 여전히 per-doc** — 지금까지의 미러링은 "PCB가 BOM을 따라가며 단순화"였는데 여기선 **PCB가 BOM에 없는 상위 계층(그룹·배정)을 먼저 깔았다**(방향이 역전). 신규 `sp_shipment_group` + `doc.shipment_group_id`/`shipment_id`, `sp_shipment.partner_order_document_id` NULL 완화. 거기에 BOM에 없는 **상업송장 자동 생성기**(`InvoiceEditorModal`, POI 엑셀 + html2canvas PDF)까지 PCB 전용으로 얹음.
 
 ## What This Means
 
@@ -32,6 +33,7 @@ PCB 도메인은 BOM에서 검증된 흐름(RFQ → 선정 → 발주 → 물류
 - **공용 테이블에 구분 컬럼을 넣는 순간, 기존 코드 전수 수정이 따라온다.** `sp_shipment.order_type` 도입 시 docId 기반 조회 4곳을 모두 `orderType` 필터로 바꿔야 했다 — 한 곳이라도 빠지면 BOM/PCB 데이터가 교차 오염된다. 구분 컬럼 추가는 "추가"가 아니라 "전수 마이그레이션"으로 취급할 것.
 - **클론 화면은 디버깅 비용을 낮추는 대신 동기화 비용을 만든다.** BOM 쪽 버그 수정·UX 개선이 PCB 클론에 자동 전파되지 않는다(페이징 컨벤션이 벌써 갈라져 있다 — 0-base vs 1-base). 공유 컴포넌트로 흡수된 부분(ShipmentPanel)만 양쪽이 같이 좋아진다.
 - **미러링은 전체 복제도, 영구 생략도 아니다 — 점증한다.** PCB는 BOM의 계층 중 **항목(POI)/배정**은 거래 단위가 "문서 1건"이라 영구히 버렸지만, **마진 박제(견적 2단 중개)는 처음 미뤘다가 나중에 채웠다**(발주→물류→견적 순). "거래 단위가 무엇인가"(항목 vs 문서)는 *영구히* 버릴 층을, "지금 필요한가"는 *당장* 미룰 층을 가른다 — 둘을 구분하지 않으면 "안 만든 것"과 "아직 안 만든 것"이 뭉뚱그려져 옛 결정문이 금세 거짓이 된다(이 위키도 그래서 정정함).
+- **미러링은 단방향이 아니다 — PCB가 BOM을 앞지를 수 있다.** 선적 그룹·인보이스 생성기는 BOM에 없는 계층을 PCB가 먼저 깐 사례다(해외 협력사·통관이라는 PCB 고유 요구가 동인). "PCB=BOM의 부분집합"이라는 가정으로 코드를 짜면 이런 역방향 확장을 놓친다. 한쪽이 먼저 판 계층은 나중에 반대쪽으로 역미러될 수 있으므로(BOM도 그룹 물류로 갈 여지), 공용 가능한 부분(`sp_shipment_group.order_type`, `ShipmentPanel`)은 처음부터 양쪽을 염두에 두고 설계됐다.
 
 ## Sources
 

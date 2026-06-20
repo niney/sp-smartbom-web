@@ -1,6 +1,6 @@
 ---
 concept: 마스터딜러 중개 구조 (parent_mb_no 2단 중개)
-last_compiled: 2026-06-19
+last_compiled: 2026-06-20
 topics_connected: [master-dealer, rfq, purchase-orders, shipment, pcb-partner-order]
 status: active
 ---
@@ -42,6 +42,14 @@ status: active
   1건=하위 1곳이므로 EQ/생산은 하위 발주서에서만 진행하고, 관리자 발주서는 그 상태를 미러한다. MD는
   생산자(하위)도 승인자(관리자)도 아닌 **다리**로서, 하위가 안 움직이면 `fallback`으로 대신 진행할 수 있되
   버튼이 보조 스타일로 약하게 표시된다. 2단 중개의 "양면성"이 진행 머신에서는 "다리+fallback"으로 나타난다.
+- **2026-06-20 선적 그룹 leg = 같은 두-트랙 축** in [shipment](../topics/shipment.md)·[pcb-partner-order](../topics/pcb-partner-order.md):
+  PCB 물류가 선적 그룹 모델로 가면서 그룹을 `(sender_mb_no, receiver_mb_no)` leg로 정의했는데, 이게
+  기존 `parent_mb_no` 축과 정확히 일치한다 — 묶이는 발주서는 모두 `(mb_no=sender, parent_mb_no=receiver)`.
+  그래서 MD의 두 트랙이 "출고 그룹(sender=나)" / "입고 그룹(receiver=나)"으로 자연히 갈리고, 그룹 목록 격리도
+  발주 격리와 같은 모양(관리자=receiver0 / 협력사=sender본인 / MD=sender OR receiver)이다. **물류 단위가
+  발주서에서 그룹으로 올라가도 중개 축은 그대로 재사용**됨을 보여주는 사례 — `forcedRole`도 발주서 단위가
+  아니라 그룹 단위로 동일 규칙(`receiver===나`→ADMIN/`sender===나`→PARTNER) 적용. 단 입고→출고 소프트
+  게이팅은 그룹이 여러 견적건을 가로질러 itId 기준이 모호해 현재 미적용.
 
 ## What This Means
 

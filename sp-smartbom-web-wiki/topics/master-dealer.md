@@ -9,7 +9,7 @@
 - 관리자에게 회신하는 가격 = **하위 협력사 선정가 + 마스터딜러 마진(%)**.
 - 협력사는 한 마스터딜러에 소속되며, 관리자가 협력사에 **직접 요청하는 기존 흐름도 병존**한다.
 - `63ac4e6`(프론트) 이후 도입. 견적·발주·물류 3개 영역 전반에 동일한 3자 관계를 적용한다.
-- 2026-06-11부터 **PCB 도메인에도 동일 패턴 적용**(처음엔 발주·물류 두 트랙만). 2026-06-15~19에 **PCB 견적(RFQ) 2단 중개·EQ 대신 진행·USD 통화 일치**까지 확장해 BOM과 영역 구성이 같아졌다 — 단 PCB는 flat 1행 모델이라 부품별 루프가 없어 더 단순하다. PCB 견적 계층 전수는 doc `master-dealer-pcb-estimate.md`. → [PCB 협력사 흐름](pcb-partner-order.md)
+- 2026-06-11부터 **PCB 도메인에도 동일 패턴 적용**(처음엔 발주·물류 두 트랙만). 2026-06-15~19에 **PCB 견적(RFQ) 2단 중개·EQ 대신 진행·USD 통화 일치**까지 확장해 BOM과 영역 구성이 같아졌다 — 단 PCB는 flat 1행 모델이라 부품별 루프가 없어 더 단순하다. 2026-06-20엔 **PCB 물류가 선적 그룹 단위로 전환**돼 두 트랙이 "그룹의 sender(출고)/receiver(입고)"로 표현된다((sender,receiver) leg = parent_mb_no 축 그대로). PCB 견적 계층 전수는 doc `master-dealer-pcb-estimate.md`, 선적 그룹은 doc `shipment-group.md`. → [PCB 협력사 흐름](pcb-partner-order.md)
 
 의존 주체: [RFQ](rfq.md)·[견적서](estimate.md)(견적 계층), [발주 관리](purchase-orders.md)(발주 계층),
 [물류/선적](shipment.md)(두 트랙). 횡단 개념은 [마스터딜러 중개 구조](../concepts/master-dealer-intermediation.md)·

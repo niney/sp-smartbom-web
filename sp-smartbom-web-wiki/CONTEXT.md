@@ -10,7 +10,7 @@
 | 협력사 견적요청 작업 | [RFQ](topics/rfq.md) |
 | 견적서 생성 또는 이메일 발송 수정 | [견적서](topics/estimate.md) |
 | 발주 추적 또는 비교 | [발주 관리](topics/purchase-orders.md) |
-| 선적 진행/분할 배정, AWB·Invoice 첨부, 6단계 흐름 작업 | [물류/선적](topics/shipment.md) |
+| 선적 진행/분할 배정, AWB·Invoice 첨부, 6단계 흐름, PCB 선적 그룹·상업송장 생성기 작업 | [물류/선적](topics/shipment.md) |
 | 마스터딜러(2단 중개) 견적/발주/물류, parent_mb_no, 마진, 소속 작업 | [마스터딜러](topics/master-dealer.md) |
 | 관리자 랜딩 페이지 또는 견적 목록 변경 | [견적관리](topics/quote-management.md) |
 | 인증 또는 API 호출 디버깅 | [서비스 & API](topics/services-api.md) |

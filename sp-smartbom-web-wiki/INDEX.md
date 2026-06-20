@@ -10,7 +10,7 @@
 | [RFQ (견적요청)](topics/rfq.md) | 협력사 견적요청, 회신, 비교 |
 | [견적서](topics/estimate.md) | 고객용 견적서 생성 및 이메일 발송 |
 | [발주 관리](topics/purchase-orders.md) | 발주 추적, 협력사 이행, 가격 비교 |
-| [물류/선적](topics/shipment.md) | 발주서 단위 선적 6단계 진행, N선적·항목 단위 배정, AWB/Invoice 첨부, 마스터딜러 두 트랙(입고→출고) (별칭: 선적, shipment, 물류, 배송, AWB) |
+| [물류/선적](topics/shipment.md) | 선적 6단계 진행, AWB/Invoice 첨부, 마스터딜러 두 트랙(입고→출고). BOM=발주서 단위 N선적·항목 배정 / PCB=선적 그룹 단위(여러 견적건 묶음) + 그룹 선적당 상업송장 자동 생성기 (별칭: 선적, shipment, 물류, 배송, AWB, 선적 그룹, shipment group, sp_shipment_group, PcbShipmentGroupBoard, 인보이스, 상업송장, invoice, InvoiceEditorModal, commercial invoice) |
 | [마스터딜러](topics/master-dealer.md) | 관리자 ↔ 마스터딜러 ↔ 하위 협력사 2단 중개(견적/발주/물류/EQ), parent_mb_no 계층, 마진 박제. PCB도 전 영역 2단 중개 (별칭: master dealer, MASTER_DEALER, 2단 중개, 3자 중개, 소속, 하위 협력사, PcbRfqDetailMaster, master-dealer-pcb-estimate) |
 | [견적관리](topics/quote-management.md) | 관리자 랜딩 페이지 및 견적 목록 |
 | [서비스 & API](topics/services-api.md) | 인증, fetch 래퍼, 쿠키, 가격 계산 엔진 |
@@ -41,6 +41,7 @@
 
 ## 최근 변경
 
+- 2026-06-20: **PCB 선적 그룹 + 상업송장 생성기**(신규 토픽·개념 없음 — `shipment`에 흡수). PCB 물류 단위를 발주서 1건 → **선적 그룹**(같은 sender→receiver leg의 여러 견적건=발주서 묶음, `sp_shipment_group`)으로 승격, per-doc 보드/엔드포인트 제거하고 `PcbShipmentGroupBoard`+`/api/spShipmentGroups`로 전환(진행 머신·`ShipmentPanel` 무수정 공용). **그룹 선적 1건당 상업송장 자동 생성기**(`InvoiceEditorModal`) — 견적건 자동 채움+HS CODE/중량 편집 → 엑셀(백엔드 POI)/PDF(html2canvas-pro+jspdf) → `invoiceFile` 첨부, `sp_shipment.invoice_data`. `shipment`(대폭)·`pcb-partner-order`·`services-api`·`ui-foundation` 토픽, `bom-pcb-mirroring`(물류 단위 승격·PCB가 BOM 앞지름)·`master-dealer-intermediation`(그룹 leg=두-트랙 축) 개념 갱신. DDL 5건 수동·백엔드 재시작. 정본 doc `shipment-group.md`·`invoice-generator.md`.
 - 2026-06-19: **USD 다중통화 박제** 개념 신규 추가 + 옛 결정 2건 정정. PCB USD 다중통화(통화=멤버속성, 원본 보존+환율 박제, ExchangeRateService 추상화), PCB EQ 승인 워크플로(발주서 status 5단계·RECEIVER/ORDERER 역할 교대·revert·MD fallback), MD PCB 견적 2단 중개(`PcbRfqDetailMaster`, sp_pcb_partner_order parent/selected_sub/margin), MD 발주목록 견적건 병합(`_searchGrouped`), 환율 설정 화면(`/pcb-exchange-rate`)을 반영. **정정**: "PCB 견적단계 MD는 일반 협력사" → 2단 중개 정식화, "관리자→MD 견적요청 미구현" → `includeMasterDealers`로 해결. `pcb-partner-order`(대폭)·`master-dealer`·`pcb-review`·`routing-auth`·`services-api`·`ui-foundation` 토픽, `master-dealer-intermediation`·`bom-pcb-mirroring`·`price-hierarchy`·`role-based-access` 개념 갱신. 메뉴 문구 변경(PCB 견적내역/PCB 주문내역).
 - 2026-06-11 (2차): **PCB 협력사 흐름** 토픽 + **BOM→PCB 미러링** 개념 신규 추가. PCB 협력사 견적요청(diff 배정+PHP 메일)→견적 제출→선정(판매가 전파+스냅샷 원복)→발주(`sp_pcb_partner_order_document`, parent_mb_no 2단 중개)→물류(`sp_shipment.order_type` 공용화, 항목 배정 없는 PCB 보드) 전 흐름 반영. `pcb-review`(진입점·it_24 단일화·PCB 발주 목록), `shipment`(PCB 트랙), `master-dealer`(PCB 단순형 2단 중개), `routing-auth`(PCB 라우트 6개) 갱신.
 - 2026-06-11: **PCB 검토** 토픽 + **세트수량 박제** 개념 신규 추가. 세트수량 박제 전환(수량이 단일 진실, getSetAware* 파생 계산 제거)을 `bom`/`rfq`/`서비스 & API`/`가격 계층`에 반영 — 견적 비교 탭은 적용 후 롤백(추천 최저 단가 단일 기준 복원). BOM/PCB 앱 모드 토글(`useAppMode`)을 `라우팅 & 인증`/`UI 기반`에, 관리자의 마스터딜러 하위 진행 readonly 가시화를 `마스터딜러`/`rfq`에 반영.
@@ -49,4 +50,4 @@
 
 ---
 
-*컴파일: 2026-06-19 | 12개 토픽 | 7개 개념*
+*컴파일: 2026-06-20 | 12개 토픽 | 7개 개념*

@@ -33,7 +33,7 @@
 
 ## 마스터딜러의 양면 역할 (`forcedRole`)
 
-[마스터딜러](../topics/master-dealer.md)는 단일 역할이지만 **발주서 트랙에 따라 행동이 뒤바뀐다.** 물류/선적에서 자기 POD(관리자와의 건)에선 *협력사* 역할(선적요청·국내도착), 하위 POD(협력사와의 건)에선 *관리자* 역할(선적·통관·완료)로 동작한다. `ShipmentTracking.vue`가 선택한 발주서의 `parent_mb_no === 내 mb_no`인지로 `forcedRole`(ADMIN/PARTNER)을 정해 `ShipmentDocBoard`→`ShipmentPanel`에 내려준다. 즉 역할 교대가 *주체 간*이 아니라 *한 주체 안에서* 일어나는 변형이다. PCB 물류(`PcbShipmentTracking`→`PcbShipmentDocBoard`)도 동일한 forcedRole 체인을 쓴다 — [PCB 협력사 흐름](../topics/pcb-partner-order.md).
+[마스터딜러](../topics/master-dealer.md)는 단일 역할이지만 **발주서 트랙에 따라 행동이 뒤바뀐다.** 물류/선적에서 자기 POD(관리자와의 건)에선 *협력사* 역할(선적요청·국내도착), 하위 POD(협력사와의 건)에선 *관리자* 역할(선적·통관·완료)로 동작한다. `ShipmentTracking.vue`가 선택한 발주서의 `parent_mb_no === 내 mb_no`인지로 `forcedRole`(ADMIN/PARTNER)을 정해 `ShipmentDocBoard`→`ShipmentPanel`에 내려준다. 즉 역할 교대가 *주체 간*이 아니라 *한 주체 안에서* 일어나는 변형이다. PCB 물류는 **선적 그룹 모델**(`PcbShipmentTracking`→`PcbShipmentGroupBoard`)로 같은 forcedRole 체인을 쓰되, 발주서 단위가 아니라 **그룹 단위**로 판정한다 — 그룹의 `receiver_mb_no===내 mb_no`면 ADMIN(받는측), `sender_mb_no===내 mb_no`면 PARTNER(보내는측). (sender,receiver) leg가 곧 parent_mb_no 두-트랙 축이므로 규칙은 BOM과 동형 — [PCB 협력사 흐름](../topics/pcb-partner-order.md)·[마스터딜러 중개 구조](master-dealer-intermediation.md).
 
 ## PCB EQ 워크플로 — 발주 단계의 역할 교대 (RECEIVER/ORDERER)
 

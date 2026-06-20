@@ -104,6 +104,7 @@ UI 컴포넌트:
 - **리사이즈에 포인터 이벤트 사용:** 마우스 이벤트 대신 `pointerdown/pointermove/pointerup` 사용으로 터치 입력 지원.
 - **한국어 상태 정규식 매칭:** 정규식 패턴으로 한국어 상태 문자열을 매칭하며, 우선순위 순서 적용 (취소가 발주보다 먼저 매칭).
 - **FontAwesome 아이콘:** `@fortawesome/vue-fontawesome`으로 트리쉐이킹된 솔리드 아이콘 사용, `main.ts`에서 전역 등록.
+- **무거운 라이브러리 지연 로딩(코드 스플릿):** 상업송장 PDF 생성에 쓰는 `jspdf`·`html2canvas-pro`(Tailwind v4 oklch 지원 포크)는 번들이 커서, `InvoiceEditorModal`을 `defineAsyncComponent`+`v-if`로 열 때만 마운트해 별도 청크로 분리한다(`ShipmentPanel`에서). 설치는 `npm i --legacy-peer-deps`. → [물류/선적](shipment.md)·[pcb-partner-order](pcb-partner-order.md)
 
 ## Gotchas
 
