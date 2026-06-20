@@ -96,6 +96,39 @@
   border-color: #374151;
 }
 
+/* 인보이스 편집 모달 입력 (다크모드 가독성 — .dark 클래스 기반) */
+.inv-in {
+  display: block;
+  width: 100%;
+  margin-top: 2px;
+  border: 1px solid #d1d5db;
+  border-radius: 4px;
+  padding: 3px 6px;
+  font-size: 12px;
+  color: #111827;
+  background: #fff;
+}
+
+.inv-in::placeholder {
+  color: #9ca3af;
+}
+
+.inv-in:focus {
+  outline: none;
+  border-color: #6366f1;
+}
+
+.dark .inv-in {
+  background: #374151;
+  border-color: #4b5563;
+  color: #f3f4f6;
+  color-scheme: dark; /* 날짜/숫자 입력 네이티브 UI 도 다크 */
+}
+
+.dark .inv-in::placeholder {
+  color: #9ca3af;
+}
+
 /* 리사이즈 핸들 */
 .bom-resize-handle {
   width: 14px;

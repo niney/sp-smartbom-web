@@ -7,6 +7,9 @@
 기본 물류 6단계는 [shipment.md](./shipment.md), 마스터딜러 두 트랙 개요는
 [master-dealer-shipment.md](./master-dealer-shipment.md) 참조. 본 문서가 그룹 모델의 정본.
 
+> 그룹 선적의 **상업송장(인보이스) 자동 생성기**(견적건 데이터 자동 채움 → 편집 → 엑셀/PDF → invoiceFile 첨부)는
+> [invoice-generator.md](./invoice-generator.md) 참조.
+
 ---
 
 ## 1. 핵심 개념 — 그룹 = (sender, receiver)

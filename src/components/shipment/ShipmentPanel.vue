@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, reactive, computed, watch, onMounted } from 'vue'
+import { ref, reactive, computed, watch, onMounted, defineAsyncComponent } from 'vue'
 import moment from 'moment'
 import { useCurrentUser } from '../../composables/useCurrentUser'
 import { useToast } from '../../composables/useToast'
@@ -16,12 +16,16 @@ import {
 import type { ProtoData, ProtoFile, ProtoRole, ProtoFieldKey } from '../../views/Shipment.types'
 import { saveShipmentProgress } from '../../services/shipmentService'
 import { uploadShipmentFile, getShipmentFileDownloadUrl } from '../../services/uploadService'
+// 인보이스 생성기는 jspdf/html2canvas 가 무거워 지연 로딩(필요할 때만 청크 로드).
+const InvoiceEditorModal = defineAsyncComponent(() => import('./InvoiceEditorModal.vue'))
 
 // 선적 1건의 진행 패널. 데이터는 부모(보드)가 prop 으로 내려주고, 저장은 shipmentId 기준.
 const props = defineProps<{
   shipment: ProtoData
   // 마스터딜러: 발주서 트랙에 따라 강제 역할(자기 POD=PARTNER, 하위 POD=ADMIN). 미지정 시 로그인 역할 사용.
   forcedRole?: ProtoRole
+  // 그룹 선적(PCB)에서 보내는측만 — invoiceFile 자리에 '인보이스 생성' 버튼(상업송장 생성기) 노출.
+  enableInvoiceGen?: boolean
 }>()
 
 // 저장 성공 시 갱신된 단일 선적을 부모(보드)에 올려 in-place 패치하게 한다.
@@ -39,6 +43,12 @@ const roleLabel = (r: ProtoRole) => (r === 'ADMIN' ? '관리자' : '협력사')
 const data = ref<ProtoData>(createDefaultProtoData())
 const saving = ref(false)
 const uploading = ref<ProtoFieldKey | null>(null)
+const invoiceModalOpen = ref(false)
+
+// 인보이스 생성기에서 만든 파일 → 전이 폼 invoiceFile 로 첨부(이후 '진행'에서 커밋).
+const onInvoiceGenerated = (pf: ProtoFile) => {
+  form.invoiceFile = pf
+}
 
 // 전이 단계에서 입력 중인 값(임시) — 진행 확정 시 data 로 커밋한다.
 const form = reactive({
@@ -394,11 +404,17 @@ const saveMemo = async () => {
 
               <!-- file: invoice / airwaybill -->
               <div v-else-if="f.key === 'invoiceFile' || f.key === 'airWaybillFile'">
-                <div class="flex items-center gap-2">
+                <div class="flex items-center gap-2 flex-wrap">
                   <label class="px-3 py-1.5 text-xs rounded-lg border border-gray-200 hover:bg-gray-50 dark:border-gray-600 dark:hover:bg-gray-700 cursor-pointer">
                     {{ uploading === f.key ? '업로드 중...' : '파일 선택' }}
                     <input type="file" class="hidden" :disabled="uploading !== null" @change="onFormFile($event, f.key as 'invoiceFile' | 'airWaybillFile')" />
                   </label>
+                  <button
+                    v-if="f.key === 'invoiceFile' && enableInvoiceGen && data.id != null"
+                    type="button"
+                    class="px-3 py-1.5 text-xs rounded-lg bg-indigo-600 text-white font-medium hover:bg-indigo-700 cursor-pointer"
+                    @click="invoiceModalOpen = true"
+                  >🧾 인보이스 생성</button>
                   <span v-if="(form as any)[f.key]" class="text-xs text-gray-700 dark:text-gray-300 truncate">
                     📎 {{ (form as any)[f.key].name }}
                     <span class="text-gray-400">({{ fmtBytes((form as any)[f.key].size) }})</span>
@@ -566,5 +582,13 @@ const saveMemo = async () => {
         마지막 변경: {{ roleLabel(data.updatedBy!) }} · {{ fmtDateTime(data.updatedAt) }}
       </span>
     </div>
+
+    <!-- 상업송장 생성기 (그룹 선적 보내는측) — v-if 로 열 때만 마운트(지연 로딩) -->
+    <InvoiceEditorModal
+      v-if="invoiceModalOpen"
+      :shipment-id="data.id"
+      @close="invoiceModalOpen = false"
+      @generated="onInvoiceGenerated"
+    />
   </div>
 </template>

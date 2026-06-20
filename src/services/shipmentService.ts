@@ -375,3 +375,83 @@ export async function deleteGroupShipment(shipmentId: number): Promise<void> {
     throw new Error(json?.message || `선적 삭제 실패 (HTTP ${res.status})`)
   }
 }
+
+// ────────────── 상업송장(Commercial Invoice) 생성기 ──────────────
+// 선적 1건당 1장. 품목 라인은 그 선적에 배정된 견적건(발주서)에서 자동 조립되고,
+// HS CODE·중량·발송인 주소는 사용자가 편집 팝업에서 직접 채운다. 백엔드 SpInvoiceDTO 대응.
+
+export interface InvoiceItem {
+  description: string
+  hsCode: string
+  qty: string // 텍스트 허용("500PCS")
+  currency: string
+  unitValue: number | null
+  totalValue: number | null
+}
+
+export interface Invoice {
+  shipmentId: number | null
+  companyName: string | null // 헤더 SHIPPER 회사명 (it_company_name)
+  shipperName: string | null
+  shipperAddress: string | null
+  shipperTel: string | null
+  countryOfOrigin: string | null
+  consigneeCompany: string | null
+  consigneeContact: string | null
+  consigneeAddress: string | null
+  consigneeTel: string | null
+  consigneeFax: string | null
+  consigneeEmail: string | null
+  countryOfDestination: string | null
+  invoiceNo: string | null
+  countryOfManufacture: string | null
+  netWeight: string | null
+  grossWeight: string | null
+  currency: string | null
+  invoiceDate: string | null
+  items: InvoiceItem[]
+  totalValue: number | null
+}
+
+/** 인보이스 초안 — 자동 채움(저장본 있으면 그대로). 보내는측 전용. */
+export async function getInvoiceDraft(shipmentId: number): Promise<Invoice> {
+  const res = await authFetch(`${shipmentUrl(shipmentId)}/invoice/draft`)
+  const json = await res.json()
+  if (!res.ok || !json.result || !json.data) {
+    throw new Error(json?.message || `인보이스 정보를 불러오지 못했습니다 (HTTP ${res.status})`)
+  }
+  return json.data as Invoice
+}
+
+/** 인보이스 편집본 저장(PDF 첨부 등 파일 생성 전 영속화). */
+export async function saveInvoiceDraft(shipmentId: number, inv: Invoice): Promise<void> {
+  const res = await authFetch(`${shipmentUrl(shipmentId)}/invoice/save`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(inv),
+  })
+  const json = await res.json()
+  if (!res.ok || !json.result) {
+    throw new Error(json?.message || `인보이스 저장 실패 (HTTP ${res.status})`)
+  }
+}
+
+/** 인보이스 엑셀(xlsx) 생성 — 편집본 영속화 + 통관 양식 바이트(Blob) 반환. */
+export async function renderInvoiceXlsx(shipmentId: number, inv: Invoice): Promise<Blob> {
+  const res = await authFetch(`${shipmentUrl(shipmentId)}/invoice/xlsx`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(inv),
+  })
+  if (!res.ok) {
+    let msg = `엑셀 생성 실패 (HTTP ${res.status})`
+    try {
+      const j = await res.json()
+      msg = j?.message || msg
+    } catch {
+      // 바이너리 응답이면 무시
+    }
+    throw new Error(msg)
+  }
+  return res.blob()
+}

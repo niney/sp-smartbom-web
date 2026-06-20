@@ -250,7 +250,12 @@ const onShipmentSaved = (updated: ProtoData) => {
         </div>
 
         <div class="px-4 py-3">
-          <ShipmentPanel :shipment="s" :forced-role="forcedRole" @saved="onShipmentSaved" />
+          <ShipmentPanel
+            :shipment="s"
+            :forced-role="forcedRole"
+            :enable-invoice-gen="canManage"
+            @saved="onShipmentSaved"
+          />
         </div>
       </div>
     </template>
