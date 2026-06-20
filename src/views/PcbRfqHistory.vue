@@ -243,7 +243,7 @@ onMounted(fetchOrders)
           <tr>
             <th class="px-4 py-3 font-medium w-28">접수일</th>
             <th class="px-4 py-3 font-medium w-32">PCB 견적번호</th>
-            <th class="px-4 py-3 font-medium">아이템 / 파일</th>
+            <th class="px-4 py-3 font-medium">파일</th>
             <th class="px-4 py-3 font-medium text-center w-20">수량</th>
             <th class="px-4 py-3 font-medium text-right w-32">견적가</th>
             <th class="px-4 py-3 font-medium w-32">상태</th>
@@ -272,10 +272,8 @@ onMounted(fetchOrders)
               </router-link>
             </td>
             <td class="px-4 py-3">
-              <div class="font-medium text-gray-900 dark:text-white">{{ order.itName || '-' }}</div>
-              <div v-if="resolveFileName(order.file)" class="mt-0.5 text-xs text-gray-500 dark:text-gray-400" style="word-break: break-all">
-                {{ resolveFileName(order.file) }}
-              </div>
+              <span v-if="resolveFileName(order.file)" class="text-gray-700 dark:text-gray-300" style="word-break: break-all">{{ resolveFileName(order.file) }}</span>
+              <span v-else class="text-gray-400">-</span>
             </td>
             <td class="px-4 py-3 text-center text-gray-700 dark:text-gray-300">{{ qtyDisplay(order) }}</td>
             <td class="px-4 py-3 text-right tabular-nums text-gray-900 dark:text-white">{{ quotePriceText(order) }}</td>
