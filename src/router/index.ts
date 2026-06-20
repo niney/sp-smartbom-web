@@ -51,12 +51,6 @@ const router = createRouter({
           meta: { requiredRoles: ['ADMIN'] },
         },
         {
-          path: 'pcb-exchange-rate',
-          name: 'PcbExchangeRate',
-          component: () => import('../views/ExchangeRateSetting.vue'),
-          meta: { requiredRoles: ['ADMIN'] },
-        },
-        {
           path: 'pcb-purchase-order-history',
           name: 'PcbPurchaseOrderHistory',
           component: () => import('../views/PcbPurchaseOrderHistory.vue'),
@@ -97,9 +91,20 @@ const router = createRouter({
           component: () => import('../views/OrderManagement.vue'),
           meta: { requiredRoles: ['ADMIN'] },
         },
+        // 설정 — BOM/PCB 모드와 무관한 전역 관리자 설정 (TopBar 톱니바퀴로 진입)
         {
-          path: 'master-dealer-partners',
-          name: 'MasterDealerPartners',
+          path: 'settings',
+          redirect: '/settings/exchange-rate',
+        },
+        {
+          path: 'settings/exchange-rate',
+          name: 'SettingsExchangeRate',
+          component: () => import('../views/ExchangeRateSetting.vue'),
+          meta: { requiredRoles: ['ADMIN'] },
+        },
+        {
+          path: 'settings/master-dealer-partners',
+          name: 'SettingsMasterDealerPartners',
           component: () => import('../views/MasterDealerPartners.vue'),
           meta: { requiredRoles: ['ADMIN'] },
         },

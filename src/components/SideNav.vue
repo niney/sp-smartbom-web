@@ -40,15 +40,6 @@ const bomMenuItems: MenuItem[] = [
       { name: '물류/선적', path: '/shipment-tracking', icon: 'ship', roles: ['ADMIN', 'MASTER_DEALER', 'PARTNER'] },
     ],
   },
-  {
-    name: '설정',
-    path: '/master-dealer-partners',
-    icon: 'sitemap',
-    roles: ['ADMIN'],
-    children: [
-      { name: '마스터딜러 소속', path: '/master-dealer-partners', icon: 'sitemap', roles: ['ADMIN'] },
-    ],
-  },
 ]
 
 const pcbMenuItems: MenuItem[] = [
@@ -73,19 +64,29 @@ const pcbMenuItems: MenuItem[] = [
       { name: '물류/선적', path: '/pcb-shipment-tracking', icon: 'ship', roles: ['ADMIN', 'MASTER_DEALER', 'PARTNER'] },
     ],
   },
+]
+
+// 설정 — BOM/PCB 모드와 무관한 전역 설정 컨텍스트 (TopBar 톱니바퀴로 진입)
+const settingsMenuItems: MenuItem[] = [
   {
     name: '설정',
-    path: '/pcb-exchange-rate',
+    path: '/settings/exchange-rate',
     icon: 'gear',
     roles: ['ADMIN'],
     children: [
-      { name: '환율 설정', path: '/pcb-exchange-rate', icon: 'money-bill-transfer', roles: ['ADMIN'] },
+      { name: '환율 설정', path: '/settings/exchange-rate', icon: 'money-bill-transfer', roles: ['ADMIN'] },
+      { name: '마스터딜러 소속', path: '/settings/master-dealer-partners', icon: 'sitemap', roles: ['ADMIN'] },
     ],
   },
 ]
 
+// 설정 화면(/settings/*)에 있으면 모드 메뉴 대신 설정 메뉴를 노출
+const isSettingsContext = computed(() => route.path.startsWith('/settings'))
+
 const menuItems = computed(() => {
-  const source = mode.value === 'PCB' ? pcbMenuItems : bomMenuItems
+  const source = isSettingsContext.value
+    ? settingsMenuItems
+    : mode.value === 'PCB' ? pcbMenuItems : bomMenuItems
   return source
     .map(item => {
       const visibleChildren = item.children?.filter(c => c.roles.includes(role.value))

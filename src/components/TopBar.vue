@@ -1,11 +1,13 @@
 <script setup lang="ts">
-import { ref, onMounted, onUnmounted } from 'vue'
-import { useRouter } from 'vue-router'
+import { ref, computed, onMounted, onUnmounted } from 'vue'
+import { useRouter, useRoute } from 'vue-router'
 import { useDarkMode } from '../composables/useDarkMode'
 import { useCurrentUser } from '../composables/useCurrentUser'
 import { useAppMode, type AppMode } from '../composables/useAppMode'
 
 const router = useRouter()
+const route = useRoute()
+const isSettingsActive = computed(() => route.path.startsWith('/settings'))
 const { isDark, toggleDark } = useDarkMode()
 const { user, loadUser, logout, role } = useCurrentUser()
 const { mode, setMode } = useAppMode()
@@ -100,6 +102,19 @@ onUnmounted(() => document.removeEventListener('click', onDocumentClick))
         </button>
       </div>
     </div>
+
+    <!-- 설정 (ADMIN 전용, 모드와 무관한 전역 설정) -->
+    <button
+      v-if="role === 'ADMIN'"
+      @click="router.push('/settings')"
+      :class="isSettingsActive
+        ? 'bg-gray-100 text-gray-900 dark:bg-gray-700 dark:text-white'
+        : 'text-gray-500 hover:bg-gray-100 dark:text-gray-400 dark:hover:bg-gray-700'"
+      class="rounded-lg p-2"
+      title="설정"
+    >
+      <font-awesome-icon icon="gear" class="h-5 w-5" />
+    </button>
 
     <!-- 다크모드 토글 -->
     <button
