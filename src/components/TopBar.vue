@@ -14,7 +14,8 @@ const { user, loadUser, logout, role } = useCurrentUser()
 const { mode, setMode } = useAppMode()
 
 function switchMode(next: AppMode) {
-  if (mode.value === next) return
+  // 설정 페이지에선 현재 모드와 같아도 해당 모드 화면으로 빠져나가도록 허용
+  if (mode.value === next && !isSettingsActive.value) return
   setMode(next)
   // 역할 + 모드 기본 경로(협력사는 관리자 전용 화면 대신 자기 화면으로) — router 와 동일 소스
   router.push(defaultRouteFor(role.value, next))
@@ -52,14 +53,14 @@ onUnmounted(() => document.removeEventListener('click', onDocumentClick))
       <button
         @click="switchMode('BOM')"
         class="cursor-pointer px-3 py-1.5 text-xs font-medium transition-colors"
-        :class="mode === 'BOM'
+        :class="mode === 'BOM' && !isSettingsActive
           ? 'bg-indigo-500 text-white'
           : 'bg-transparent text-gray-600 hover:bg-gray-50 dark:text-gray-400 dark:hover:bg-gray-700'"
       >BOM</button>
       <button
         @click="switchMode('PCB')"
         class="cursor-pointer px-3 py-1.5 text-xs font-medium transition-colors border-l border-gray-200 dark:border-gray-600"
-        :class="mode === 'PCB'
+        :class="mode === 'PCB' && !isSettingsActive
           ? 'bg-indigo-500 text-white'
           : 'bg-transparent text-gray-600 hover:bg-gray-50 dark:text-gray-400 dark:hover:bg-gray-700'"
       >PCB</button>
