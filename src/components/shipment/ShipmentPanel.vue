@@ -4,16 +4,17 @@ import moment from 'moment'
 import { useCurrentUser } from '../../composables/useCurrentUser'
 import { useToast } from '../../composables/useToast'
 import {
-  PROTO_STATUSES,
-  FIELD_LABELS,
+  statusesOf,
+  fieldLabel,
   fieldsForTransition,
   nextStatusOf,
   actorForStatus,
   statusIndex,
   canEditArrivalFiles,
   createDefaultProtoData,
+  carriersFor,
 } from '../../views/Shipment.types'
-import type { ProtoData, ProtoFile, ProtoRole, ProtoFieldKey } from '../../views/Shipment.types'
+import type { ProtoData, ProtoFile, ProtoRole, ProtoFieldKey, ShipmentMode } from '../../views/Shipment.types'
 import { saveShipmentProgress } from '../../services/shipmentService'
 import { uploadShipmentFile, getShipmentFileDownloadUrl } from '../../services/uploadService'
 // 인보이스 생성기는 jspdf/html2canvas 가 무거워 지연 로딩(필요할 때만 청크 로드).
@@ -44,6 +45,11 @@ const data = ref<ProtoData>(createDefaultProtoData())
 const saving = ref(false)
 const uploading = ref<ProtoFieldKey | null>(null)
 const invoiceModalOpen = ref(false)
+// 선적 모드 — 생성 시 박제(기본 international). 국내(domestic)면 택배 3단계.
+const mode = computed<ShipmentMode>(() => data.value.mode ?? 'international')
+const isDomestic = computed(() => mode.value === 'domestic')
+// 택배사 datalist 제안 — 국내 모드 국가별(자유 입력 허용)
+const carrierOptions = computed(() => carriersFor(data.value.domesticCountry || ''))
 
 // 인보이스 생성기에서 만든 파일 → 전이 폼 invoiceFile 로 첨부(이후 '진행'에서 커밋).
 const onInvoiceGenerated = (pf: ProtoFile) => {
@@ -57,6 +63,7 @@ const form = reactive({
   caseIdRequired: false,
   caseId: '',
   trackingNo: '',
+  carrier: '',
   invoiceFile: null as ProtoFile | null,
   airWaybillFile: null as ProtoFile | null,
 })
@@ -103,6 +110,7 @@ const initForm = () => {
   form.caseIdRequired = data.value.caseIdRequired
   form.caseId = data.value.caseId
   form.trackingNo = data.value.trackingNo
+  form.carrier = data.value.carrier
   form.invoiceFile = data.value.invoiceFile
   form.airWaybillFile = data.value.airWaybillFile
   formError.value = ''
@@ -120,16 +128,16 @@ watch(() => props.shipment, reload)
 
 // ────────────── 진행 상태 계산 ──────────────
 const currentStatus = computed(() => data.value.status)
-const nextStatus = computed(() => nextStatusOf(currentStatus.value, data.value))
-const nextActor = computed(() => (nextStatus.value ? actorForStatus(nextStatus.value) : null))
+const nextStatus = computed(() => nextStatusOf(mode.value, currentStatus.value))
+const nextActor = computed(() => (nextStatus.value ? actorForStatus(mode.value, nextStatus.value) : null))
 const isMyTurn = computed(() => nextActor.value !== null && nextActor.value === myRole.value)
 const isDone = computed(() => nextStatus.value === null)
-const transitionFields = computed(() => fieldsForTransition(nextStatus.value, data.value))
-const arrivalFilesEditable = computed(() => canEditArrivalFiles(currentStatus.value))
+const transitionFields = computed(() => fieldsForTransition(mode.value, nextStatus.value, data.value))
+const arrivalFilesEditable = computed(() => canEditArrivalFiles(mode.value, currentStatus.value))
 
 const stepState = (status: string): 'done' | 'current' | 'todo' => {
-  const ci = statusIndex(currentStatus.value)
-  const si = statusIndex(status)
+  const ci = statusIndex(mode.value, currentStatus.value)
+  const si = statusIndex(mode.value, status)
   if (si < ci) return 'done'
   if (si === ci) return 'current'
   return 'todo'
@@ -206,7 +214,7 @@ const onArrivalFile = async (e: Event, key: 'invoiceFile' | 'airWaybillFile') =>
       by: myRole.value,
       fromStatus: currentStatus.value,
       toStatus: currentStatus.value,
-      note: `${FIELD_LABELS[key]} 파일 교체 (${pf.name})`,
+      note: `${fieldLabel(mode.value, key)} 파일 교체 (${pf.name})`,
     })
     touch()
     await persist()
@@ -225,7 +233,7 @@ const removeArrivalFile = async (key: 'invoiceFile' | 'airWaybillFile') => {
     by: myRole.value,
     fromStatus: currentStatus.value,
     toStatus: currentStatus.value,
-    note: `${FIELD_LABELS[key]} 파일 제거`,
+    note: `${fieldLabel(mode.value, key)} 파일 제거`,
   })
   touch()
   await persist()
@@ -242,7 +250,7 @@ const advance = async () => {
     const v = form[f.key as keyof typeof form]
     const empty = f.key.endsWith('File') ? v == null : !v
     if (empty) {
-      formError.value = `${FIELD_LABELS[f.key]} 값을 입력/첨부해 주세요.`
+      formError.value = `${fieldLabel(mode.value, f.key)} 값을 입력/첨부해 주세요.`
       return
     }
   }
@@ -270,12 +278,13 @@ const advance = async () => {
 
 // ────────────── 한 단계 되돌리기 (진행 실수 복구) ──────────────
 const prevStatus = computed(() => {
-  const i = statusIndex(currentStatus.value)
-  return i > 0 ? PROTO_STATUSES[i - 1] : null
+  const i = statusIndex(mode.value, currentStatus.value)
+  const arr = statusesOf(mode.value)
+  return i > 0 ? arr[i - 1] : null
 })
 // 현재 상태로 진입시킨 주체(= 방금 진행한 사람)만 되돌릴 수 있다.
 const canRevert = computed(
-  () => prevStatus.value !== null && actorForStatus(currentStatus.value) === myRole.value,
+  () => prevStatus.value !== null && actorForStatus(mode.value, currentStatus.value) === myRole.value,
 )
 const revert = async () => {
   if (!canRevert.value || !prevStatus.value || saving.value) return
@@ -309,7 +318,7 @@ const saveMemo = async () => {
   <div class="space-y-5 text-gray-900 dark:text-gray-100">
     <!-- 스텝퍼 -->
     <div class="flex items-start">
-      <template v-for="(s, i) in PROTO_STATUSES" :key="s">
+      <template v-for="(s, i) in statusesOf(mode)" :key="s">
         <div class="flex flex-col items-center" style="min-width: 0">
           <div
             class="w-7 h-7 shrink-0 rounded-full border-2 grid place-items-center leading-none text-[11px] font-semibold transition-colors"
@@ -331,9 +340,9 @@ const saveMemo = async () => {
         </div>
         <!-- 연결선: 원 중심(반지름 14px - 선 두께 절반 1px = 13px)에 정렬 -->
         <div
-          v-if="i < PROTO_STATUSES.length - 1"
+          v-if="i < statusesOf(mode).length - 1"
           class="flex-1 h-0.5 mx-1 mt-[13px]"
-          :class="statusIndex(currentStatus) > i ? 'bg-emerald-400' : 'bg-gray-200 dark:bg-gray-700'"
+          :class="statusIndex(mode, currentStatus) > i ? 'bg-emerald-400' : 'bg-gray-200 dark:bg-gray-700'"
         />
       </template>
     </div>
@@ -371,7 +380,7 @@ const saveMemo = async () => {
           <div v-if="transitionFields.length" class="grid grid-cols-2 gap-3 mb-3">
             <div v-for="f in transitionFields" :key="f.key" :class="f.key.endsWith('File') ? 'col-span-2' : ''">
               <label class="block text-[11px] font-medium text-gray-600 dark:text-gray-400 mb-1">
-                {{ FIELD_LABELS[f.key] }}
+                {{ fieldLabel(mode, f.key) }}
                 <span v-if="f.required" class="text-red-500">*</span>
                 <span v-else class="text-gray-400">(선택)</span>
               </label>
@@ -384,13 +393,27 @@ const saveMemo = async () => {
                 class="w-full rounded-lg border border-gray-200 px-3 py-1.5 text-sm focus:border-indigo-500 focus:outline-none dark:border-gray-600 dark:bg-gray-800 dark:text-white"
               />
 
+              <!-- carrier: 택배회사 (국내) — datalist 제안 + 자유 입력 -->
+              <template v-else-if="f.key === 'carrier'">
+                <input
+                  v-model="form.carrier"
+                  type="text"
+                  :list="`carrier-${data.id ?? 'new'}`"
+                  class="w-full rounded-lg border border-gray-200 px-3 py-1.5 text-sm focus:border-indigo-500 focus:outline-none dark:border-gray-600 dark:bg-gray-800 dark:text-white"
+                  placeholder="택배회사 선택 또는 입력"
+                />
+                <datalist :id="`carrier-${data.id ?? 'new'}`">
+                  <option v-for="c in carrierOptions" :key="c" :value="c" />
+                </datalist>
+              </template>
+
               <!-- text -->
               <input
                 v-else-if="f.key === 'trackingNo' || f.key === 'caseId'"
                 v-model="(form as any)[f.key]"
                 type="text"
                 class="w-full rounded-lg border border-gray-200 px-3 py-1.5 text-sm focus:border-indigo-500 focus:outline-none dark:border-gray-600 dark:bg-gray-800 dark:text-white"
-                :placeholder="FIELD_LABELS[f.key]"
+                :placeholder="fieldLabel(mode, f.key)"
               />
 
               <!-- checkbox: Case ID 필요 -->
@@ -410,7 +433,7 @@ const saveMemo = async () => {
                     <input type="file" class="hidden" :disabled="uploading !== null" @change="onFormFile($event, f.key as 'invoiceFile' | 'airWaybillFile')" />
                   </label>
                   <button
-                    v-if="f.key === 'invoiceFile' && enableInvoiceGen && data.id != null"
+                    v-if="f.key === 'invoiceFile' && enableInvoiceGen && !isDomestic && data.id != null"
                     type="button"
                     class="px-3 py-1.5 text-xs rounded-lg bg-indigo-600 text-white font-medium hover:bg-indigo-700 cursor-pointer"
                     @click="invoiceModalOpen = true"
@@ -454,7 +477,44 @@ const saveMemo = async () => {
     <!-- 수집된 값 요약 -->
     <div>
       <div class="text-xs font-medium text-gray-600 dark:text-gray-400 mb-2">입력 값</div>
-      <div class="grid grid-cols-2 gap-x-4 gap-y-2 text-sm rounded-lg border border-gray-200 dark:border-gray-700 p-3">
+
+      <!-- 국내(domestic) 요약 — 택배 -->
+      <div v-if="isDomestic" class="grid grid-cols-2 gap-x-4 gap-y-2 text-sm rounded-lg border border-gray-200 dark:border-gray-700 p-3">
+        <div class="flex items-center justify-between gap-2">
+          <span class="text-gray-500 dark:text-gray-400 text-xs">택배회사 <span class="text-emerald-600 dark:text-emerald-400">협력사</span></span>
+          <span>{{ data.carrier || '-' }}</span>
+        </div>
+        <div class="flex justify-between gap-2 items-center">
+          <span class="text-gray-500 dark:text-gray-400 text-xs">송장번호 <span class="text-emerald-600 dark:text-emerald-400">협력사</span></span>
+          <span class="flex items-center gap-1.5">
+            <span>{{ data.trackingNo || '-' }}</span>
+            <button
+              v-if="data.trackingNo"
+              class="text-[10px] text-indigo-600 hover:text-indigo-800 dark:text-indigo-400 dark:hover:text-indigo-300 cursor-pointer"
+              @click="copyText(data.trackingNo)"
+            >복사</button>
+          </span>
+        </div>
+        <div class="flex justify-between gap-2 col-span-2 border-t border-gray-100 dark:border-gray-700/60 pt-2 items-center">
+          <span class="text-gray-500 dark:text-gray-400 text-xs">거래명세서</span>
+          <span v-if="data.invoiceFile" class="text-xs text-right flex items-center gap-2 min-w-0">
+            <span class="truncate">📎 {{ data.invoiceFile.name }}</span>
+            <button class="shrink-0 text-[10px] px-1.5 py-0.5 rounded border border-gray-200 hover:bg-gray-50 dark:border-gray-600 dark:hover:bg-gray-700 cursor-pointer" @click="downloadFile(data.invoiceFile)">다운로드</button>
+          </span>
+          <span v-else class="text-gray-400 text-xs">미첨부</span>
+        </div>
+        <div class="flex justify-between gap-2 col-span-2 items-center">
+          <span class="text-gray-500 dark:text-gray-400 text-xs">송장내역</span>
+          <span v-if="data.airWaybillFile" class="text-xs text-right flex items-center gap-2 min-w-0">
+            <span class="truncate">📎 {{ data.airWaybillFile.name }}</span>
+            <button class="shrink-0 text-[10px] px-1.5 py-0.5 rounded border border-gray-200 hover:bg-gray-50 dark:border-gray-600 dark:hover:bg-gray-700 cursor-pointer" @click="downloadFile(data.airWaybillFile)">다운로드</button>
+          </span>
+          <span v-else class="text-gray-400 text-xs">미첨부</span>
+        </div>
+      </div>
+
+      <!-- 국제(international) 요약 -->
+      <div v-else class="grid grid-cols-2 gap-x-4 gap-y-2 text-sm rounded-lg border border-gray-200 dark:border-gray-700 p-3">
         <div class="flex items-center justify-between gap-2">
           <span class="text-gray-500 dark:text-gray-400 text-xs">출고예정일 <span class="text-emerald-600 dark:text-emerald-400">협력사</span></span>
           <span>{{ fmtDate(data.shipDate) }}</span>
@@ -520,7 +580,7 @@ const saveMemo = async () => {
       </div>
       <div class="grid grid-cols-2 gap-3">
         <div v-for="key in (['airWaybillFile', 'invoiceFile'] as const)" :key="key">
-          <div class="text-[11px] text-gray-500 dark:text-gray-400 mb-1">{{ FIELD_LABELS[key] }}</div>
+          <div class="text-[11px] text-gray-500 dark:text-gray-400 mb-1">{{ fieldLabel(mode, key) }}</div>
           <div class="flex items-center gap-2">
             <label class="px-2.5 py-1.5 text-xs rounded-lg border border-gray-200 hover:bg-gray-50 dark:border-gray-600 dark:hover:bg-gray-700 cursor-pointer shrink-0">
               {{ uploading === key ? '업로드 중...' : (data[key] ? '교체' : '첨부') }}

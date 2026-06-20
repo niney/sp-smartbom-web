@@ -4,7 +4,7 @@
 import moment from 'moment'
 import { authFetch } from './fetchService'
 import { createDefaultProtoData } from '../views/Shipment.types'
-import type { ProtoData, ProtoFile, ProtoRole } from '../views/Shipment.types'
+import type { ProtoData, ProtoFile, ProtoRole, ShipmentMode } from '../views/Shipment.types'
 import type { PcbPartnerOrderDoc } from '../types/pcbPartnerOrderDoc'
 
 const searchServerUrl = import.meta.env.VITE_SEARCH_SERVER_URL
@@ -54,6 +54,9 @@ interface ApiProgress {
   caseId: string | null
   shipQty: number | null
   trackingNo: string | null
+  carrier: string | null
+  mode: string | null
+  domesticCountry: string | null
   memo: string | null
   airWaybillFile: ApiFileRef | null
   invoiceFile: ApiFileRef | null
@@ -70,6 +73,7 @@ interface ApiProgressUpsert {
   caseIdRequired: boolean
   caseId: string | null
   trackingNo: string | null
+  carrier: string | null
   memo: string | null
   airWaybillFile: ApiFileRef | null
   invoiceFile: ApiFileRef | null
@@ -106,29 +110,35 @@ const toApiFile = (f: ProtoFile | null): ApiFileRef | null => {
   }
 }
 
-const toProtoData = (api: ApiProgress): ProtoData => ({
-  id: api.id ?? null,
-  status: api.status || createDefaultProtoData().status,
-  shipDate: isoToDateStr(api.shipDate),
-  shippedAt: isoToDateStr(api.shippedAt),
-  caseIdRequired: !!api.caseIdRequired,
-  caseId: api.caseId || '',
-  trackingNo: api.trackingNo || '',
-  airWaybillFile: toProtoFile(api.airWaybillFile),
-  invoiceFile: toProtoFile(api.invoiceFile),
-  memo: api.memo || '',
-  history: (api.history || []).map((h) => ({
-    at: h.at,
-    by: (h.by as ProtoRole) || 'PARTNER',
-    fromStatus: h.fromStatus,
-    toStatus: h.toStatus,
-    note: h.note,
-  })),
-  updatedAt: api.updatedAt,
-  updatedBy: (api.updatedBy as ProtoRole) || null,
-  assignedItemIds: api.assignedItemIds || [],
-  shipQty: api.shipQty ?? null,
-})
+const toProtoData = (api: ApiProgress): ProtoData => {
+  const mode: ShipmentMode = api.mode === 'domestic' ? 'domestic' : 'international'
+  return {
+    id: api.id ?? null,
+    mode,
+    status: api.status || createDefaultProtoData(mode).status,
+    shipDate: isoToDateStr(api.shipDate),
+    shippedAt: isoToDateStr(api.shippedAt),
+    caseIdRequired: !!api.caseIdRequired,
+    caseId: api.caseId || '',
+    trackingNo: api.trackingNo || '',
+    carrier: api.carrier || '',
+    domesticCountry: api.domesticCountry || '',
+    airWaybillFile: toProtoFile(api.airWaybillFile),
+    invoiceFile: toProtoFile(api.invoiceFile),
+    memo: api.memo || '',
+    history: (api.history || []).map((h) => ({
+      at: h.at,
+      by: (h.by as ProtoRole) || 'PARTNER',
+      fromStatus: h.fromStatus,
+      toStatus: h.toStatus,
+      note: h.note,
+    })),
+    updatedAt: api.updatedAt,
+    updatedBy: (api.updatedBy as ProtoRole) || null,
+    assignedItemIds: api.assignedItemIds || [],
+    shipQty: api.shipQty ?? null,
+  }
+}
 
 const toUpsertDTO = (d: ProtoData): ApiProgressUpsert => ({
   status: d.status,
@@ -137,6 +147,7 @@ const toUpsertDTO = (d: ProtoData): ApiProgressUpsert => ({
   caseIdRequired: d.caseIdRequired,
   caseId: d.caseId || null,
   trackingNo: d.trackingNo || null,
+  carrier: d.carrier || null,
   memo: d.memo || null,
   airWaybillFile: toApiFile(d.airWaybillFile),
   invoiceFile: toApiFile(d.invoiceFile),

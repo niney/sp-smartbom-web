@@ -220,6 +220,10 @@ const onShipmentSaved = (updated: ProtoData) => {
       >
         <div class="px-4 py-2.5 bg-gray-50 dark:bg-gray-800/50 border-b border-gray-200 dark:border-gray-700 flex items-center gap-2 flex-wrap">
           <span class="text-sm font-semibold">선적 #{{ s.id }}</span>
+          <span
+            v-if="s.mode === 'domestic'"
+            class="inline-block rounded-full px-2 py-0.5 text-[10px] font-medium bg-teal-100 text-teal-700 dark:bg-teal-900/40 dark:text-teal-300"
+          >국내{{ s.domesticCountry ? ' · ' + s.domesticCountry : '' }}</span>
           <span class="inline-block rounded-full px-2 py-0.5 text-[10px] font-medium" :class="statusStyle(s.status)">{{ s.status }}</span>
           <span class="text-[11px] text-gray-500 dark:text-gray-400">발주서 {{ docsForShipment(s.id).length }}</span>
           <span v-if="canManage" class="ml-auto">
