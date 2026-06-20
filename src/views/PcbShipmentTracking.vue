@@ -1,143 +1,118 @@
 <script setup lang="ts">
 import { ref, computed, onMounted } from 'vue'
-import { authFetch } from '../services/fetchService'
 import { useCurrentUser } from '../composables/useCurrentUser'
 import { useToast } from '../composables/useToast'
 import ToastMessage from '../components/ui/ToastMessage.vue'
-import ShipmentListRowItem from '../components/shipment/ShipmentListRowItem.vue'
-import PcbShipmentDocBoard from '../components/shipment/PcbShipmentDocBoard.vue'
+import PcbShipmentGroupBoard from '../components/shipment/PcbShipmentGroupBoard.vue'
 import { resolveFileName } from '../types/pcbCart'
 import type { PcbPartnerOrderDoc } from '../types/pcbPartnerOrderDoc'
-import { partnerLabelOf } from '../types/pcbPartnerOrderDoc'
-import type { ShipmentListRow, MasterDealerGroup, ShipmentOrderGroup } from './ShipmentTracking.types'
+import { senderLabelOf } from '../types/pcbPartnerOrderDoc'
+import {
+  getShipmentGroups,
+  getShipmentPool,
+  createShipmentGroup,
+  type ShipmentGroup,
+} from '../services/shipmentService'
 
-// PCB 물류/선적 — BOM ShipmentTracking 의 PCB 판.
-// 발주서(sp_pcb_partner_order_document) 단위로 선적을 진행하며,
-// 마스터딜러는 두 트랙(입고=하위→나 / 출고=나→관리자)을 발주서별 역할 전환으로 진행한다.
-const searchServerUrl = import.meta.env.VITE_SEARCH_SERVER_URL
-
+// PCB 물류/선적 — 여러 견적건(발주서)을 "선적 그룹"으로 묶어 한 번에 진행한다.
+// 보내는측(협력사/하위/마스터딜러)이 미배치 풀에서 골라 그룹을 만들고, 받는측(관리자/마스터딜러)은 진행한다.
 const { role, user } = useCurrentUser()
+const { showToast } = useToast()
 const isAdmin = computed(() => role.value === 'ADMIN')
 const isMasterDealer = computed(() => role.value === 'MASTER_DEALER')
 const myMbNo = computed(() => user.value?.mbNo ?? null)
+const hasPool = computed(() => !isAdmin.value) // 협력사/마스터딜러는 보내는측 → 미배치 풀 사용
 const roleLabel = computed(() =>
   isAdmin.value ? '관리자' : isMasterDealer.value ? '마스터딜러' : '협력사',
 )
 
-const { showToast } = useToast()
-
-const q = ref('')
 const loading = ref(false)
-const docs = ref<PcbPartnerOrderDoc[]>([])
+const groups = ref<ShipmentGroup[]>([])
+const pool = ref<PcbPartnerOrderDoc[]>([])
 
-// 견적건 표시명 — 파일명 우선, 없으면 아이템명
-const docDisplayName = (d: PcbPartnerOrderDoc) =>
-  `Q${d.itId}${d.file ? ' · ' + resolveFileName(d.file) : d.itName ? ' · ' + d.itName : ''}`
-
-const rows = computed<ShipmentListRow[]>(() =>
-  docs.value.map((d) => ({
-    partnerOrderId: d.id,
-    mbNo: d.mbNo,
-    parentMbNo: d.parentMbNo,
-    itName: docDisplayName(d),
-    itId: d.itId,
-    partnerName: partnerLabelOf(d),
-    orderStatus: d.status,
-    shipmentCount: d.shipmentCount,
-    doneCount: d.doneCount,
-    started: d.shipmentCount > 0,
-    allDone: d.shipmentCount > 0 && d.doneCount === d.shipmentCount,
-  })),
+// 마스터딜러 두 트랙: 출고(보내는측=나) / 입고(받는측=나)
+const outboundGroups = computed(() =>
+  isMasterDealer.value ? groups.value.filter((g) => g.senderMbNo === myMbNo.value) : [],
 )
+const inboundGroups = computed(() =>
+  isMasterDealer.value ? groups.value.filter((g) => g.receiverMbNo === myMbNo.value) : [],
+)
+const flatGroups = computed(() => (isMasterDealer.value ? [] : groups.value))
 
-// 마스터딜러: 견적건(itId) 단위로 묶어 입고(하위→나) / 출고(나→관리자) 분리 — BOM 과 동일 흐름
-const mdGroups = computed<MasterDealerGroup[]>(() => {
-  if (!isMasterDealer.value) return []
-  const map = new Map<string, MasterDealerGroup>()
-  for (const r of rows.value) {
-    let g = map.get(r.itId)
-    if (!g) {
-      g = {
-        itId: r.itId,
-        itName: r.itName,
-        inbound: [],
-        outbound: [],
-        inboundAllDone: true,
-        hasInbound: false,
-      }
-      map.set(r.itId, g)
-    }
-    if (myMbNo.value != null && r.parentMbNo === myMbNo.value) g.inbound.push(r)
-    else g.outbound.push(r)
-  }
-  for (const g of map.values()) {
-    g.hasInbound = g.inbound.length > 0
-    g.inboundAllDone = g.inbound.every((r) => r.allDone)
-  }
-  return [...map.values()]
-})
+const listCountLabel = computed(() => `선적 그룹 ${groups.value.length}건`)
 
-// 출고 게이팅: 입고가 있는데 아직 전건 완료 전이면 출고를 흐리게 (소프트)
-const isOutboundGated = (g: MasterDealerGroup) => g.hasInbound && !g.inboundAllDone
-
-// 관리자: 견적건(itId) 단위 그룹 (협력사별 발주서)
-const adminGroups = computed<ShipmentOrderGroup[]>(() => {
-  if (!isAdmin.value) return []
-  const map = new Map<string, ShipmentOrderGroup>()
-  for (const r of rows.value) {
-    let g = map.get(r.itId)
-    if (!g) {
-      g = { itId: r.itId, itName: r.itName, orders: [] }
-      map.set(r.itId, g)
-    }
-    g.orders.push(r)
-  }
-  return [...map.values()]
-})
-
-const listCountLabel = computed(() => {
-  if (isMasterDealer.value) return `견적건 ${mdGroups.value.length}건`
-  if (isAdmin.value) return `견적건 ${adminGroups.value.length}건`
-  return `발주서 ${rows.value.length}건`
-})
-
-const fetchList = async () => {
+const fetchAll = async () => {
   loading.value = true
   try {
-    const params = new URLSearchParams({ page: '1', size: '100' })
-    if (q.value) params.set('q', q.value)
-    const res = await authFetch(`${searchServerUrl}/api/spPcbPartnerOrderDocs/_search?${params}`)
-    const json: { result: boolean; data: PcbPartnerOrderDoc[] } = await res.json()
-    docs.value = json.data || []
+    const tasks: Promise<unknown>[] = [getShipmentGroups('PCB').then((g) => (groups.value = g))]
+    if (hasPool.value) tasks.push(getShipmentPool('PCB').then((p) => (pool.value = p)))
+    await Promise.all(tasks)
   } catch (e) {
-    console.error('PCB 물류 목록 조회 실패:', e)
-    showToast('목록을 불러오지 못했습니다', 'error')
+    console.error('PCB 선적 그룹 조회 실패:', e)
+    showToast((e as Error).message || '목록을 불러오지 못했습니다', 'error')
   } finally {
     loading.value = false
   }
 }
 
-// ────────────── 선택 ──────────────
-const selectedId = ref<number | null>(null)
-const selectedName = ref('')
-const selectedQty = ref<number | null>(null)
-// 마스터딜러: 선택한 발주서 트랙에 따른 강제 역할 (자기 발주서=협력사, 하위 발주서=관리자)
-const selectedForcedRole = ref<'ADMIN' | 'PARTNER' | undefined>(undefined)
+// ───────────── 그룹 표시 ─────────────
+const groupSubtitle = (g: ShipmentGroup) => {
+  const sender = g.senderCompanyName || g.senderName || `#${g.senderMbNo}`
+  const receiver = g.receiverMbNo === 0 ? 'SamplePCB' : g.receiverCompanyName || `#${g.receiverMbNo}`
+  return `${sender} → ${receiver}`
+}
+const groupTitleText = (g: ShipmentGroup) =>
+  g.title || (g.itNames && g.itNames.length ? g.itNames.slice(0, 2).join(', ') + (g.itNames.length > 2 ? ` 외 ${g.itNames.length - 2}` : '') : `그룹 #${g.id}`)
+const statusBadgeClass = (s: string) =>
+  s === '완료'
+    ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300'
+    : s === '진행중'
+      ? 'bg-amber-100 text-amber-700 dark:bg-amber-900/40 dark:text-amber-300'
+      : 'bg-gray-100 text-gray-500 dark:bg-gray-700 dark:text-gray-400'
 
-const select = (r: ShipmentListRow) => {
-  selectedId.value = r.partnerOrderId
-  selectedName.value = `${r.itName} · ${r.partnerName || ''}`
-  selectedQty.value = docs.value.find((d) => d.id === r.partnerOrderId)?.ctQty ?? null
-  if (isMasterDealer.value && user.value?.mbNo != null) {
-    selectedForcedRole.value = r.parentMbNo === user.value.mbNo ? 'ADMIN' : 'PARTNER'
-  } else {
-    selectedForcedRole.value = undefined
+// ───────────── 미배치 풀 → 그룹 생성 ─────────────
+const poolSelected = ref<Set<number>>(new Set())
+const newTitle = ref('')
+const creating = ref(false)
+const poolReceiverLabel = (d: PcbPartnerOrderDoc) => senderLabelOf(d) // 받는측 = parent
+const poolDocName = (d: PcbPartnerOrderDoc) =>
+  `Q${d.itId}${d.file ? ' · ' + resolveFileName(d.file) : d.itName ? ' · ' + d.itName : ''}`
+
+const togglePool = (id: number) => {
+  const s = new Set(poolSelected.value)
+  if (s.has(id)) s.delete(id)
+  else s.add(id)
+  poolSelected.value = s
+}
+
+const createGroup = async () => {
+  const ids = [...poolSelected.value]
+  if (!ids.length || creating.value) return
+  const selected = pool.value.filter((d) => ids.includes(d.id))
+  const receivers = new Set(selected.map((d) => d.parentMbNo))
+  if (receivers.size > 1) {
+    showToast('받는측이 같은 발주서만 한 그룹으로 묶을 수 있습니다', 'error')
+    return
+  }
+  creating.value = true
+  try {
+    const g = await createShipmentGroup(ids, newTitle.value || null)
+    poolSelected.value = new Set()
+    newTitle.value = ''
+    await fetchAll()
+    selectedGroupId.value = g.id
+  } catch (e) {
+    showToast((e as Error).message || '그룹 생성에 실패했습니다', 'error')
+  } finally {
+    creating.value = false
   }
 }
 
-const onPanelChanged = () => fetchList()
+// ───────────── 선택 ─────────────
+const selectedGroupId = ref<number | null>(null)
+const onBoardChanged = () => fetchAll()
 
-onMounted(fetchList)
+onMounted(fetchAll)
 </script>
 
 <template>
@@ -146,9 +121,7 @@ onMounted(fetchList)
     <div class="flex items-center justify-between mb-2 gap-3 flex-wrap">
       <div class="flex items-center gap-2">
         <h1 class="text-2xl font-bold text-gray-900 dark:text-white">물류/선적</h1>
-        <span class="rounded-md bg-cyan-50 px-2 py-0.5 text-xs font-semibold text-cyan-700 dark:bg-cyan-500/15 dark:text-cyan-400">
-          PCB
-        </span>
+        <span class="rounded-md bg-cyan-50 px-2 py-0.5 text-xs font-semibold text-cyan-700 dark:bg-cyan-500/15 dark:text-cyan-400">PCB</span>
       </div>
       <span
         class="text-[11px] font-medium px-2 py-1 rounded-full"
@@ -161,143 +134,124 @@ onMounted(fetchList)
         현재 로그인: {{ roleLabel }}<span v-if="user?.mbName"> ({{ user.mbName }})</span>
       </span>
     </div>
-    <p v-if="isMasterDealer" class="text-xs text-gray-500 dark:text-gray-400 mb-4">
-      견적건별로 <b>① 하위 협력사에서 받기(입고)</b> → <b>② 관리자에 보내기(출고)</b> 순으로 진행합니다. 입고가 모두 완료되어야 출고를 진행하는 흐름입니다.
-    </p>
-    <p v-else class="text-xs text-gray-500 dark:text-gray-400 mb-4">
-      PCB 발주서를 선택해 선적 진행을 단계별로 처리합니다. 관리자 ↔ 협력사가 같은 발주서를 열어 단계를 주고받습니다.
+    <p class="text-xs text-gray-500 dark:text-gray-400 mb-4">
+      <template v-if="isMasterDealer">여러 견적건을 <b>선적 그룹</b>으로 묶어 진행합니다. 하위에서 받는 <b>입고</b> 그룹, 관리자에 보내는 <b>출고</b> 그룹을 각각 다룹니다.</template>
+      <template v-else-if="isAdmin">협력사/마스터딜러가 보낸 <b>선적 그룹</b>을 열어 선적·통관·완료를 진행합니다.</template>
+      <template v-else>발주된 견적건을 모아 <b>선적 그룹</b>으로 묶고, 그룹 단위로 선적을 진행합니다.</template>
     </p>
 
-    <!-- 검색 -->
-    <div class="flex items-center gap-3 mb-4">
-      <input
-        v-model="q"
-        type="text"
-        placeholder="검색어 (견적번호/협력사)"
-        class="rounded-lg border border-gray-200 px-3 py-1.5 text-sm text-gray-900 placeholder-gray-400 focus:border-indigo-500 focus:outline-none dark:border-gray-600 dark:bg-gray-800 dark:text-white dark:placeholder-gray-500"
-        @keydown.enter="fetchList"
-      />
-      <button
-        class="rounded-lg bg-indigo-600 px-4 py-1.5 text-sm font-medium text-white hover:bg-indigo-700 cursor-pointer"
-        @click="fetchList"
-      >검색</button>
-    </div>
-
-    <!-- 2분할: 목록 + 상세 -->
+    <!-- 2분할: 좌(풀+그룹목록) / 우(그룹 보드) -->
     <div class="flex gap-4 items-start">
-      <!-- 좌: 발주서 목록 -->
-      <div class="w-[380px] shrink-0 rounded-lg border border-gray-200 dark:border-gray-700 overflow-hidden bg-white dark:bg-gray-900/40">
-        <div class="px-3 py-2 text-[11px] font-medium uppercase tracking-wide text-gray-500 dark:text-gray-400 bg-gray-50 dark:bg-gray-800/40 border-b border-gray-200 dark:border-gray-700">
-          {{ listCountLabel }}
+      <div class="w-[400px] shrink-0 space-y-4">
+        <!-- 미배치 풀 → 그룹 생성 (보내는측) -->
+        <div v-if="hasPool" class="rounded-lg border border-indigo-200 dark:border-indigo-800/60 bg-indigo-50/40 dark:bg-indigo-900/10 overflow-hidden">
+          <div class="px-3 py-2 text-[11px] font-semibold uppercase tracking-wide text-indigo-700 dark:text-indigo-300 border-b border-indigo-100 dark:border-indigo-800/50">
+            미배치 발주서 {{ pool.length }} · 모아서 그룹 만들기
+          </div>
+          <div v-if="pool.length === 0" class="px-4 py-6 text-center text-[11px] text-gray-400">
+            그룹에 담을 발주서가 없습니다.
+          </div>
+          <template v-else>
+            <ul class="max-h-52 overflow-auto divide-y divide-indigo-100/70 dark:divide-indigo-800/40">
+              <li
+                v-for="d in pool"
+                :key="d.id"
+                class="flex items-center gap-2 px-3 py-1.5 text-xs cursor-pointer hover:bg-indigo-100/40 dark:hover:bg-indigo-900/20"
+                @click="togglePool(d.id)"
+              >
+                <input type="checkbox" :checked="poolSelected.has(d.id)" class="cursor-pointer" @click.stop="togglePool(d.id)" />
+                <span class="flex-1 min-w-0 truncate text-gray-800 dark:text-gray-100">{{ poolDocName(d) }}</span>
+                <span class="text-[10px] text-gray-400 dark:text-gray-500 shrink-0">→ {{ poolReceiverLabel(d) }}</span>
+              </li>
+            </ul>
+            <div class="p-3 flex items-center gap-2 border-t border-indigo-100 dark:border-indigo-800/50">
+              <input
+                v-model="newTitle"
+                type="text"
+                placeholder="그룹명 (선택)"
+                class="flex-1 min-w-0 rounded border border-gray-200 px-2 py-1 text-xs text-gray-900 placeholder-gray-400 dark:border-gray-600 dark:bg-gray-800 dark:text-white dark:placeholder-gray-500"
+              />
+              <button
+                class="rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-indigo-700 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer shrink-0"
+                :disabled="creating || poolSelected.size === 0"
+                @click="createGroup"
+              >{{ poolSelected.size > 0 ? `${poolSelected.size}건 그룹 만들기` : '그룹 만들기' }}</button>
+            </div>
+          </template>
         </div>
-        <div v-if="loading" class="px-4 py-12 text-center text-sm text-gray-400">불러오는 중...</div>
-        <div v-else-if="rows.length === 0" class="px-4 py-12 text-center text-sm text-gray-400">발주서가 없습니다.</div>
 
-        <!-- 마스터딜러: 견적건 단위 그룹 (입고 → 출고) -->
-        <div
-          v-else-if="isMasterDealer"
-          class="max-h-[calc(100vh-260px)] overflow-auto divide-y divide-gray-200 dark:divide-gray-700"
-        >
-          <div v-for="g in mdGroups" :key="g.itId">
-            <div class="px-3 py-1.5 bg-gray-100/70 dark:bg-gray-800/70 sticky top-0 z-10">
-              <span class="block truncate text-xs font-semibold text-gray-700 dark:text-gray-200">{{ g.itName }}</span>
-            </div>
+        <!-- 그룹 목록 -->
+        <div class="rounded-lg border border-gray-200 dark:border-gray-700 overflow-hidden bg-white dark:bg-gray-900/40">
+          <div class="px-3 py-2 text-[11px] font-medium uppercase tracking-wide text-gray-500 dark:text-gray-400 bg-gray-50 dark:bg-gray-800/40 border-b border-gray-200 dark:border-gray-700">
+            {{ listCountLabel }}
+          </div>
+          <div v-if="loading" class="px-4 py-12 text-center text-sm text-gray-400">불러오는 중...</div>
+          <div v-else-if="groups.length === 0" class="px-4 py-12 text-center text-sm text-gray-400">선적 그룹이 없습니다.</div>
 
-            <!-- ① 입고: 하위에서 받기 -->
-            <div class="px-3 pt-2 pb-1 flex items-center gap-1.5">
-              <span class="inline-flex items-center rounded px-1.5 py-0.5 text-[10px] font-medium bg-sky-100 text-sky-700 dark:bg-sky-900/40 dark:text-sky-300">
-                ① 하위에서 받기 (입고)
-              </span>
-              <span
-                v-if="g.hasInbound && g.inboundAllDone"
-                class="inline-flex items-center rounded px-1.5 py-0.5 text-[10px] font-medium bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300"
-              >입고 완료</span>
-            </div>
-            <ul v-if="g.inbound.length" class="divide-y divide-gray-100 dark:divide-gray-700/60">
-              <ShipmentListRowItem
-                v-for="r in g.inbound"
-                :key="r.partnerOrderId"
-                :row="r"
-                :selected="selectedId === r.partnerOrderId"
-                mode="grouped"
-                @select="select(r)"
-              />
-            </ul>
-            <div v-else class="px-3 py-1.5 text-[11px] text-gray-400">하위 발주 없음</div>
+          <!-- 마스터딜러: 출고 / 입고 두 트랙 -->
+          <div v-else-if="isMasterDealer" class="max-h-[calc(100vh-360px)] overflow-auto">
+            <div class="px-3 py-1.5 bg-amber-50 dark:bg-amber-900/15 text-[10px] font-semibold text-amber-700 dark:text-amber-300 sticky top-0 z-10">② 관리자에 보내기 (출고)</div>
+            <button
+              v-for="g in outboundGroups"
+              :key="g.id"
+              class="w-full text-left px-3 py-2 border-b border-gray-100 dark:border-gray-700/60 hover:bg-gray-50 dark:hover:bg-gray-800/40 cursor-pointer"
+              :class="selectedGroupId === g.id ? 'bg-indigo-50 dark:bg-indigo-900/20' : ''"
+              @click="selectedGroupId = g.id"
+            >
+              <div class="flex items-center gap-2">
+                <span class="flex-1 min-w-0 truncate text-xs font-semibold text-gray-800 dark:text-gray-100">{{ groupTitleText(g) }}</span>
+                <span class="shrink-0 rounded-full px-1.5 py-0.5 text-[10px] font-medium" :class="statusBadgeClass(g.status)">{{ g.status }}</span>
+              </div>
+              <div class="text-[10px] text-gray-400 mt-0.5 truncate">{{ groupSubtitle(g) }} · 견적건 {{ g.memberCount }} · 선적 {{ g.doneCount }}/{{ g.shipmentCount }}</div>
+            </button>
+            <div v-if="outboundGroups.length === 0" class="px-3 py-2 text-[11px] text-gray-400">출고 그룹 없음</div>
 
-            <!-- ② 출고: 관리자에 보내기 -->
-            <div class="px-3 pt-2 pb-1 flex items-center gap-1.5 flex-wrap">
-              <span class="inline-flex items-center rounded px-1.5 py-0.5 text-[10px] font-medium bg-amber-100 text-amber-700 dark:bg-amber-900/40 dark:text-amber-300">
-                ② 관리자에 보내기 (출고)
-              </span>
-              <span
-                v-if="isOutboundGated(g)"
-                class="inline-flex items-center rounded px-1.5 py-0.5 text-[10px] font-medium bg-gray-100 text-gray-500 dark:bg-gray-700 dark:text-gray-400"
-              >하위 입고 완료 후 진행</span>
-            </div>
-            <ul v-if="g.outbound.length" class="divide-y divide-gray-100 dark:divide-gray-700/60">
-              <ShipmentListRowItem
-                v-for="r in g.outbound"
-                :key="r.partnerOrderId"
-                :row="r"
-                :selected="selectedId === r.partnerOrderId"
-                mode="grouped"
-                :dimmed="isOutboundGated(g)"
-                @select="select(r)"
-              />
-            </ul>
-            <div v-else class="px-3 py-1.5 text-[11px] text-gray-400">받은 발주 없음</div>
+            <div class="px-3 py-1.5 bg-sky-50 dark:bg-sky-900/15 text-[10px] font-semibold text-sky-700 dark:text-sky-300 sticky top-0 z-10">① 하위에서 받기 (입고)</div>
+            <button
+              v-for="g in inboundGroups"
+              :key="g.id"
+              class="w-full text-left px-3 py-2 border-b border-gray-100 dark:border-gray-700/60 hover:bg-gray-50 dark:hover:bg-gray-800/40 cursor-pointer"
+              :class="selectedGroupId === g.id ? 'bg-indigo-50 dark:bg-indigo-900/20' : ''"
+              @click="selectedGroupId = g.id"
+            >
+              <div class="flex items-center gap-2">
+                <span class="flex-1 min-w-0 truncate text-xs font-semibold text-gray-800 dark:text-gray-100">{{ groupTitleText(g) }}</span>
+                <span class="shrink-0 rounded-full px-1.5 py-0.5 text-[10px] font-medium" :class="statusBadgeClass(g.status)">{{ g.status }}</span>
+              </div>
+              <div class="text-[10px] text-gray-400 mt-0.5 truncate">{{ groupSubtitle(g) }} · 견적건 {{ g.memberCount }} · 선적 {{ g.doneCount }}/{{ g.shipmentCount }}</div>
+            </button>
+            <div v-if="inboundGroups.length === 0" class="px-3 py-2 text-[11px] text-gray-400">입고 그룹 없음</div>
+          </div>
+
+          <!-- 협력사/관리자: 평면 목록 -->
+          <div v-else class="max-h-[calc(100vh-360px)] overflow-auto">
+            <button
+              v-for="g in flatGroups"
+              :key="g.id"
+              class="w-full text-left px-3 py-2 border-b border-gray-100 dark:border-gray-700/60 hover:bg-gray-50 dark:hover:bg-gray-800/40 cursor-pointer"
+              :class="selectedGroupId === g.id ? 'bg-indigo-50 dark:bg-indigo-900/20' : ''"
+              @click="selectedGroupId = g.id"
+            >
+              <div class="flex items-center gap-2">
+                <span class="flex-1 min-w-0 truncate text-xs font-semibold text-gray-800 dark:text-gray-100">{{ groupTitleText(g) }}</span>
+                <span class="shrink-0 rounded-full px-1.5 py-0.5 text-[10px] font-medium" :class="statusBadgeClass(g.status)">{{ g.status }}</span>
+              </div>
+              <div class="text-[10px] text-gray-400 mt-0.5 truncate">{{ groupSubtitle(g) }} · 견적건 {{ g.memberCount }} · 선적 {{ g.doneCount }}/{{ g.shipmentCount }}</div>
+            </button>
           </div>
         </div>
-
-        <!-- 관리자: 견적건(itId) 단위 그룹 (협력사별 발주서) -->
-        <div
-          v-else-if="isAdmin"
-          class="max-h-[calc(100vh-260px)] overflow-auto divide-y divide-gray-200 dark:divide-gray-700"
-        >
-          <div v-for="g in adminGroups" :key="g.itId">
-            <div class="px-3 py-1.5 bg-gray-100/70 dark:bg-gray-800/70 sticky top-0 z-10 flex items-center gap-2">
-              <span class="flex-1 min-w-0 truncate text-xs font-semibold text-gray-700 dark:text-gray-200">{{ g.itName }}</span>
-              <span class="shrink-0 text-[10px] text-gray-400">협력사 {{ g.orders.length }}</span>
-            </div>
-            <ul class="divide-y divide-gray-100 dark:divide-gray-700/60">
-              <ShipmentListRowItem
-                v-for="r in g.orders"
-                :key="r.partnerOrderId"
-                :row="r"
-                :selected="selectedId === r.partnerOrderId"
-                mode="grouped"
-                @select="select(r)"
-              />
-            </ul>
-          </div>
-        </div>
-
-        <!-- 협력사: 평면 발주서 목록 -->
-        <ul v-else class="max-h-[calc(100vh-260px)] overflow-auto divide-y divide-gray-100 dark:divide-gray-700/60">
-          <ShipmentListRowItem
-            v-for="r in rows"
-            :key="r.partnerOrderId"
-            :row="r"
-            :selected="selectedId === r.partnerOrderId"
-            @select="select(r)"
-          />
-        </ul>
       </div>
 
-      <!-- 우: 선택된 발주서 선적 보드 -->
+      <!-- 우: 그룹 보드 -->
       <div class="flex-1 min-w-0 rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900/40 p-5">
-        <div v-if="selectedId === null" class="py-20 text-center text-sm text-gray-400">
-          ← 왼쪽에서 발주서를 선택하세요.
+        <div v-if="selectedGroupId === null" class="py-20 text-center text-sm text-gray-400">
+          ← 왼쪽에서 선적 그룹을 선택하세요.<span v-if="hasPool"><br />또는 미배치 발주서를 모아 새 그룹을 만드세요.</span>
         </div>
-        <PcbShipmentDocBoard
+        <PcbShipmentGroupBoard
           v-else
-          :key="selectedId"
-          :pcb-order-doc-id="selectedId"
-          :order-name="selectedName"
-          :order-qty="selectedQty"
-          :forced-role="selectedForcedRole"
-          @changed="onPanelChanged"
+          :key="selectedGroupId"
+          :group-id="selectedGroupId"
+          @changed="onBoardChanged"
         />
       </div>
     </div>

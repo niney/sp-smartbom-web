@@ -24,6 +24,9 @@ export interface PcbPartnerOrderDoc {
   file: string | null
   ctQty: number | null
   mqty: string | null
+  // 선적 그룹 (물류 그룹화)
+  shipmentGroupId?: number | null // 속한 선적 그룹 (null=미배치 풀)
+  shipmentId?: number | null // 그룹 안에서 배정된 물리 선적 (null=미배정)
   // 선적 집계
   shipmentCount: number
   doneCount: number

@@ -5,6 +5,7 @@ import moment from 'moment'
 import { authFetch } from './fetchService'
 import { createDefaultProtoData } from '../views/Shipment.types'
 import type { ProtoData, ProtoFile, ProtoRole } from '../views/Shipment.types'
+import type { PcbPartnerOrderDoc } from '../types/pcbPartnerOrderDoc'
 
 const searchServerUrl = import.meta.env.VITE_SEARCH_SERVER_URL
 
@@ -219,29 +220,158 @@ export async function deleteShipment(shipmentId: number): Promise<void> {
   }
 }
 
-// ────────────── PCB 발주서 선적 (항목 배정 없는 단순형) ──────────────
-const pcbBoardUrl = (docId: number) => `${searchServerUrl}/api/spPcbPartnerOrderDocs/${docId}/shipments`
+// PCB 선적은 발주서 단위(per-doc)가 아니라 "선적 그룹" 단위로 진행한다(아래). 기존 per-doc 함수는 제거됨.
 
-/** PCB 발주서의 선적 목록 조회 — 항목 배정 없이 선적 카드만. 진행 저장/삭제는 기존 API 공용. */
-export async function getPcbShipmentBoard(docId: number): Promise<ProtoData[]> {
-  const res = await authFetch(pcbBoardUrl(docId))
-  const json = await res.json()
-  if (!res.ok || !json.result) {
-    throw new Error(json?.message || `선적 정보를 불러오지 못했습니다 (HTTP ${res.status})`)
-  }
-  return ((json.data || []) as ApiProgress[]).map(toProtoData)
+// ────────────── 선적 그룹 (여러 발주서 = 여러 견적건을 한 물류 단위로) ──────────────
+// 그룹 = (보내는측 sender, 받는측 receiver) leg 를 공유하는 발주서 묶음. 6단계 진행은
+// 물리 선적별로 위 saveShipmentProgress 를 그대로 재사용한다.
+
+export interface ShipmentGroup {
+  id: number
+  orderType: string
+  senderMbNo: number
+  senderCompanyName: string | null
+  senderName: string | null
+  receiverMbNo: number // 0 = 관리자
+  receiverCompanyName: string | null
+  title: string | null
+  memo: string | null
+  memberCount: number
+  assignedCount: number
+  shipmentCount: number
+  doneCount: number
+  status: string // 미시작/진행중/완료
+  itNames: string[] | null
+  writeDate: string
+  modifyDate: string | null
 }
 
-/** PCB 선적 생성 — 출고수량(선택)은 분할 선적 기록용. */
-export async function createPcbShipment(docId: number, shipQty?: number | null): Promise<ProtoData> {
-  const res = await authFetch(pcbBoardUrl(docId), {
+export interface ShipmentGroupBoard {
+  group: ShipmentGroup
+  docs: PcbPartnerOrderDoc[] // 멤버 발주서 (shipmentId = 배정된 선적 / null = 미배정)
+  shipments: ProtoData[] // assignedItemIds = 이 선적에 배정된 발주서 ID
+}
+
+const groupBase = `${searchServerUrl}/api/spShipmentGroups`
+
+/** 선적 그룹 목록 (격리: 관리자=받는측0, 협력사=보내는측, 마스터딜러=두 트랙). */
+export async function getShipmentGroups(orderType = 'PCB'): Promise<ShipmentGroup[]> {
+  const res = await authFetch(`${groupBase}/_search?orderType=${orderType}`)
+  const json = await res.json()
+  if (!res.ok || !json.result) {
+    throw new Error(json?.message || `선적 그룹 목록 조회 실패 (HTTP ${res.status})`)
+  }
+  return (json.data || []) as ShipmentGroup[]
+}
+
+/** 미배치 풀 — 보내는측이 아직 그룹에 담지 않은 발주서(그룹 생성/추가 후보). */
+export async function getShipmentPool(orderType = 'PCB'): Promise<PcbPartnerOrderDoc[]> {
+  const res = await authFetch(`${groupBase}/pool?orderType=${orderType}`)
+  const json = await res.json()
+  if (!res.ok || !json.result) {
+    throw new Error(json?.message || `미배치 발주서 조회 실패 (HTTP ${res.status})`)
+  }
+  return (json.data || []) as PcbPartnerOrderDoc[]
+}
+
+/** 선적 그룹 생성 — 같은 leg(받는측 동일)의 발주서들을 묶는다. */
+export async function createShipmentGroup(
+  docIds: number[],
+  title?: string | null,
+  orderType = 'PCB',
+): Promise<ShipmentGroup> {
+  const res = await authFetch(groupBase, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ shipQty: shipQty ?? null }),
+    body: JSON.stringify({ orderType, docIds, title: title ?? null }),
+  })
+  const json = await res.json()
+  if (!res.ok || !json.result || !json.data) {
+    throw new Error(json?.message || `선적 그룹 생성 실패 (HTTP ${res.status})`)
+  }
+  return json.data as ShipmentGroup
+}
+
+/** 그룹 보드 — 그룹 + 멤버 발주서(배정 상태) + 선적별 진행. */
+export async function getShipmentGroupBoard(groupId: number): Promise<ShipmentGroupBoard> {
+  const res = await authFetch(`${groupBase}/${groupId}`)
+  const json = await res.json()
+  if (!res.ok || !json.result || !json.data) {
+    throw new Error(json?.message || `선적 그룹 정보를 불러오지 못했습니다 (HTTP ${res.status})`)
+  }
+  const d = json.data
+  return {
+    group: d.group as ShipmentGroup,
+    docs: (d.docs || []) as PcbPartnerOrderDoc[],
+    shipments: ((d.shipments || []) as ApiProgress[]).map(toProtoData),
+  }
+}
+
+/** 그룹에 발주서 추가. */
+export async function addGroupOrders(groupId: number, docIds: number[]): Promise<ShipmentGroup> {
+  const res = await authFetch(`${groupBase}/${groupId}/orders`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ docIds }),
+  })
+  const json = await res.json()
+  if (!res.ok || !json.result) {
+    throw new Error(json?.message || `발주서 추가 실패 (HTTP ${res.status})`)
+  }
+  return json.data as ShipmentGroup
+}
+
+/** 그룹에서 발주서 제거 (미배치 풀로 복귀). */
+export async function removeGroupOrder(groupId: number, docId: number): Promise<void> {
+  const res = await authFetch(`${groupBase}/${groupId}/orders/${docId}`, { method: 'DELETE' })
+  const json = await res.json()
+  if (!res.ok || !json.result) {
+    throw new Error(json?.message || `발주서 제거 실패 (HTTP ${res.status})`)
+  }
+}
+
+/** 선적 그룹 삭제 (선적이 없을 때만). */
+export async function deleteShipmentGroup(groupId: number): Promise<void> {
+  const res = await authFetch(`${groupBase}/${groupId}`, { method: 'DELETE' })
+  const json = await res.json()
+  if (!res.ok || !json.result) {
+    throw new Error(json?.message || `그룹 삭제 실패 (HTTP ${res.status})`)
+  }
+}
+
+/** 그룹 안 물리 선적 생성 — 선택한 발주서를 배정한 새 선적('선적 준비'). */
+export async function createGroupShipment(groupId: number, docIds: number[]): Promise<ProtoData> {
+  const res = await authFetch(`${groupBase}/${groupId}/shipments`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ docIds }),
   })
   const json = await res.json()
   if (!res.ok || !json.result || !json.data) {
     throw new Error(json?.message || `선적 생성 실패 (HTTP ${res.status})`)
   }
   return toProtoData(json.data as ApiProgress)
+}
+
+/** 그룹 선적 배정 편집 — 이 선적의 발주서 집합 재설정(steal-aware). */
+export async function reassignGroupShipmentDocs(shipmentId: number, docIds: number[]): Promise<ProtoData> {
+  const res = await authFetch(`${groupBase}/shipments/${shipmentId}/docs`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ docIds }),
+  })
+  const json = await res.json()
+  if (!res.ok || !json.result) {
+    throw new Error(json?.message || `배정 변경 실패 (HTTP ${res.status})`)
+  }
+  return toProtoData(json.data as ApiProgress)
+}
+
+/** 그룹 선적 삭제 — 배정 발주서 미배정 복귀. */
+export async function deleteGroupShipment(shipmentId: number): Promise<void> {
+  const res = await authFetch(`${groupBase}/shipments/${shipmentId}`, { method: 'DELETE' })
+  const json = await res.json()
+  if (!res.ok || !json.result) {
+    throw new Error(json?.message || `선적 삭제 실패 (HTTP ${res.status})`)
+  }
 }
