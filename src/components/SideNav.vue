@@ -75,6 +75,7 @@ const settingsMenuItems: MenuItem[] = [
     roles: ['ADMIN'],
     children: [
       { name: '환율 설정', path: '/settings/exchange-rate', icon: 'money-bill-transfer', roles: ['ADMIN'] },
+      { name: '협력사 통화', path: '/settings/partner-currency', icon: 'coins', roles: ['ADMIN'] },
       { name: '마스터딜러 소속', path: '/settings/master-dealer-partners', icon: 'sitemap', roles: ['ADMIN'] },
     ],
   },

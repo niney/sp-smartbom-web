@@ -3,6 +3,7 @@ import { ref, onMounted, computed } from 'vue'
 import moment from 'moment'
 import { authFetch } from '../services/fetchService'
 import { statusStyle } from '../utils/statusStyle'
+import { moneyWithSub } from '../utils/currency'
 import { useCurrentUser } from '../composables/useCurrentUser'
 
 const searchServerUrl = import.meta.env.VITE_SEARCH_SERVER_URL
@@ -19,6 +20,8 @@ interface PcbPartnerOrder {
   price: number | null
   currency?: string | null
   priceOriginal?: number | null
+  subCurrency?: string | null
+  subPriceOriginal?: number | null
   memo: string | null
   writeDate: string
   modifyDate: string | null
@@ -108,11 +111,9 @@ const formatDate = (dateStr: string | null) => {
   return moment(dateStr).format('YYYY-MM-DD')
 }
 
-// 견적가 표시 — USD 협력사는 달러 원본($), 아니면 원. USD 견적은 선정 전 price(KRW)가 null이라 원본 사용 필수.
-const quotePriceText = (q: { currency?: string | null; priceOriginal?: number | null; price: number | null }) =>
-  q.currency === 'USD'
-    ? (q.priceOriginal != null ? '$' + q.priceOriginal.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : '-')
-    : (q.price != null ? q.price.toLocaleString('ko-KR') + '원' : '-')
+// 견적가 표시 — 주화폐 정본(USD$/KRW원) + 부화폐(위안화) 병기. USD 견적은 선정 전 price(KRW)가 null이라 원본 사용 필수.
+const quotePriceText = (q: { currency?: string | null; priceOriginal?: number | null; price: number | null; subCurrency?: string | null; subPriceOriginal?: number | null }) =>
+  moneyWithSub(q.currency, q.priceOriginal, q.price, q.subCurrency, q.subPriceOriginal)
 
 const resolveFileName = (file: string | null) => {
   if (!file) return ''

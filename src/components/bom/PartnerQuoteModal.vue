@@ -80,6 +80,55 @@ const toggleCurrency = async (mbNo: string | number) => {
   }
 }
 
+// 협력사 부화폐 (showCurrency 시) — mb_no -> 'CNY' (없으면 키 없음). 주화폐와 별개로 위안화 입력/표시 보조.
+const subCurrencyByMbNo = ref<Record<number, string>>({})
+const subCurrencySaving = ref<Set<number>>(new Set())
+const subCurrencyOf = (mbNo: string | number): string | null => subCurrencyByMbNo.value[Number(mbNo)] ?? null
+
+const fetchSubCurrencies = async (mbNos: number[]) => {
+  if (!props.showCurrency || mbNos.length === 0) return
+  try {
+    const res = await authFetch(`${searchServerUrl}/api/spPcbPartnerOrders/partnerSubCurrencies`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ mbNos }),
+    })
+    const json = await res.json()
+    if (json.result && json.data) {
+      const map: Record<number, string> = {}
+      for (const [k, v] of Object.entries(json.data)) map[Number(k)] = String(v)
+      subCurrencyByMbNo.value = map
+    }
+  } catch (e) {
+    console.error('협력사 부화폐 조회 실패:', e)
+  }
+}
+
+// 부화폐 토글 — 없음 ⇄ CNY (현재 위안화만 지원)
+const toggleSubCurrency = async (mbNo: string | number) => {
+  const id = Number(mbNo)
+  if (subCurrencySaving.value.has(id)) return
+  const next = subCurrencyOf(id) === 'CNY' ? '' : 'CNY'
+  const s = new Set(subCurrencySaving.value); s.add(id); subCurrencySaving.value = s
+  try {
+    const res = await authFetch(`${searchServerUrl}/api/spPcbPartnerOrders/partner/${id}/subCurrency`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ subCurrency: next }),
+    })
+    const json = await res.json()
+    if (json.result) {
+      const map = { ...subCurrencyByMbNo.value }
+      if (next) map[id] = next; else delete map[id]
+      subCurrencyByMbNo.value = map
+    }
+  } catch (e) {
+    console.error('협력사 부화폐 변경 실패:', e)
+  } finally {
+    const s2 = new Set(subCurrencySaving.value); s2.delete(id); subCurrencySaving.value = s2
+  }
+}
+
 const selectedIds = computed(() => new Set(selectedPartners.value.map(p => p.mb_no)))
 const allowedSet = computed(() => props.allowedMbNos ? new Set(props.allowedMbNos.map(Number)) : null)
 const availablePartners = computed(() => allPartners.value
@@ -125,7 +174,9 @@ const fetchPartners = async () => {
     }
 
     allPartners.value = partners
-    fetchCurrencies(partners.map(p => Number(p.mb_no)))
+    const ids = partners.map(p => Number(p.mb_no))
+    fetchCurrencies(ids)
+    fetchSubCurrencies(ids)
     if (props.preselectedMbNos && props.preselectedMbNos.length > 0) {
       const preset = new Set(props.preselectedMbNos.map(Number))
       selectedPartners.value = allPartners.value.filter(p => preset.has(Number(p.mb_no)))
@@ -301,6 +352,17 @@ const handleSubmit = () => {
                       :title="currencyOf(partner.mb_no) === 'USD' ? '외국 협력사(USD) — 클릭 시 KRW로 변경' : '국내 협력사(KRW) — 클릭 시 USD로 변경'"
                       @click.stop="toggleCurrency(partner.mb_no)"
                     >{{ currencyOf(partner.mb_no) === 'USD' ? 'USD $' : 'KRW ₩' }}</button>
+                    <button
+                      v-if="showCurrency"
+                      type="button"
+                      class="shrink-0 rounded px-1 py-0.5 text-[10px] font-semibold transition-colors disabled:opacity-50"
+                      :class="subCurrencyOf(partner.mb_no) === 'CNY'
+                        ? 'bg-amber-100 text-amber-700 dark:bg-amber-500/20 dark:text-amber-300'
+                        : 'bg-gray-100 text-gray-400 dark:bg-gray-700/40 dark:text-gray-500'"
+                      :disabled="subCurrencySaving.has(Number(partner.mb_no))"
+                      :title="subCurrencyOf(partner.mb_no) === 'CNY' ? '부화폐 위안화(¥) — 클릭 시 해제' : '부화폐 없음 — 클릭 시 위안화(¥) 추가'"
+                      @click.stop="toggleSubCurrency(partner.mb_no)"
+                    >{{ subCurrencyOf(partner.mb_no) === 'CNY' ? '부 ¥' : '부 ―' }}</button>
                   </div>
                   <div class="text-[11px] truncate text-gray-400 dark:text-gray-500">
                     {{ partner.mb_name }} · {{ partner.mb_email }}
@@ -411,6 +473,17 @@ const handleSubmit = () => {
                       :title="currencyOf(partner.mb_no) === 'USD' ? '외국 협력사(USD) — 클릭 시 KRW로 변경' : '국내 협력사(KRW) — 클릭 시 USD로 변경'"
                       @click.stop="toggleCurrency(partner.mb_no)"
                     >{{ currencyOf(partner.mb_no) === 'USD' ? 'USD $' : 'KRW ₩' }}</button>
+                    <button
+                      v-if="showCurrency"
+                      type="button"
+                      class="shrink-0 rounded px-1 py-0.5 text-[10px] font-semibold transition-colors disabled:opacity-50"
+                      :class="subCurrencyOf(partner.mb_no) === 'CNY'
+                        ? 'bg-amber-100 text-amber-700 dark:bg-amber-500/20 dark:text-amber-300'
+                        : 'bg-gray-100 text-gray-400 dark:bg-gray-700/40 dark:text-gray-500'"
+                      :disabled="subCurrencySaving.has(Number(partner.mb_no))"
+                      :title="subCurrencyOf(partner.mb_no) === 'CNY' ? '부화폐 위안화(¥) — 클릭 시 해제' : '부화폐 없음 — 클릭 시 위안화(¥) 추가'"
+                      @click.stop="toggleSubCurrency(partner.mb_no)"
+                    >{{ subCurrencyOf(partner.mb_no) === 'CNY' ? '부 ¥' : '부 ―' }}</button>
                   </div>
                   <div class="text-[11px] truncate text-gray-400 dark:text-gray-500">
                     {{ partner.mb_name }} · {{ partner.mb_email }}

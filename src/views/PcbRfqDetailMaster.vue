@@ -8,6 +8,7 @@ import { useToast } from '../composables/useToast'
 import ToastMessage from '../components/ui/ToastMessage.vue'
 import PartnerQuoteModal from '../components/bom/PartnerQuoteModal.vue'
 import { statusStyle } from '../utils/statusStyle'
+import { moneyWithSub } from '../utils/currency'
 import type { PcbCartDetail } from '../types/pcbCart'
 import { SPEC_ROWS, rowValue, isRowVisible, resolveFileName } from '../types/pcbCart'
 import type { Partner } from '../types/bom'
@@ -54,6 +55,8 @@ interface PcbSubOrder {
   price: number | null
   currency?: string | null
   priceOriginal?: number | null
+  subCurrency?: string | null
+  subPriceOriginal?: number | null
   memo: string | null
   files: QuoteFile[]
 }
@@ -193,11 +196,9 @@ const handleQuoteSubmit = async (partners: Partner[]) => {
   }
 }
 
-// 하위 견적가 표시 — USD 면 달러 원본($), 아니면 원
-const quotePriceText = (s: { currency?: string | null; priceOriginal?: number | null; price: number | null }) =>
-  s.currency === 'USD'
-    ? (s.priceOriginal != null ? '$' + s.priceOriginal.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : '-')
-    : (s.price != null ? s.price.toLocaleString('ko-KR') + '원' : '-')
+// 하위 견적가 표시 — 주화폐 정본(USD$/KRW원) + 부화폐(위안화) 병기
+const quotePriceText = (s: { currency?: string | null; priceOriginal?: number | null; price: number | null; subCurrency?: string | null; subPriceOriginal?: number | null }) =>
+  moneyWithSub(s.currency, s.priceOriginal, s.price, s.subCurrency, s.subPriceOriginal)
 const writeDate = computed(() =>
   order.value?.writeDate ? moment(order.value.writeDate).format('YYYY-MM-DD HH:mm') : ''
 )

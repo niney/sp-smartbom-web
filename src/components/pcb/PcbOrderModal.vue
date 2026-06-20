@@ -3,6 +3,7 @@ import { ref, computed, watch } from 'vue'
 import SelectBox from '../ui/SelectBox.vue'
 import type { SelectOption } from '../ui/SelectBox.vue'
 import { authFetch } from '../../services/fetchService'
+import { formatUsd, formatCny } from '../../utils/currency'
 
 const searchServerUrl = import.meta.env.VITE_SEARCH_SERVER_URL
 
@@ -10,6 +11,8 @@ export interface PcbOrderInitial {
   orderPrice: number | null
   orderPriceOriginal?: number | null // USD 발주 수정 시 원본 달러 금액
   exchangeRate?: number | null       // USD 발주 수정 시 박제 환율
+  orderSubCurrency?: string | null   // 부화폐(위안화)로 입력했던 발주 — 'CNY'
+  orderSubPriceOriginal?: number | null // 위안화 원본 발주가
   paymentTerms: string | null
   remitted: boolean
   deliveryDate: string | null // YYYY-MM-DD
@@ -17,8 +20,11 @@ export interface PcbOrderInitial {
 }
 
 export interface PcbOrderSubmit {
-  orderPrice: number          // 발주 대상 통화 기준 원본 금액
-  exchangeRate?: number       // USD 발주 시 적용 환율
+  orderPrice: number          // 주화폐 정본 원본 금액 (USD/KRW). 위안화 입력이어도 환산된 정본
+  exchangeRate?: number       // USD 발주 시 적용 환율(USD→KRW)
+  subCurrency?: string        // 부화폐로 입력했으면 'CNY'
+  subPriceOriginal?: number   // 위안화 원본 금액
+  subExchangeRate?: number    // 입력 시점 CNY→USD 환율
   paymentTerms: string
   remitted: boolean
   deliveryDate: string // '' = 미지정
@@ -34,10 +40,43 @@ const props = defineProps<{
   initial?: PcbOrderInitial | null // 기존 발주서 수정 시 프리필
   submitting?: boolean
   currency?: string // 발주 대상 통화 'KRW'(기본) | 'USD'
+  subCurrency?: string // 발주 대상 부화폐 설정값 'CNY' (있으면 위안화 입력 토글 노출)
 }>()
 
 const isUsd = computed(() => props.currency === 'USD')
-const moneyUnit = computed(() => (isUsd.value ? '$' : '원'))
+
+// 부화폐(위안화) — USD 발주 대상이 부화폐 CNY 설정 시 위안화로도 입력 가능. 정본은 그래도 달러.
+const hasSubCurrency = computed(() => isUsd.value && props.subCurrency === 'CNY')
+const inputCurrency = ref<'USD' | 'CNY'>('USD')
+const inputIsCny = computed(() => hasSubCurrency.value && inputCurrency.value === 'CNY')
+const cnyToUsdRate = ref<number | null>(null)
+const moneyUnit = computed(() => (inputIsCny.value ? '¥' : isUsd.value ? '$' : '원'))
+
+// 위안화 입력 시 달러(정본) 환산값. USD 직접 입력이면 그대로.
+const orderUsd = computed(() => {
+  if (!isUsd.value) return null
+  if (inputIsCny.value) {
+    if (cnyToUsdRate.value == null) return null
+    const cny = parseFloat(priceInput.value.replace(/[^0-9.]/g, ''))
+    return cny ? cny * cnyToUsdRate.value : null
+  }
+  const amt = parseFloat(priceInput.value.replace(/[^0-9.]/g, ''))
+  return amt || null
+})
+
+const fetchCnyRate = async () => {
+  try {
+    const res = await authFetch(`${searchServerUrl}/api/exchangeRate/cny`)
+    const json: { result: boolean; data?: number } = await res.json()
+    if (json.result && json.data != null) cnyToUsdRate.value = Number(json.data)
+  } catch { /* prefill 실패 무시 */ }
+}
+
+const setInputCurrency = (c: 'USD' | 'CNY') => {
+  if (inputCurrency.value === c) return
+  inputCurrency.value = c
+  priceInput.value = ''
+}
 
 const emit = defineEmits<{
   close: []
@@ -61,10 +100,10 @@ const errorMsg = ref('')
 
 const convertedKrw = computed(() => {
   if (!isUsd.value) return null
-  const amt = parseFloat(priceInput.value.replace(/[^0-9.]/g, ''))
+  const usd = orderUsd.value
   const rate = parseFloat(exchangeRateInput.value.replace(/[^0-9.]/g, ''))
-  if (!amt || !rate) return null
-  return Math.round(amt * rate)
+  if (!usd || !rate) return null
+  return Math.round(usd * rate)
 })
 const formatRateInput = () => {
   const num = parseFloat(exchangeRateInput.value.replace(/[^0-9.]/g, ''))
@@ -89,9 +128,18 @@ watch(() => props.isOpen, (open) => {
   memoInput.value = init?.memo ?? ''
   file.value = null
   errorMsg.value = ''
+  cnyToUsdRate.value = null
+  inputCurrency.value = 'USD'
+  if (hasSubCurrency.value) fetchCnyRate()
   if (isUsd.value) {
-    const base = init?.orderPriceOriginal ?? props.quotePrice ?? null
-    priceInput.value = base != null ? base.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : ''
+    if (init?.orderSubCurrency === 'CNY' && init?.orderSubPriceOriginal != null) {
+      // 위안화로 입력했던 발주 수정 — 위안화 입력 모드로 prefill
+      inputCurrency.value = 'CNY'
+      priceInput.value = formatCny(init.orderSubPriceOriginal)
+    } else {
+      const base = init?.orderPriceOriginal ?? props.quotePrice ?? null
+      priceInput.value = base != null ? formatUsd(base) : ''
+    }
     if (init?.exchangeRate != null) {
       exchangeRateInput.value = Number(init.exchangeRate).toLocaleString('en-US', { maximumFractionDigits: 2 })
     } else {
@@ -105,9 +153,12 @@ watch(() => props.isOpen, (open) => {
 })
 
 const formatPriceInput = () => {
-  if (isUsd.value) {
+  if (inputIsCny.value) {
     const num = parseFloat(priceInput.value.replace(/[^0-9.]/g, ''))
-    priceInput.value = num > 0 ? num.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : ''
+    priceInput.value = num > 0 ? formatCny(num) : ''
+  } else if (isUsd.value) {
+    const num = parseFloat(priceInput.value.replace(/[^0-9.]/g, ''))
+    priceInput.value = num > 0 ? formatUsd(num) : ''
   } else {
     const num = Number(priceInput.value.replace(/[^0-9]/g, ''))
     priceInput.value = num > 0 ? num.toLocaleString('ko-KR') : ''
@@ -127,12 +178,29 @@ const formatSize = (size: number): string => {
 
 const handleSubmit = () => {
   if (props.submitting) return
-  const orderPrice = isUsd.value
-    ? parseFloat(priceInput.value.replace(/[^0-9.]/g, ''))
-    : Number(priceInput.value.replace(/[^0-9]/g, ''))
-  if (!orderPrice || orderPrice <= 0) {
-    errorMsg.value = '발주가를 입력해주세요.'
-    return
+  // 발주가 정본(주화폐) 산출 — 위안화 입력이면 달러로 환산, 부화폐 원본·환율 동봉
+  let orderPrice: number
+  let subPayload: { subCurrency?: string; subPriceOriginal?: number; subExchangeRate?: number } = {}
+  if (inputIsCny.value) {
+    const cny = parseFloat(priceInput.value.replace(/[^0-9.]/g, ''))
+    if (!cny || cny <= 0) {
+      errorMsg.value = '발주가를 입력해주세요.'
+      return
+    }
+    if (cnyToUsdRate.value == null || cnyToUsdRate.value <= 0) {
+      errorMsg.value = '위안화 환율을 불러오지 못했습니다. 잠시 후 다시 시도해주세요.'
+      return
+    }
+    orderPrice = Math.round(cny * cnyToUsdRate.value * 100) / 100 // 달러 소수점 2자리
+    subPayload = { subCurrency: 'CNY', subPriceOriginal: cny, subExchangeRate: cnyToUsdRate.value }
+  } else {
+    orderPrice = isUsd.value
+      ? parseFloat(priceInput.value.replace(/[^0-9.]/g, ''))
+      : Number(priceInput.value.replace(/[^0-9]/g, ''))
+    if (!orderPrice || orderPrice <= 0) {
+      errorMsg.value = '발주가를 입력해주세요.'
+      return
+    }
   }
   let exchangeRate: number | undefined
   if (isUsd.value) {
@@ -146,6 +214,7 @@ const handleSubmit = () => {
   emit('submit', {
     orderPrice,
     ...(exchangeRate ? { exchangeRate } : {}),
+    ...subPayload,
     paymentTerms: paymentTerms.value,
     remitted: remitted.value,
     deliveryDate: deliveryDate.value,
@@ -185,19 +254,44 @@ const handleSubmit = () => {
 
       <div class="space-y-3">
         <div>
-          <label class="mb-1 block text-xs text-gray-500 dark:text-gray-400">
-            발주가({{ moneyUnit }}) — 필수
-            <span v-if="isUsd" class="ml-1 rounded bg-emerald-100 px-1 py-0.5 text-[10px] font-semibold text-emerald-700 dark:bg-emerald-500/20 dark:text-emerald-300">USD</span>
+          <label class="mb-1 flex items-center gap-1 text-xs text-gray-500 dark:text-gray-400">
+            <span>발주가({{ moneyUnit }}) — 필수</span>
+            <span v-if="isUsd" class="rounded bg-emerald-100 px-1 py-0.5 text-[10px] font-semibold text-emerald-700 dark:bg-emerald-500/20 dark:text-emerald-300">{{ inputIsCny ? 'CNY' : 'USD' }}</span>
+            <!-- 부화폐(위안화) 발주 대상: 입력 통화 토글 -->
+            <span v-if="hasSubCurrency" class="ml-1 inline-flex overflow-hidden rounded border border-gray-300 dark:border-gray-600">
+              <button
+                type="button"
+                :disabled="submitting"
+                class="px-1.5 py-0.5 text-[10px] font-semibold transition-colors disabled:opacity-50"
+                :class="!inputIsCny ? 'bg-emerald-500 text-white' : 'bg-white text-gray-500 dark:bg-gray-800 dark:text-gray-300'"
+                @click="setInputCurrency('USD')"
+              >$ USD</button>
+              <button
+                type="button"
+                :disabled="submitting"
+                class="px-1.5 py-0.5 text-[10px] font-semibold transition-colors disabled:opacity-50"
+                :class="inputIsCny ? 'bg-amber-500 text-white' : 'bg-white text-gray-500 dark:bg-gray-800 dark:text-gray-300'"
+                @click="setInputCurrency('CNY')"
+              >¥ CNY</button>
+            </span>
           </label>
           <input
             v-model="priceInput"
             @blur="formatPriceInput"
             :disabled="submitting"
             type="text"
-            :inputmode="isUsd ? 'decimal' : 'numeric'"
-            :placeholder="isUsd ? '0.00' : '0'"
+            :inputmode="(inputIsCny || isUsd) ? 'decimal' : 'numeric'"
+            :placeholder="(inputIsCny || isUsd) ? '0.00' : '0'"
             class="w-full rounded-lg border border-gray-200 bg-white px-3 py-2 text-right text-sm tabular-nums text-gray-900 dark:border-gray-600 dark:bg-gray-800 dark:text-white"
           />
+          <!-- 위안화 환산 미리보기. 부화폐 협력사는 USD/CNY 무관 항상 한 줄(h-4) 예약 — 통화 토글 시 아래 입력들이 안 밀리게 -->
+          <p v-if="hasSubCurrency" class="mt-1 h-4 text-[11px] leading-4 text-gray-500 dark:text-gray-400">
+            <template v-if="inputIsCny && cnyToUsdRate == null">환율 조회 중…</template>
+            <template v-else-if="inputIsCny">
+              정본 ≈ <span class="font-semibold text-gray-700 dark:text-gray-200">${{ formatUsd(orderUsd ?? 0) }}</span>
+              <span class="text-gray-400"> (¥1 = ${{ cnyToUsdRate }})</span>
+            </template>
+          </p>
         </div>
 
         <div v-if="isUsd" class="flex items-end gap-3">

@@ -1,3 +1,5 @@
+import { mainMoneyText, subMoneySuffix } from '../utils/currency'
+
 // PCB 협력사 발주서 (sp_pcb_partner_order_document) — 백엔드 SpPcbPartnerOrderDocDTO 대응
 export interface PcbPartnerOrderDoc {
   id: number
@@ -13,6 +15,10 @@ export interface PcbPartnerOrderDoc {
   orderCurrency?: string | null
   orderPriceOriginal?: number | null
   orderExchangeRate?: number | null
+  // 부화폐(위안화) 보조 — 부화폐로 입력한 발주만
+  orderSubCurrency?: string | null
+  orderSubPriceOriginal?: number | null
+  orderSubExchangeRate?: number | null
   memo: string | null
   deliveryDate: string | null
   paymentTerms: string | null
@@ -39,14 +45,10 @@ export const partnerLabelOf = (doc: PcbPartnerOrderDoc): string =>
 export const senderLabelOf = (doc: PcbPartnerOrderDoc): string =>
   doc.parentMbNo === 0 ? 'SamplePCB' : (doc.parentCompanyName || String(doc.parentMbNo))
 
-// 발주가 표시 — USD 발주면 달러 원본($), 아니면 원
+// 발주가 표시 — 주화폐 정본(USD 달러$ / KRW 원) + 부화폐(위안화) 병기
 export const orderPriceText = (
-  doc: Pick<PcbPartnerOrderDoc, 'orderCurrency' | 'orderPriceOriginal' | 'orderPrice'>,
-): string => {
-  if (doc.orderCurrency === 'USD') {
-    return doc.orderPriceOriginal != null
-      ? '$' + doc.orderPriceOriginal.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
-      : '-'
-  }
-  return doc.orderPrice != null ? doc.orderPrice.toLocaleString('ko-KR') + '원' : '-'
-}
+  doc: Pick<PcbPartnerOrderDoc,
+    'orderCurrency' | 'orderPriceOriginal' | 'orderPrice' | 'orderSubCurrency' | 'orderSubPriceOriginal'>,
+): string =>
+  mainMoneyText(doc.orderCurrency, doc.orderPriceOriginal, doc.orderPrice)
+  + subMoneySuffix(doc.orderSubCurrency, doc.orderSubPriceOriginal)

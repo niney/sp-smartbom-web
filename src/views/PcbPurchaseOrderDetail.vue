@@ -15,6 +15,7 @@ import type { PcbCartDetail } from '../types/pcbCart'
 import { SPEC_ROWS, rowValue, isRowVisible, resolveFileName } from '../types/pcbCart'
 import type { PcbPartnerOrderDoc } from '../types/pcbPartnerOrderDoc'
 import { partnerLabelOf, senderLabelOf, orderPriceText } from '../types/pcbPartnerOrderDoc'
+import { moneyWithSub } from '../utils/currency'
 import PcbEqPanel from '../components/pcb/PcbEqPanel.vue'
 import type { EqRole } from '../types/pcbEqWorkflow'
 
@@ -62,6 +63,10 @@ interface SelectedSubPrep {
   subPrice: number | null
   subCurrency?: string | null
   subPriceOriginal?: number | null
+  // 하위 견적의 부화폐(위안화) 박제값 + 하위 협력사 부화폐 설정값
+  subSubCurrency?: string | null
+  subSubPriceOriginal?: number | null
+  subPartnerSubCurrency?: string | null
 }
 const selectedSubPrep = ref<SelectedSubPrep | null>(null)
 
@@ -149,12 +154,12 @@ const selectedSubLabel = computed(() => {
 })
 // MD-하위 통화 일치 모델 — 하위 발주 통화는 선정 하위 통화를 따른다
 const reorderModalCurrency = computed(() => (selectedSubPrep.value?.subCurrency === 'USD' ? 'USD' : 'KRW'))
+// 하위 협력사 부화폐(위안화) 설정값 — MD 재발주 위안화 입력 토글 노출용
+const reorderModalSubCurrency = computed(() => (selectedSubPrep.value?.subPartnerSubCurrency === 'CNY' ? 'CNY' : ''))
 const selectedSubPriceText = computed(() => {
   const p = selectedSubPrep.value
   if (!p) return null
-  return p.subCurrency === 'USD'
-    ? (p.subPriceOriginal != null ? '$' + p.subPriceOriginal.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : null)
-    : (p.subPrice != null ? p.subPrice.toLocaleString('ko-KR') + '원' : null)
+  return moneyWithSub(p.subCurrency, p.subPriceOriginal, p.subPrice, p.subSubCurrency, p.subSubPriceOriginal)
 })
 const useSelectedSub = () => {
   overridePartner.value = false
@@ -182,6 +187,8 @@ const reorderModalInitial = computed<PcbOrderInitial | null>(() => {
     orderPrice: doc.orderPrice,
     orderPriceOriginal: doc.orderPriceOriginal,
     exchangeRate: doc.orderExchangeRate,
+    orderSubCurrency: doc.orderSubCurrency,
+    orderSubPriceOriginal: doc.orderSubPriceOriginal,
     paymentTerms: doc.paymentTerms,
     remitted: doc.remittedAt != null,
     deliveryDate: doc.deliveryDate ? moment(doc.deliveryDate).format('YYYY-MM-DD') : null,
@@ -237,6 +244,7 @@ const submitReorder = async (payload: PcbOrderSubmit) => {
         mbNo: reorderModalTarget.value.mbNo,
         orderPrice: payload.orderPrice,
         ...(payload.exchangeRate ? { exchangeRate: payload.exchangeRate } : {}),
+        ...(payload.subCurrency ? { subCurrency: payload.subCurrency, subPriceOriginal: payload.subPriceOriginal, subExchangeRate: payload.subExchangeRate } : {}),
         paymentTerms: payload.paymentTerms || null,
         remittedAt: payload.remitted ? new Date().toISOString() : null,
         deliveryDate: payload.deliveryDate || null,
@@ -249,9 +257,7 @@ const submitReorder = async (payload: PcbOrderSubmit) => {
       showToast(json.message || '발주에 실패했습니다.', 'error')
       return
     }
-    const priceText = reorderModalCurrency.value === 'USD'
-      ? '$' + payload.orderPrice.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
-      : payload.orderPrice.toLocaleString('ko-KR') + '원'
+    const priceText = moneyWithSub(reorderModalCurrency.value, payload.orderPrice, payload.orderPrice, payload.subCurrency, payload.subPriceOriginal)
     showToast(`${reorderModalTarget.value.label} 발주 완료 — 발주가 ${priceText}`, 'success')
     reorderModalOpen.value = false
     reorderModalTarget.value = null
@@ -618,6 +624,7 @@ const requestRow = computed(() => {
       :partner-label="reorderModalTarget?.label ?? ''"
       :quote-price="reorderModalQuotePrice"
       :currency="reorderModalCurrency"
+      :sub-currency="reorderModalSubCurrency"
       :initial="reorderModalInitial"
       :submitting="reordering"
       @close="reorderModalOpen = false"

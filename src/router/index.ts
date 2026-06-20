@@ -103,6 +103,12 @@ const router = createRouter({
           meta: { requiredRoles: ['ADMIN'] },
         },
         {
+          path: 'settings/partner-currency',
+          name: 'SettingsPartnerCurrency',
+          component: () => import('../views/PartnerCurrencySetting.vue'),
+          meta: { requiredRoles: ['ADMIN'] },
+        },
+        {
           path: 'settings/master-dealer-partners',
           name: 'SettingsMasterDealerPartners',
           component: () => import('../views/MasterDealerPartners.vue'),

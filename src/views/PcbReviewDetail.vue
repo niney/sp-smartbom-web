@@ -16,6 +16,7 @@ import type { PcbCartDetail } from '../types/pcbCart'
 import type { Partner } from '../types/bom'
 import type { PcbPartnerOrderDoc } from '../types/pcbPartnerOrderDoc'
 import { partnerLabelOf, orderPriceText } from '../types/pcbPartnerOrderDoc'
+import { moneyWithSub } from '../utils/currency'
 import { SPEC_ROWS, rowValue, isRowVisible, resolveCompanyName, resolveFileName } from '../types/pcbCart'
 
 const route = useRoute()
@@ -45,6 +46,11 @@ interface PcbPartnerOrderRow {
   currency?: string
   priceOriginal?: number | null
   exchangeRate?: number | null
+  // 부화폐(위안화) — 견적행 박제값 + 협력사 설정값(partnerSubCurrency)
+  subCurrency?: string | null
+  subPriceOriginal?: number | null
+  subExchangeRate?: number | null
+  partnerSubCurrency?: string | null
   memo: string | null
   writeDate: string
   modifyDate: string | null
@@ -67,15 +73,9 @@ const selecting = ref(false)
 const partnerLabel = (po: PcbPartnerOrderRow) =>
   po.partnerCompanyName || po.partnerName || String(po.partnerMbNo)
 
-// USD 협력사 견적가는 $ 원본, KRW 는 원 표시
-const partnerPriceText = (po: PcbPartnerOrderRow) => {
-  if (po.currency === 'USD') {
-    return po.priceOriginal != null
-      ? '$' + po.priceOriginal.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
-      : '-'
-  }
-  return po.price != null ? po.price.toLocaleString('ko-KR') + '원' : '-'
-}
+// 협력사 견적가 — 주화폐 정본(USD$/KRW원) + 부화폐(위안화) 병기
+const partnerPriceText = (po: PcbPartnerOrderRow) =>
+  moneyWithSub(po.currency, po.priceOriginal, po.price, po.subCurrency, po.subPriceOriginal)
 
 // 선정 모달: USD 견적이면 환율 입력 → 협력사 원가의 KRW 환산
 const selectIsUsd = computed(() => selectTarget.value?.currency === 'USD')
@@ -230,20 +230,27 @@ const orderDocs = ref<PcbPartnerOrderDoc[]>([])
 const orderModalOpen = ref(false)
 const orderTarget = ref<PcbPartnerOrderRow | null>(null)
 const orderModalCurrency = ref<'KRW' | 'USD'>('KRW')
+const orderModalSubCurrency = ref<string>('') // 'CNY' 면 발주 모달에 위안화 입력 토글 노출
 const ordering = ref(false)
 
-// 발주 대상 통화 결정 — 직접 발주(PHP 목록엔 통화 없음)는 단건 조회
+// 발주 대상 통화 결정 — 직접 발주(PHP 목록엔 통화 없음)는 단건 조회 (주화폐 + 부화폐)
 const resolveOrderCurrency = async (mbNo: number) => {
   try {
-    const res = await authFetch(`${searchServerUrl}/api/spPcbPartnerOrders/partnerCurrencies`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ mbNos: [mbNo] }),
-    })
-    const json: { result: boolean; data?: Record<number, string> } = await res.json()
-    orderModalCurrency.value = json.result && json.data?.[mbNo] === 'USD' ? 'USD' : 'KRW'
+    const [curRes, subRes] = await Promise.all([
+      authFetch(`${searchServerUrl}/api/spPcbPartnerOrders/partnerCurrencies`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ mbNos: [mbNo] }),
+      }),
+      authFetch(`${searchServerUrl}/api/spPcbPartnerOrders/partnerSubCurrencies`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ mbNos: [mbNo] }),
+      }),
+    ])
+    const curJson: { result: boolean; data?: Record<number, string> } = await curRes.json()
+    orderModalCurrency.value = curJson.result && curJson.data?.[mbNo] === 'USD' ? 'USD' : 'KRW'
+    const subJson: { result: boolean; data?: Record<number, string> } = await subRes.json()
+    orderModalSubCurrency.value = subJson.result && subJson.data?.[mbNo] ? String(subJson.data[mbNo]) : ''
   } catch {
     orderModalCurrency.value = 'KRW'
+    orderModalSubCurrency.value = ''
   }
 }
 
@@ -301,6 +308,8 @@ const orderModalInitial = computed(() => {
     orderPrice: doc.orderPrice,
     orderPriceOriginal: doc.orderPriceOriginal,
     exchangeRate: doc.orderExchangeRate,
+    orderSubCurrency: doc.orderSubCurrency,
+    orderSubPriceOriginal: doc.orderSubPriceOriginal,
     paymentTerms: doc.paymentTerms,
     remitted: doc.remittedAt != null,
     deliveryDate: doc.deliveryDate ? moment(doc.deliveryDate).format('YYYY-MM-DD') : null,
@@ -319,6 +328,7 @@ const orderQuotePrice = computed(() => {
 const openOrderModal = (po: PcbPartnerOrderRow) => {
   orderTarget.value = po
   orderModalCurrency.value = po.currency === 'USD' ? 'USD' : 'KRW'
+  orderModalSubCurrency.value = po.partnerSubCurrency === 'CNY' ? 'CNY' : ''
   orderModalOpen.value = true
 }
 
@@ -343,6 +353,7 @@ const submitOrder = async (payload: PcbOrderSubmit) => {
         mbNo: orderMbNo.value,
         orderPrice: payload.orderPrice,
         ...(payload.exchangeRate ? { exchangeRate: payload.exchangeRate } : {}),
+        ...(payload.subCurrency ? { subCurrency: payload.subCurrency, subPriceOriginal: payload.subPriceOriginal, subExchangeRate: payload.subExchangeRate } : {}),
         paymentTerms: payload.paymentTerms || null,
         remittedAt: payload.remitted ? new Date().toISOString() : null,
         deliveryDate: payload.deliveryDate || null,
@@ -355,9 +366,7 @@ const submitOrder = async (payload: PcbOrderSubmit) => {
       showToast(json.message || 'PCB 발주에 실패했습니다.', 'error')
       return
     }
-    const priceText = orderModalCurrency.value === 'USD'
-      ? '$' + payload.orderPrice.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
-      : payload.orderPrice.toLocaleString('ko-KR') + '원'
+    const priceText = moneyWithSub(orderModalCurrency.value, payload.orderPrice, payload.orderPrice, payload.subCurrency, payload.subPriceOriginal)
     showToast(`${orderLabel.value} 발주 완료 — 발주가 ${priceText}`, 'success')
     orderModalOpen.value = false
     orderTarget.value = null
@@ -717,6 +726,7 @@ const requestRow = computed(() => {
               <td class="px-4 py-2 text-right tabular-nums text-gray-900 dark:text-white">
                 <span>{{ partnerPriceText(po) }}</span>
                 <span v-if="po.currency === 'USD'" class="ml-1 rounded bg-emerald-100 px-1 py-0.5 text-[10px] font-semibold text-emerald-700 dark:bg-emerald-500/20 dark:text-emerald-300">USD</span>
+                <span v-if="po.subCurrency === 'CNY'" class="ml-1 rounded bg-amber-100 px-1 py-0.5 text-[10px] font-semibold text-amber-700 dark:bg-amber-500/20 dark:text-amber-300">CNY</span>
               </td>
               <td class="px-4 py-2 text-gray-700 dark:text-gray-300" style="word-break: break-word">{{ po.memo || '-' }}</td>
               <td class="px-4 py-2">
@@ -967,6 +977,7 @@ const requestRow = computed(() => {
       :partner-label="orderLabel"
       :quote-price="orderQuotePrice"
       :currency="orderModalCurrency"
+      :sub-currency="orderModalSubCurrency"
       :initial="orderModalInitial"
       :submitting="ordering"
       @close="orderModalOpen = false"
