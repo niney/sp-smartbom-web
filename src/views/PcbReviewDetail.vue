@@ -894,7 +894,7 @@ const requestRow = computed(() => {
               <th class="px-4 py-2 font-medium w-28">납기일</th>
               <th class="px-4 py-2 font-medium w-28 text-center">선적</th>
               <th class="px-4 py-2 font-medium w-28">발주일</th>
-              <th class="px-4 py-2 font-medium w-32 text-center">상세</th>
+              <th class="px-4 py-2 font-medium w-32 text-center">관리</th>
             </tr>
           </thead>
           <tbody class="divide-y divide-gray-100 dark:divide-gray-700">
@@ -927,14 +927,14 @@ const requestRow = computed(() => {
                 <div class="flex items-center justify-center gap-1">
                   <button
                     @click="router.push({ name: 'PcbPurchaseOrderDetail', params: { id: String(doc.id) } })"
-                    class="cursor-pointer rounded-lg border border-gray-200 px-3 py-1 text-xs font-medium text-gray-600 hover:bg-gray-50 dark:border-gray-600 dark:text-gray-400 dark:hover:bg-gray-700"
+                    class="cursor-pointer shrink-0 whitespace-nowrap rounded-lg border border-gray-200 px-3 py-1 text-xs font-medium text-gray-600 hover:bg-gray-50 dark:border-gray-600 dark:text-gray-400 dark:hover:bg-gray-700"
                   >
                     발주서
                   </button>
                   <button
                     @click="cancelOrderDoc(doc)"
                     :disabled="cancelingOrderDoc"
-                    class="cursor-pointer rounded-lg border border-red-200 bg-red-50 px-3 py-1 text-xs font-medium text-red-600 hover:bg-red-100 disabled:opacity-50 dark:border-red-500/30 dark:bg-red-500/10 dark:text-red-400 dark:hover:bg-red-500/20"
+                    class="cursor-pointer shrink-0 whitespace-nowrap rounded-lg border border-red-200 bg-red-50 px-3 py-1 text-xs font-medium text-red-600 hover:bg-red-100 disabled:opacity-50 dark:border-red-500/30 dark:bg-red-500/10 dark:text-red-400 dark:hover:bg-red-500/20"
                   >
                     취소
                   </button>
