@@ -711,8 +711,8 @@ const requestRow = computed(() => {
         </div>
       </div>
 
-      <!-- 주문자 / 상품 담당자 -->
-      <div class="mb-4 grid gap-4" style="grid-template-columns: 1fr 1fr">
+      <!-- 주문자 / 상품 담당자 / 가격 요약 -->
+      <div class="mb-4 grid gap-4" style="grid-template-columns: 1fr 1fr 1fr">
         <div class="rounded-lg border border-gray-200 bg-white p-4 dark:border-gray-700 dark:bg-gray-900">
           <h2 class="mb-3 text-sm font-bold text-gray-900 dark:text-white">주문자</h2>
           <dl class="space-y-1.5 text-sm">
@@ -729,6 +729,18 @@ const requestRow = computed(() => {
             <div class="flex gap-3"><dt class="w-20 text-gray-500 dark:text-gray-400">담당자</dt><dd class="text-gray-900 dark:text-gray-100">{{ detail.itMemberName || '-' }}</dd></div>
             <div class="flex gap-3"><dt class="w-20 text-gray-500 dark:text-gray-400">연락처</dt><dd class="text-gray-900 dark:text-gray-100">{{ detail.itMemberTel || '-' }}</dd></div>
             <div class="flex gap-3"><dt class="w-20 text-gray-500 dark:text-gray-400">이메일</dt><dd class="text-gray-900 dark:text-gray-100">{{ detail.itMemberMail || '-' }}</dd></div>
+          </dl>
+        </div>
+        <div class="rounded-lg border border-gray-200 bg-white p-4 dark:border-gray-700 dark:bg-gray-900">
+          <h2 class="mb-3 text-sm font-bold text-gray-900 dark:text-white">가격 요약</h2>
+          <dl class="space-y-1.5 text-sm">
+            <div class="flex justify-between"><dt class="text-gray-500 dark:text-gray-400">공급가합계</dt><dd class="tabular-nums text-gray-900 dark:text-white">{{ formatPrice(detail.priceSummary?.sellPrice) }} 원</dd></div>
+            <div class="flex justify-between"><dt class="text-gray-500 dark:text-gray-400">부가가치세 (10%)</dt><dd class="tabular-nums text-gray-900 dark:text-white">{{ formatPrice(detail.priceSummary?.vatPrice) }} 원</dd></div>
+            <div class="flex justify-between"><dt class="text-gray-500 dark:text-gray-400">배송비</dt><dd class="tabular-nums text-gray-900 dark:text-white">{{ formatPrice(detail.priceSummary?.sendCost) }} 원</dd></div>
+            <div class="flex justify-between border-t border-gray-200 pt-2 dark:border-gray-700">
+              <dt class="font-bold text-gray-900 dark:text-white">총합계</dt>
+              <dd class="tabular-nums font-bold text-gray-900 dark:text-white">{{ formatPrice(detail.priceSummary?.totalPrice) }} 원</dd>
+            </div>
           </dl>
         </div>
       </div>
@@ -959,28 +971,14 @@ const requestRow = computed(() => {
         <p class="text-sm text-gray-700 dark:text-gray-300" style="white-space: pre-wrap; word-break: break-word">{{ requestRow.value }}</p>
       </div>
 
-      <!-- 가격·배송 -->
-      <div class="grid gap-4" style="grid-template-columns: 2fr 1fr">
-        <div class="rounded-lg border border-gray-200 bg-white p-4 dark:border-gray-700 dark:bg-gray-900">
-          <h2 class="mb-3 text-sm font-bold text-gray-900 dark:text-white">가격 요약</h2>
-          <dl class="space-y-1.5 text-sm">
-            <div class="flex justify-between"><dt class="text-gray-500 dark:text-gray-400">공급가합계</dt><dd class="tabular-nums text-gray-900 dark:text-white">{{ formatPrice(detail.priceSummary?.sellPrice) }} 원</dd></div>
-            <div class="flex justify-between"><dt class="text-gray-500 dark:text-gray-400">부가가치세 (10%)</dt><dd class="tabular-nums text-gray-900 dark:text-white">{{ formatPrice(detail.priceSummary?.vatPrice) }} 원</dd></div>
-            <div class="flex justify-between"><dt class="text-gray-500 dark:text-gray-400">배송비</dt><dd class="tabular-nums text-gray-900 dark:text-white">{{ formatPrice(detail.priceSummary?.sendCost) }} 원</dd></div>
-            <div class="flex justify-between border-t border-gray-200 pt-2 dark:border-gray-700">
-              <dt class="font-bold text-gray-900 dark:text-white">총합계</dt>
-              <dd class="tabular-nums font-bold text-gray-900 dark:text-white">{{ formatPrice(detail.priceSummary?.totalPrice) }} 원</dd>
-            </div>
-          </dl>
-        </div>
-        <div class="rounded-lg border border-gray-200 bg-white p-4 dark:border-gray-700 dark:bg-gray-900">
-          <h2 class="mb-3 text-sm font-bold text-gray-900 dark:text-white">배송·파일</h2>
-          <dl class="space-y-1.5 text-sm">
-            <div class="flex gap-3"><dt class="w-24 text-gray-500 dark:text-gray-400">예상 배송일</dt><dd class="text-gray-900 dark:text-gray-100">{{ detail.eta || '-' }}</dd></div>
-            <div class="flex gap-3"><dt class="w-24 text-gray-500 dark:text-gray-400">파일명</dt><dd class="text-gray-900 dark:text-gray-100" style="word-break: break-all">{{ fileName || '-' }}</dd></div>
-            <div class="flex gap-3"><dt class="w-24 text-gray-500 dark:text-gray-400">카트 등록일</dt><dd class="text-gray-900 dark:text-gray-100">{{ ctTime || '-' }}</dd></div>
-          </dl>
-        </div>
+      <!-- 배송·파일 -->
+      <div class="rounded-lg border border-gray-200 bg-white p-4 dark:border-gray-700 dark:bg-gray-900">
+        <h2 class="mb-3 text-sm font-bold text-gray-900 dark:text-white">배송·파일</h2>
+        <dl class="space-y-1.5 text-sm">
+          <div class="flex gap-3"><dt class="w-24 text-gray-500 dark:text-gray-400">예상 배송일</dt><dd class="text-gray-900 dark:text-gray-100">{{ detail.eta || '-' }}</dd></div>
+          <div class="flex gap-3"><dt class="w-24 text-gray-500 dark:text-gray-400">파일명</dt><dd class="text-gray-900 dark:text-gray-100" style="word-break: break-all">{{ fileName || '-' }}</dd></div>
+          <div class="flex gap-3"><dt class="w-24 text-gray-500 dark:text-gray-400">카트 등록일</dt><dd class="text-gray-900 dark:text-gray-100">{{ ctTime || '-' }}</dd></div>
+        </dl>
       </div>
     </template>
 
