@@ -12,6 +12,10 @@ const { showToast } = useToast()
 type Ccy = 'KRW' | 'USD' | 'CNY'
 const CCY_OPTIONS: Ccy[] = ['KRW', 'USD', 'CNY']
 const INPUT_OPTIONS: ('' | 'USD' | 'CNY')[] = ['', 'USD', 'CNY']
+// 협력사 소재 국가 — 통화 힌트 + 물류 국내/국제 판별용. ''=미지정.
+type Country = '' | 'KR' | 'CN'
+const COUNTRY_OPTIONS: Country[] = ['', 'KR', 'CN']
+const countryLabel = (c: string): string => (c === 'KR' ? '한국' : c === 'CN' ? '중국' : '미지정')
 
 const partners = ref<Partner[]>([])
 const masterDealerIds = ref<Set<number>>(new Set())
@@ -21,12 +25,15 @@ const search = ref('')
 // mb_no -> 통화. 결제통화(관리자와의 거래)와 입력통화(결제와 다른 통화로 입력 허용).
 const currencyByMbNo = ref<Record<number, Ccy>>({})
 const subCurrencyByMbNo = ref<Record<number, string>>({})
+const countryByMbNo = ref<Record<number, string>>({})
 const currencySaving = ref<Set<number>>(new Set())
 const subCurrencySaving = ref<Set<number>>(new Set())
+const countrySaving = ref<Set<number>>(new Set())
 
 const isMasterDealer = (mbNo: string | number) => masterDealerIds.value.has(Number(mbNo))
 const currencyOf = (mbNo: string | number): Ccy => currencyByMbNo.value[Number(mbNo)] ?? 'KRW'
 const subCurrencyOf = (mbNo: string | number): string | null => subCurrencyByMbNo.value[Number(mbNo)] ?? null
+const countryOf = (mbNo: string | number): string | null => countryByMbNo.value[Number(mbNo)] ?? null
 
 const filtered = computed(() => {
   const q = search.value.trim().toLowerCase()
@@ -39,6 +46,8 @@ const filtered = computed(() => {
 const usdCount = computed(() => partners.value.filter(p => currencyOf(p.mb_no) === 'USD').length)
 const cnyCount = computed(() => partners.value.filter(p => currencyOf(p.mb_no) === 'CNY').length)
 const inputCount = computed(() => partners.value.filter(p => subCurrencyOf(p.mb_no)).length)
+const krCount = computed(() => partners.value.filter(p => countryOf(p.mb_no) === 'KR').length)
+const cnCount = computed(() => partners.value.filter(p => countryOf(p.mb_no) === 'CN').length)
 
 const fetchCurrencies = async (mbNos: number[]) => {
   if (mbNos.length === 0) return
@@ -65,6 +74,19 @@ const fetchSubCurrencies = async (mbNos: number[]) => {
     const map: Record<number, string> = {}
     for (const [k, v] of Object.entries(json.data)) map[Number(k)] = String(v)
     subCurrencyByMbNo.value = map
+  }
+}
+
+const fetchCountries = async (mbNos: number[]) => {
+  if (mbNos.length === 0) return
+  const res = await authFetch(`${searchServerUrl}/api/spPcbPartnerOrders/partnerCountries`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ mbNos }),
+  })
+  const json = await res.json()
+  if (json.result && json.data) {
+    const map: Record<number, string> = {}
+    for (const [k, v] of Object.entries(json.data)) map[Number(k)] = String(v)
+    countryByMbNo.value = map
   }
 }
 
@@ -102,7 +124,7 @@ const fetchPartners = async () => {
 
     partners.value = list
     const ids = list.map(p => Number(p.mb_no))
-    await Promise.all([fetchCurrencies(ids), fetchSubCurrencies(ids)])
+    await Promise.all([fetchCurrencies(ids), fetchSubCurrencies(ids), fetchCountries(ids)])
   } catch (e) {
     showToast(e instanceof Error ? e.message : '협력사 목록 로딩에 실패했습니다.', 'error')
   } finally {
@@ -152,6 +174,28 @@ const setSubCurrency = async (mbNo: string | number, ccy: '' | 'USD' | 'CNY') =>
   }
 }
 
+// 소재 국가 설정 (''=미지정, KR/CN)
+const setCountry = async (mbNo: string | number, country: Country) => {
+  const id = Number(mbNo)
+  if (countrySaving.value.has(id) || (countryOf(id) ?? '') === country) return
+  const s = new Set(countrySaving.value); s.add(id); countrySaving.value = s
+  try {
+    const res = await authFetch(`${searchServerUrl}/api/spPcbPartnerOrders/partner/${id}/country`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ country }),
+    })
+    const json = await res.json()
+    if (json.result) {
+      const map = { ...countryByMbNo.value }
+      if (country) map[id] = country; else delete map[id]
+      countryByMbNo.value = map
+    } else showToast(json.message || '국가 변경에 실패했습니다.', 'error')
+  } catch (e) {
+    showToast(e instanceof Error ? e.message : '국가 변경에 실패했습니다.', 'error')
+  } finally {
+    const s2 = new Set(countrySaving.value); s2.delete(id); countrySaving.value = s2
+  }
+}
+
 // 세그먼트 버튼 색 — 활성 통화별
 const ccyActiveClass = (c: string): string => {
   if (c === 'USD') return 'bg-emerald-500 text-white'
@@ -159,7 +203,12 @@ const ccyActiveClass = (c: string): string => {
   if (c === 'KRW') return 'bg-indigo-500 text-white'
   return 'bg-gray-400 text-white' // 없음
 }
-const inactiveClass = 'bg-white text-gray-500 hover:bg-gray-50 dark:bg-gray-800 dark:text-gray-300 dark:hover:bg-white/5'
+const countryActiveClass = (c: string): string => {
+  if (c === 'KR') return 'bg-sky-500 text-white'
+  if (c === 'CN') return 'bg-rose-500 text-white'
+  return 'bg-gray-400 text-white' // 미지정
+}
+const inactiveClass ='bg-white text-gray-500 hover:bg-gray-50 dark:bg-gray-800 dark:text-gray-300 dark:hover:bg-white/5'
 </script>
 
 <template>
@@ -170,6 +219,7 @@ const inactiveClass = 'bg-white text-gray-500 hover:bg-gray-50 dark:bg-gray-800 
         PCB 협력사별 거래 통화를 지정합니다. <b>관리자와의 결제 통화</b>(KRW/USD/CNY)는 관리자↔이 협력사 견적·발주의 정본 통화입니다.
         <b>입력 통화</b>를 결제 통화와 다르게 두면 협력사가 그 통화로 입력하고 제출 시 결제 통화로 환산·박제됩니다(원본 보존).
         마스터딜러↔하위 협력사 결제 통화는 ‘마스터딜러 소속’ 화면에서 별도로 설정합니다.
+        <b>소재 국가</b>는 통화 결정의 힌트이자, 같은 국가끼리의 거래(예: 마스터딜러(중국)↔협력사(중국))를 국내 물류로 구분하는 데 쓰입니다.
       </p>
 
       <div class="mb-3 flex items-center gap-3">
@@ -180,7 +230,7 @@ const inactiveClass = 'bg-white text-gray-500 hover:bg-gray-50 dark:bg-gray-800 
           class="w-64 rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm text-gray-900 dark:border-gray-600 dark:bg-gray-800 dark:text-white"
         />
         <span class="text-xs text-gray-500 dark:text-gray-400">
-          전체 {{ partners.length }} · USD {{ usdCount }} · CNY {{ cnyCount }} · 입력통화 {{ inputCount }}
+          전체 {{ partners.length }} · USD {{ usdCount }} · CNY {{ cnyCount }} · 입력통화 {{ inputCount }} · 한국 {{ krCount }} · 중국 {{ cnCount }}
         </span>
       </div>
 
@@ -192,6 +242,7 @@ const inactiveClass = 'bg-white text-gray-500 hover:bg-gray-50 dark:bg-gray-800 
               <tr class="border-b border-gray-200 text-left text-xs text-gray-500 dark:border-gray-700 dark:text-gray-400">
                 <th class="px-4 py-2 font-medium">협력사</th>
                 <th class="px-4 py-2 font-medium">담당자 · 이메일</th>
+                <th class="px-4 py-2 font-medium w-44 text-center">소재 국가</th>
                 <th class="px-4 py-2 font-medium w-48 text-center">관리자와 결제 통화</th>
                 <th class="px-4 py-2 font-medium w-44 text-center">입력 통화</th>
               </tr>
@@ -217,10 +268,23 @@ const inactiveClass = 'bg-white text-gray-500 hover:bg-gray-50 dark:bg-gray-800 
                 <td class="px-4 py-2 text-center">
                   <div class="inline-flex overflow-hidden rounded border border-gray-300 dark:border-gray-600">
                     <button
+                      v-for="c in COUNTRY_OPTIONS"
+                      :key="c || 'none'"
+                      type="button"
+                      class="whitespace-nowrap px-2.5 py-1 text-xs font-semibold transition-colors disabled:opacity-50"
+                      :class="(countryOf(p.mb_no) ?? '') === c ? countryActiveClass(c) : inactiveClass"
+                      :disabled="countrySaving.has(Number(p.mb_no))"
+                      @click="setCountry(p.mb_no, c)"
+                    >{{ countryLabel(c) }}</button>
+                  </div>
+                </td>
+                <td class="px-4 py-2 text-center">
+                  <div class="inline-flex overflow-hidden rounded border border-gray-300 dark:border-gray-600">
+                    <button
                       v-for="c in CCY_OPTIONS"
                       :key="c"
                       type="button"
-                      class="px-2.5 py-1 text-xs font-semibold transition-colors disabled:opacity-50"
+                      class="whitespace-nowrap px-2.5 py-1 text-xs font-semibold transition-colors disabled:opacity-50"
                       :class="currencyOf(p.mb_no) === c ? ccyActiveClass(c) : inactiveClass"
                       :disabled="currencySaving.has(Number(p.mb_no))"
                       @click="setCurrency(p.mb_no, c)"
@@ -233,7 +297,7 @@ const inactiveClass = 'bg-white text-gray-500 hover:bg-gray-50 dark:bg-gray-800 
                       v-for="c in INPUT_OPTIONS"
                       :key="c || 'none'"
                       type="button"
-                      class="px-2.5 py-1 text-xs font-semibold transition-colors disabled:opacity-50"
+                      class="whitespace-nowrap px-2.5 py-1 text-xs font-semibold transition-colors disabled:opacity-50"
                       :class="(subCurrencyOf(p.mb_no) ?? '') === c ? ccyActiveClass(c) : inactiveClass"
                       :disabled="subCurrencySaving.has(Number(p.mb_no))"
                       @click="setSubCurrency(p.mb_no, c)"
@@ -242,7 +306,7 @@ const inactiveClass = 'bg-white text-gray-500 hover:bg-gray-50 dark:bg-gray-800 
                 </td>
               </tr>
               <tr v-if="filtered.length === 0">
-                <td colspan="4" class="px-4 py-10 text-center text-sm text-gray-400">
+                <td colspan="5" class="px-4 py-10 text-center text-sm text-gray-400">
                   {{ search ? '검색 결과가 없습니다.' : '협력사가 없습니다.' }}
                 </td>
               </tr>
