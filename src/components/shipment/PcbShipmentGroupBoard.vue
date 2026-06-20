@@ -9,6 +9,8 @@ import {
   createGroupShipment,
   reassignGroupShipmentDocs,
   deleteGroupShipment,
+  deleteShipmentGroup,
+  removeGroupOrder,
   type ShipmentGroupBoard,
 } from '../../services/shipmentService'
 import type { ProtoData, ProtoRole } from '../../views/Shipment.types'
@@ -18,7 +20,7 @@ import { resolveFileName } from '../../types/pcbCart'
 // 선적 그룹 보드 — 멤버 발주서(여러 견적건)를 물리 선적(1~N)에 배정해 6단계로 진행한다.
 // 구조 작업(선적 생성/배정/삭제)은 보내는측만. 6단계 진행 패널(ShipmentPanel)은 BOM/PCB 공용.
 const props = defineProps<{ groupId: number }>()
-const emit = defineEmits<{ changed: [] }>()
+const emit = defineEmits<{ changed: []; deleted: [] }>()
 
 const { role, user } = useCurrentUser()
 const { showToast } = useToast()
@@ -130,6 +132,36 @@ const removeShipment = async (shipmentId: number | null) => {
   }
 }
 
+// 그룹 통째 해제 — 묶인 발주서 전부 미배치 풀로 복귀 (선적 0건일 때만, 보내는측)
+const dissolveGroup = async () => {
+  if (busy.value || shipments.value.length > 0) return
+  if (!confirm(`이 그룹을 해제합니다. 묶인 발주서 ${docs.value.length}건이 미배치로 돌아갑니다.`)) return
+  busy.value = true
+  try {
+    await deleteShipmentGroup(props.groupId)
+    emit('deleted')
+  } catch (e) {
+    showToast((e as Error).message || '그룹 해제에 실패했습니다', 'error')
+  } finally {
+    busy.value = false
+  }
+}
+
+// 발주서 1건만 그룹에서 빼기 — 미배치 풀로 복귀 (보내는측)
+const removeFromGroup = async (docId: number) => {
+  if (busy.value) return
+  busy.value = true
+  try {
+    await removeGroupOrder(props.groupId, docId)
+    await load()
+    emit('changed')
+  } catch (e) {
+    showToast((e as Error).message || '발주서 제거에 실패했습니다', 'error')
+  } finally {
+    busy.value = false
+  }
+}
+
 // 패널 저장 시 해당 선적만 in-place 패치 — 형제 카드 미저장 입력/배정 보존
 const onShipmentSaved = (updated: ProtoData) => {
   if (!board.value) return
@@ -159,14 +191,26 @@ const onShipmentSaved = (updated: ProtoData) => {
             {{ senderLabel }} → {{ receiverLabel }} · 견적건 {{ group.memberCount }} · 선적 {{ group.shipmentCount }}
           </p>
         </div>
-        <span
-          class="text-[11px] font-medium px-2 py-1 rounded-full shrink-0"
-          :class="forcedRole === 'ADMIN'
-            ? 'bg-indigo-100 text-indigo-700 dark:bg-indigo-900/40 dark:text-indigo-300'
-            : 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300'"
-        >
-          내 역할: {{ forcedRole === 'ADMIN' ? '받는측(관리자측)' : '보내는측(협력사측)' }}
-        </span>
+        <div class="flex items-center gap-2 shrink-0">
+          <span
+            class="text-[11px] font-medium px-2 py-1 rounded-full"
+            :class="forcedRole === 'ADMIN'
+              ? 'bg-indigo-100 text-indigo-700 dark:bg-indigo-900/40 dark:text-indigo-300'
+              : 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300'"
+          >
+            내 역할: {{ forcedRole === 'ADMIN' ? '받는측(관리자측)' : '보내는측(협력사측)' }}
+          </span>
+          <button
+            v-if="canManage"
+            class="text-[11px] font-medium px-2 py-1 rounded-lg border cursor-pointer disabled:cursor-not-allowed"
+            :class="shipments.length === 0
+              ? 'border-red-200 text-red-600 hover:bg-red-50 dark:border-red-800/60 dark:text-red-400 dark:hover:bg-red-900/20'
+              : 'border-gray-200 text-gray-300 dark:border-gray-700 dark:text-gray-600'"
+            :disabled="busy || shipments.length > 0"
+            :title="shipments.length > 0 ? '선적이 있어 해제할 수 없습니다. 먼저 아래 선적을 삭제하세요.' : '그룹을 해제하고 묶인 발주서를 미배치로 되돌립니다'"
+            @click="dissolveGroup"
+          >그룹 해제</button>
+        </div>
       </div>
 
       <!-- 미배정 발주서 풀 -->
@@ -204,6 +248,13 @@ const onShipmentSaved = (updated: ProtoData) => {
             />
             <span class="truncate">{{ docName(d) }}</span>
             <span class="text-[10px] text-gray-400 shrink-0">{{ d.partnerCompanyName || d.partnerName }}</span>
+            <button
+              v-if="canManage"
+              class="ml-auto shrink-0 text-[10px] text-gray-400 hover:text-red-600 dark:hover:text-red-400 cursor-pointer"
+              :disabled="busy"
+              title="그룹에서 빼기 (미배치로)"
+              @click="removeFromGroup(d.id)"
+            >그룹에서 빼기</button>
           </li>
         </ul>
       </div>

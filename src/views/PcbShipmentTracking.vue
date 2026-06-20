@@ -111,6 +111,10 @@ const createGroup = async () => {
 // ───────────── 선택 ─────────────
 const selectedGroupId = ref<number | null>(null)
 const onBoardChanged = () => fetchAll()
+const onGroupDeleted = () => {
+  selectedGroupId.value = null
+  fetchAll()
+}
 
 onMounted(fetchAll)
 </script>
@@ -252,6 +256,7 @@ onMounted(fetchAll)
           :key="selectedGroupId"
           :group-id="selectedGroupId"
           @changed="onBoardChanged"
+          @deleted="onGroupDeleted"
         />
       </div>
     </div>
