@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, computed, onMounted } from 'vue'
+import { ref, computed, watch, onMounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import moment from 'moment'
 import { authFetch } from '../services/fetchService'
@@ -67,6 +67,7 @@ const isDirectProcessed = computed(() => detail.value?.it24 === '견적완료' &
 const selectModalOpen = ref(false)
 const selectTarget = ref<PcbPartnerOrderRow | null>(null)
 const sellPriceInput = ref('')
+const marginInput = ref('')
 const exchangeRateInput = ref('')
 const selecting = ref(false)
 
@@ -90,6 +91,37 @@ const formatRateInput = () => {
   const num = parseFloat(exchangeRateInput.value.replace(/[^0-9.]/g, ''))
   exchangeRateInput.value = num > 0 ? num.toLocaleString('en-US', { maximumFractionDigits: 2 }) : ''
 }
+
+// 원가(마진 기준값): KRW=견적가, 외화=환산 견적가(환율 입력 후). 마진율↔판매가 양방향 환산의 기준.
+const selectBaseCost = computed<number | null>(() => {
+  if (!selectTarget.value) return null
+  if (selectIsNonKrw.value) return selectConvertedKrw.value
+  return selectTarget.value.price ?? null
+})
+// 마진율 → 판매가 (원 단위 반올림). 마진 비었으면 판매가 유지.
+const syncSellFromMargin = () => {
+  const base = selectBaseCost.value
+  if (base == null || base <= 0) return
+  const m = parseFloat(marginInput.value.replace(/[^0-9.\-]/g, ''))
+  if (isNaN(m)) return
+  sellPriceInput.value = Math.round(base * (1 + m / 100)).toLocaleString('ko-KR')
+}
+// 판매가 → 적용 마진율 역산 (소수 1자리). 프로그램적 set은 input 이벤트를 안 일으켜 핑퐁 없음.
+const syncMarginFromSell = () => {
+  const base = selectBaseCost.value
+  if (base == null || base <= 0) { marginInput.value = ''; return }
+  const sell = Number(sellPriceInput.value.replace(/[^0-9]/g, ''))
+  if (!sell) { marginInput.value = ''; return }
+  marginInput.value = String(Math.round((sell / base - 1) * 1000) / 10)
+}
+const formatMarginInput = () => {
+  const m = parseFloat(marginInput.value.replace(/[^0-9.\-]/g, ''))
+  marginInput.value = isNaN(m) ? '' : String(Math.round(m * 10) / 10)
+}
+// 외화: 환율 변경으로 환산 견적가가 바뀌면 마진율 기준으로 판매가 재계산
+watch(selectConvertedKrw, () => {
+  if (selectModalOpen.value && marginInput.value.trim() !== '') syncSellFromMargin()
+})
 const fetchExchangeRate = async () => {
   try {
     const res = await authFetch(`${searchServerUrl}/api/exchangeRate/rate?from=${selectCcy.value}&to=KRW`)
@@ -102,6 +134,7 @@ const fetchExchangeRate = async () => {
 
 const openSelectModal = (po: PcbPartnerOrderRow) => {
   selectTarget.value = po
+  marginInput.value = ''
   if (po.currency && po.currency !== 'KRW') {
     // 외화 견적: 환율 자동조회 prefill → 관리자 확정. 판매가는 환산가+마진으로 직접 입력.
     exchangeRateInput.value = ''
@@ -109,6 +142,7 @@ const openSelectModal = (po: PcbPartnerOrderRow) => {
     fetchExchangeRate()
   } else {
     sellPriceInput.value = po.price != null ? po.price.toLocaleString('ko-KR') : ''
+    syncMarginFromSell() // 판매가=견적가 프리필 → 마진율 0% 표시
   }
   selectModalOpen.value = true
 }
@@ -1033,11 +1067,26 @@ const requestRow = computed(() => {
             </div>
           </template>
         </dl>
+        <div class="mb-3 flex items-center gap-2">
+          <label class="w-24 shrink-0 text-xs text-gray-500 dark:text-gray-400">마진율(%)</label>
+          <input
+            v-model="marginInput"
+            @input="syncSellFromMargin"
+            @blur="formatMarginInput"
+            type="text"
+            inputmode="decimal"
+            placeholder="예: 15"
+            :disabled="selectBaseCost == null"
+            class="w-28 rounded-lg border border-gray-200 bg-white px-2 py-1 text-right text-sm tabular-nums text-gray-900 disabled:opacity-50 dark:border-gray-600 dark:bg-gray-700 dark:text-white"
+          />
+          <span class="text-xs text-gray-400">원가 {{ selectBaseCost != null ? selectBaseCost.toLocaleString('ko-KR') + '원' : '환율 입력 필요' }}</span>
+        </div>
         <label class="mb-1 block text-xs text-gray-500 dark:text-gray-400">
           판매가(원) — {{ selectIsNonKrw ? '환산 견적가에 마진 반영' : '마진 반영 최종 견적가' }}
         </label>
         <input
           v-model="sellPriceInput"
+          @input="syncMarginFromSell"
           @blur="formatSellPriceInput"
           type="text"
           inputmode="numeric"
