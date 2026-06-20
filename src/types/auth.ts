@@ -1,4 +1,5 @@
 import 'vue-router'
+import type { AppMode } from '../composables/useAppMode'
 
 export type MemberType = '' | '기업' | '파트너' | '일반' | 'MASTER_DEALER'
 
@@ -27,6 +28,20 @@ export const ROLE_DEFAULT_ROUTE: Record<UserRole, string> = {
   MASTER_DEALER: '/rfq-history',
   PARTNER: '/rfq-history',
   GENERAL: '/access-denied',
+}
+
+// 역할 + 앱 모드(BOM/PCB)를 함께 반영한 기본 경로.
+// 첫 진입/기본 리다이렉트가 마지막 모드를 기억하도록 하는 단일 소스.
+export function defaultRouteFor(role: UserRole, mode: AppMode): string {
+  switch (role) {
+    case 'ADMIN':
+      return mode === 'PCB' ? '/pcb-review' : '/bom-review'
+    case 'MASTER_DEALER':
+    case 'PARTNER':
+      return mode === 'PCB' ? '/pcb-rfq-history' : '/rfq-history'
+    default:
+      return '/access-denied'
+  }
 }
 
 declare module 'vue-router' {

@@ -2,7 +2,8 @@ import { createRouter, createWebHistory } from 'vue-router'
 import DefaultLayout from '../layouts/DefaultLayout.vue'
 import { ensureAuth } from '../services/authService'
 import { useCurrentUser } from '../composables/useCurrentUser'
-import { ROLE_DEFAULT_ROUTE } from '../types/auth'
+import { useAppMode } from '../composables/useAppMode'
+import { defaultRouteFor } from '../types/auth'
 
 const router = createRouter({
   history: createWebHistory('/smartbom/'),
@@ -17,8 +18,15 @@ const router = createRouter({
       component: DefaultLayout,
       children: [
         {
+          // 첫 진입: 마지막 앱 모드(BOM/PCB) + 역할에 맞는 기본 화면으로.
+          // 토큰 미확보(새 탭) 시점엔 역할이 GENERAL → /access-denied 로 가지만,
+          // beforeEach 의 ensureAuth 이후 역할이 확정되어 올바른 화면으로 재교정된다.
           path: '',
-          redirect: '/bom-review',
+          redirect: () => {
+            const { role } = useCurrentUser()
+            const { mode } = useAppMode()
+            return defaultRouteFor(role.value, mode.value)
+          },
         },
         {
           path: 'bom-review',
@@ -203,18 +211,28 @@ router.beforeEach(async (to) => {
 
   const { role, loadUser } = useCurrentUser()
   loadUser()
+  const { mode } = useAppMode()
 
   if (to.name === 'AccessDenied') {
-    return role.value === 'GENERAL' ? true : { path: ROLE_DEFAULT_ROUTE[role.value], replace: true }
+    return role.value === 'GENERAL' ? true : { path: defaultRouteFor(role.value, mode.value), replace: true }
   }
 
   const requiredRoles = to.meta.requiredRoles
   if (!requiredRoles || requiredRoles.length === 0) {
-    return { path: ROLE_DEFAULT_ROUTE[role.value], replace: true }
+    return { path: defaultRouteFor(role.value, mode.value), replace: true }
   }
   if (requiredRoles.includes(role.value)) return true
 
-  return { path: ROLE_DEFAULT_ROUTE[role.value], replace: true }
+  return { path: defaultRouteFor(role.value, mode.value), replace: true }
+})
+
+// 라우트 → 앱 모드 동기화: 어떤 경로로 진입하든(첫 진입·새로고침·북마크) 실제 페이지와
+// TopBar 칩/SideNav 메뉴의 모드가 어긋나지 않도록 현재 경로 기준으로 모드를 재교정한다.
+router.afterEach((to) => {
+  const { setMode } = useAppMode()
+  if (to.path.startsWith('/settings')) return // 설정은 모드 무관 — 유지
+  if (to.path.startsWith('/pcb-')) setMode('PCB')
+  else if (to.name && to.name !== 'AccessDenied' && to.name !== 'NotFound') setMode('BOM')
 })
 
 export default router

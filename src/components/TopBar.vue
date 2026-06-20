@@ -4,6 +4,7 @@ import { useRouter, useRoute } from 'vue-router'
 import { useDarkMode } from '../composables/useDarkMode'
 import { useCurrentUser } from '../composables/useCurrentUser'
 import { useAppMode, type AppMode } from '../composables/useAppMode'
+import { defaultRouteFor } from '../types/auth'
 
 const router = useRouter()
 const route = useRoute()
@@ -12,21 +13,11 @@ const { isDark, toggleDark } = useDarkMode()
 const { user, loadUser, logout, role } = useCurrentUser()
 const { mode, setMode } = useAppMode()
 
-// 역할별 모드 기본 경로 — 협력사는 관리자 전용 화면 대신 자기 화면으로
-const MODE_DEFAULT_PATH: Record<AppMode, string> = {
-  BOM: '/bom-review',
-  PCB: '/pcb-review',
-}
-const MODE_DEFAULT_PATH_PARTNER: Record<AppMode, string> = {
-  BOM: '/rfq-history',
-  PCB: '/pcb-rfq-history',
-}
-
 function switchMode(next: AppMode) {
   if (mode.value === next) return
   setMode(next)
-  const paths = role.value === 'ADMIN' ? MODE_DEFAULT_PATH : MODE_DEFAULT_PATH_PARTNER
-  router.push(paths[next])
+  // 역할 + 모드 기본 경로(협력사는 관리자 전용 화면 대신 자기 화면으로) — router 와 동일 소스
+  router.push(defaultRouteFor(role.value, next))
 }
 
 const isUserMenuOpen = ref(false)
