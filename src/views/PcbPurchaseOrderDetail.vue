@@ -269,6 +269,30 @@ const submitReorder = async (payload: PcbOrderSubmit) => {
   }
 }
 
+// 하위 발주 취소 — MD 가 본인 재발주를 삭제(백엔드: 발주 주체만, 하위 재발주 남으면 거부).
+// 협력사 변경 = 취소 후 새 협력사 발주. 진행 상태/선적은 백엔드가 정리한다.
+const cancelingSubId = ref<number | null>(null)
+const cancelSubOrder = async (doc: PcbPartnerOrderDoc) => {
+  const shipWarn = doc.shipmentCount > 0 ? `\n진행 중인 선적 ${doc.shipmentCount}건(첨부 포함)도 함께 삭제됩니다.` : ''
+  if (!confirm(`${partnerLabelOf(doc)} 발주를 취소합니다.${shipWarn}\n되돌릴 수 없습니다.`)) return
+  if (cancelingSubId.value != null) return
+  cancelingSubId.value = doc.id
+  try {
+    const res = await authFetch(`${searchServerUrl}/api/spPcbPartnerOrderDocs/${doc.id}`, { method: 'DELETE' })
+    const json: { result: boolean; message?: string } = await res.json()
+    if (!json.result) {
+      showToast(json.message || '발주 취소에 실패했습니다.', 'error')
+      return
+    }
+    showToast(`${partnerLabelOf(doc)} 발주를 취소했습니다.`, 'success')
+    fetchDetail()
+  } catch (e) {
+    showToast(e instanceof Error ? e.message : '발주 취소에 실패했습니다.', 'error')
+  } finally {
+    cancelingSubId.value = null
+  }
+}
+
 onMounted(() => {
   fetchDetail().then(() => {
     if (isInboundForMe.value) {
@@ -464,7 +488,7 @@ const requestRow = computed(() => {
               <th class="px-4 py-2 font-medium w-28">납기일</th>
               <th class="px-4 py-2 font-medium text-center w-28">선적</th>
               <th class="px-4 py-2 font-medium w-28">발주일</th>
-              <th class="px-4 py-2 font-medium w-20 text-center">수정</th>
+              <th class="px-4 py-2 font-medium w-24 text-center">관리</th>
             </tr>
           </thead>
           <tbody class="divide-y divide-violet-100 dark:divide-violet-500/10">
@@ -489,12 +513,20 @@ const requestRow = computed(() => {
                 <span v-else class="text-gray-700 dark:text-gray-300">{{ sub.doneCount }}/{{ sub.shipmentCount }} 완료</span>
               </td>
               <td class="px-4 py-2 text-gray-500 dark:text-gray-400">{{ sub.writeDate ? moment(sub.writeDate).format('YYYY-MM-DD') : '-' }}</td>
-              <td class="px-4 py-2 text-center">
+              <td class="px-4 py-2 text-center whitespace-nowrap">
                 <button
                   @click="openReorderEditModal(sub)"
                   class="cursor-pointer text-xs text-gray-400 underline hover:text-violet-500 dark:hover:text-violet-400"
                 >
                   수정
+                </button>
+                <span class="mx-1.5 text-gray-300 dark:text-gray-600">·</span>
+                <button
+                  @click="cancelSubOrder(sub)"
+                  :disabled="cancelingSubId === sub.id"
+                  class="cursor-pointer text-xs text-gray-400 underline hover:text-red-500 disabled:opacity-40 dark:hover:text-red-400"
+                >
+                  취소
                 </button>
               </td>
             </tr>
