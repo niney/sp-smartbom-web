@@ -201,7 +201,6 @@ onMounted(fetchOrders)
                   >
                     Q{{ group.itId }}
                   </router-link>
-                  <span class="font-medium text-gray-900 dark:text-white">{{ group.itName || '-' }}</span>
                   <span v-if="resolveFileName(group.file)" class="text-xs text-gray-500 dark:text-gray-400" style="word-break: break-all">
                     {{ resolveFileName(group.file) }}
                   </span>
