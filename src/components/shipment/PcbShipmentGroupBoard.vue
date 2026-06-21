@@ -15,6 +15,7 @@ import {
 } from '../../services/shipmentService'
 import type { ProtoData, ProtoRole } from '../../views/Shipment.types'
 import type { PcbPartnerOrderDoc } from '../../types/pcbPartnerOrderDoc'
+import { destinationLabelOf } from '../../types/pcbPartnerOrderDoc'
 import { resolveFileName } from '../../types/pcbCart'
 
 // 선적 그룹 보드 — 멤버 발주서(여러 견적건)를 물리 선적(1~N)에 배정해 6단계로 진행한다.
@@ -190,7 +191,9 @@ const onShipmentSaved = (updated: ProtoData) => {
             {{ group.title || `${senderLabel} → ${receiverLabel}` }}
           </p>
           <p class="text-[11px] text-gray-500 dark:text-gray-400 m-0 mt-0.5">
-            {{ senderLabel }} → {{ receiverLabel }} · 견적건 {{ group.memberCount }} · 선적 {{ group.shipmentCount }}
+            {{ senderLabel }} → {{ receiverLabel }}
+            <span v-if="group.destinationCountry" class="ml-0.5 rounded bg-teal-100 px-1 py-0.5 text-[10px] font-medium text-teal-700 dark:bg-teal-900/40 dark:text-teal-300" title="직송 목적지">{{ destinationLabelOf(group.destinationCountry) }}</span>
+            · 견적건 {{ group.memberCount }} · 선적 {{ group.shipmentCount }}
           </p>
         </div>
         <div class="flex items-center gap-2 shrink-0">
@@ -253,6 +256,7 @@ const onShipmentSaved = (updated: ProtoData) => {
             />
             -->
             <span class="truncate">{{ docName(d) }}</span>
+            <span v-if="d.destinationCountry" class="shrink-0 rounded-full bg-teal-100 px-1.5 py-0.5 text-[10px] font-medium text-teal-700 dark:bg-teal-900/40 dark:text-teal-300" title="직송 목적지">{{ destinationLabelOf(d.destinationCountry) }}</span>
             <span class="text-[10px] text-gray-400 shrink-0">{{ d.partnerCompanyName || d.partnerName }}</span>
             <button
               v-if="canManage"

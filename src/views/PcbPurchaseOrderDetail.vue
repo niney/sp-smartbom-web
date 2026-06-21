@@ -665,6 +665,7 @@ const requestRow = computed(() => {
       :input-currency="reorderModalSubCurrency"
       :krw-accounting="false"
       :initial="reorderModalInitial"
+      :locked-destination="order?.destinationCountry || undefined"
       :submitting="reordering"
       @close="reorderModalOpen = false"
       @submit="submitReorder"

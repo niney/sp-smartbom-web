@@ -6,7 +6,7 @@ import ToastMessage from '../components/ui/ToastMessage.vue'
 import PcbShipmentGroupBoard from '../components/shipment/PcbShipmentGroupBoard.vue'
 import { resolveFileName } from '../types/pcbCart'
 import type { PcbPartnerOrderDoc } from '../types/pcbPartnerOrderDoc'
-import { senderLabelOf } from '../types/pcbPartnerOrderDoc'
+import { senderLabelOf, destinationLabelOf } from '../types/pcbPartnerOrderDoc'
 import {
   getShipmentGroups,
   getRelayShipmentGroups,
@@ -227,6 +227,7 @@ watch(
               >
                 <input type="checkbox" :checked="poolSelected.has(d.id)" :disabled="!isShippable(d)" class="cursor-pointer" @click.stop="togglePool(d.id)" />
                 <span class="flex-1 min-w-0 truncate text-gray-800 dark:text-gray-100">{{ poolDocName(d) }}</span>
+                <span v-if="d.destinationCountry" class="shrink-0 rounded-full bg-teal-100 px-1.5 py-0.5 text-[10px] font-medium text-teal-700 dark:bg-teal-900/40 dark:text-teal-300" title="직송 목적지">{{ destinationLabelOf(d.destinationCountry) }}</span>
                 <span v-if="!isShippable(d)" class="shrink-0 rounded-full bg-amber-100 px-1.5 py-0.5 text-[10px] font-medium text-amber-700 dark:bg-amber-900/40 dark:text-amber-300">{{ notReadyBadge }}</span>
                 <span class="text-[10px] text-gray-400 dark:text-gray-500 shrink-0">→ {{ poolReceiverLabel(d) }}</span>
               </li>
@@ -273,6 +274,7 @@ watch(
             >
               <div class="flex items-center gap-2">
                 <span class="flex-1 min-w-0 truncate text-xs font-semibold text-gray-800 dark:text-gray-100">{{ groupTitleText(g) }}</span>
+                <span v-if="g.destinationCountry" class="shrink-0 rounded-full bg-teal-100 px-1.5 py-0.5 text-[10px] font-medium text-teal-700 dark:bg-teal-900/40 dark:text-teal-300" title="직송 목적지">{{ destinationLabelOf(g.destinationCountry) }}</span>
                 <span class="shrink-0 rounded-full px-1.5 py-0.5 text-[10px] font-medium" :class="statusBadgeClass(g.status)">{{ g.status }}</span>
                 <span v-if="g.myTurn" class="shrink-0 rounded-full bg-indigo-600 px-1.5 py-0.5 text-[10px] font-semibold text-white dark:bg-indigo-500" title="처리할 차례">⚡ 내 차례</span>
               </div>
@@ -297,6 +299,7 @@ watch(
             >
               <div class="flex items-center gap-2">
                 <span class="flex-1 min-w-0 truncate text-xs font-semibold text-gray-800 dark:text-gray-100">{{ groupTitleText(g) }}</span>
+                <span v-if="g.destinationCountry" class="shrink-0 rounded-full bg-teal-100 px-1.5 py-0.5 text-[10px] font-medium text-teal-700 dark:bg-teal-900/40 dark:text-teal-300" title="직송 목적지">{{ destinationLabelOf(g.destinationCountry) }}</span>
                 <span class="shrink-0 rounded-full px-1.5 py-0.5 text-[10px] font-medium" :class="statusBadgeClass(g.status)">{{ g.status }}</span>
                 <span v-if="g.myTurn" class="shrink-0 rounded-full bg-indigo-600 px-1.5 py-0.5 text-[10px] font-semibold text-white dark:bg-indigo-500" title="처리할 차례">⚡ 내 차례</span>
               </div>
@@ -322,6 +325,7 @@ watch(
             >
               <div class="flex items-center gap-2">
                 <span class="flex-1 min-w-0 truncate text-xs font-semibold text-gray-800 dark:text-gray-100">{{ groupTitleText(g) }}</span>
+                <span v-if="g.destinationCountry" class="shrink-0 rounded-full bg-teal-100 px-1.5 py-0.5 text-[10px] font-medium text-teal-700 dark:bg-teal-900/40 dark:text-teal-300" title="직송 목적지">{{ destinationLabelOf(g.destinationCountry) }}</span>
                 <span class="shrink-0 rounded-full px-1.5 py-0.5 text-[10px] font-medium" :class="statusBadgeClass(g.status)">{{ g.status }}</span>
                 <span v-if="g.myTurn" class="shrink-0 rounded-full bg-indigo-600 px-1.5 py-0.5 text-[10px] font-semibold text-white dark:bg-indigo-500" title="처리할 차례">⚡ 내 차례</span>
               </div>

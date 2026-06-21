@@ -45,6 +45,7 @@ const props = withDefaults(defineProps<{
   inputCurrency?: string      // 발주 대상 입력통화 설정값 (결제통화와 다르면 입력 토글 노출)
   krwAccounting?: boolean     // 결제통화≠KRW일 때 KRW 환산(order_price) 박제 필요 — 관리자 직접발주 true, MD 재발주 false
   showDestination?: boolean   // 배송 목적지 선택 노출 — 발주 대상이 실제 협력사면 true, 마스터딜러면 false(물류 안 함)
+  lockedDestination?: string  // 관리자가 상위(관리자→MD) 발주서에 지정한 목적지 — 있으면 MD는 못 바꿈(잠금, 강제 상속)
 }>(), {
   // Vue 의 Boolean prop 은 미전달 시 false 가 되므로, 기본 true 를 명시해야 한다.
   krwAccounting: true,
@@ -114,6 +115,9 @@ const DESTINATION_OPTIONS: SelectOption[] = [
   { value: 'CN', label: '🇨🇳 중국' },
   { value: 'VN', label: '🇻🇳 베트남' },
 ]
+// 관리자 지정(잠금) 목적지 라벨
+const lockedLabel = computed(() =>
+  DESTINATION_OPTIONS.find(o => o.value === props.lockedDestination)?.label ?? props.lockedDestination)
 
 const priceInput = ref('')
 const exchangeRateInput = ref('')
@@ -153,7 +157,8 @@ watch(() => props.isOpen, (open) => {
   remitted.value = init?.remitted ?? false
   deliveryDate.value = init?.deliveryDate ?? ''
   memoInput.value = init?.memo ?? ''
-  destination.value = init?.destinationCountry ?? ''
+  // 관리자 지정(상위) 목적지가 있으면 그 값으로 잠금, 없으면 기존/빈값
+  destination.value = props.lockedDestination || (init?.destinationCountry ?? '')
   file.value = null
   errorMsg.value = ''
   convRate.value = null
@@ -336,14 +341,21 @@ const handleSubmit = () => {
 
         <div v-if="showDestination">
           <label class="mb-1 block text-xs text-gray-500 dark:text-gray-400">배송 목적지 — 협력사가 보낼 도착지</label>
+          <div v-if="lockedDestination" class="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800 dark:border-amber-800/60 dark:bg-amber-900/20 dark:text-amber-200">
+            🔒 {{ lockedLabel }} <span class="text-[11px] text-amber-600 dark:text-amber-400">· 관리자 지정 (변경 불가)</span>
+          </div>
           <SelectBox
+            v-else
             :options="DESTINATION_OPTIONS"
             :model-value="destination"
             auto-width
             :disabled="submitting"
             @update:model-value="destination = $event"
           />
-          <p class="mt-1 text-[11px] text-gray-400">지정하면 협력사가 그 국가로 직송(국내 택배/국제 인보이스 자동). 미지정이면 기존 방식(MD 경유/관리자 수취).</p>
+          <p class="mt-1 text-[11px] text-gray-400">
+            <template v-if="lockedDestination">관리자가 지정한 목적지로 직송됩니다.</template>
+            <template v-else>지정하면 협력사가 그 국가로 직송(국내 택배/국제 인보이스 자동). 미지정이면 기존 방식(MD 경유/관리자 수취).</template>
+          </p>
         </div>
 
         <div class="flex items-end gap-3">
