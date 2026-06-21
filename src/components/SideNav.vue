@@ -144,23 +144,30 @@ const isParentActive = (item: MenuItem) => {
   return isActive(item) || (item.children?.some((c) => isActive(c)) ?? false)
 }
 
-// PCB 발주 내역 '내 차례' 배지 — EQ 워크플로에서 현재 사용자가 행동할 발주서 수
+// PCB '내 차례(처리할 것)' 배지 — 메뉴 path 키 카운트 맵(견적/발주/물류 통합). 백엔드 단일 소스.
 const searchServerUrl = import.meta.env.VITE_SEARCH_SERVER_URL
-const pcbMyTurnCount = ref(0)
-const fetchPcbMyTurnCount = async () => {
+const pcbMyTurnCounts = ref<Record<string, number>>({})
+const fetchPcbMyTurnCounts = async () => {
   try {
-    const res = await authFetch(`${searchServerUrl}/api/spPcbPartnerOrderDocs/myTurnCount`)
-    const json: { result: boolean; data?: number } = await res.json()
-    pcbMyTurnCount.value = json.result && typeof json.data === 'number' ? json.data : 0
+    const res = await authFetch(`${searchServerUrl}/api/pcb/myTurnCounts`)
+    const json: { result: boolean; data?: Record<string, number> } = await res.json()
+    pcbMyTurnCounts.value = json.result && json.data ? json.data : {}
   } catch {
-    pcbMyTurnCount.value = 0
+    pcbMyTurnCounts.value = {}
   }
+}
+// 메뉴 뱃지 수 — 하위(손자) 있는 항목은 합계, 잎은 자기 path 카운트
+const menuBadge = (item: { path: string; children?: { path: string }[] }): number => {
+  if (item.children?.length) {
+    return item.children.reduce((sum, c) => sum + (pcbMyTurnCounts.value[c.path] ?? 0), 0)
+  }
+  return pcbMyTurnCounts.value[item.path] ?? 0
 }
 // PCB 모드 진입·라우트 변경(전이 후 재집계) 시 갱신
 watch(
   () => [mode.value, route.path] as const,
   () => {
-    if (mode.value === 'PCB') fetchPcbMyTurnCount()
+    if (mode.value === 'PCB') fetchPcbMyTurnCounts()
   },
   { immediate: true },
 )
@@ -203,9 +210,9 @@ watch(
                   <font-awesome-icon :icon="child.icon" class="h-3.5 w-3.5 shrink-0" />
                   {{ child.name }}
                   <span
-                    v-if="child.path === '/pcb-purchase-order-history' && pcbMyTurnCount > 0"
+                    v-if="menuBadge(child) > 0"
                     class="ml-auto rounded-full bg-indigo-600 px-1.5 py-0.5 text-[11px] font-semibold leading-none text-white"
-                  >{{ pcbMyTurnCount }}</span>
+                  >{{ menuBadge(child) }}</span>
                 </router-link>
 
                 <!-- 3단계 하위 (예: 물류/선적 > 입고/출고) -->
@@ -220,6 +227,10 @@ watch(
                     >
                       <font-awesome-icon :icon="gc.icon" class="h-3.5 w-3.5 shrink-0" />
                       {{ gc.name }}
+                      <span
+                        v-if="menuBadge(gc) > 0"
+                        class="ml-auto rounded-full bg-indigo-600 px-1.5 py-0.5 text-[11px] font-semibold leading-none text-white"
+                      >{{ menuBadge(gc) }}</span>
                     </router-link>
                   </li>
                 </ul>
