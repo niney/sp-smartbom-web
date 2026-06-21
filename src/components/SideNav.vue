@@ -59,7 +59,7 @@ const pcbMenuItems: MenuItem[] = [
     icon: 'truck',
     roles: ['ADMIN'],
     children: [
-      { name: 'PCB 주문내역', path: '/pcb-shop-order', icon: 'file-invoice', roles: ['ADMIN'] },
+      { name: 'PCB 주문 현황', path: '/pcb-shop-order', icon: 'file-invoice', roles: ['ADMIN'] },
       { name: 'PCB 발주 내역', path: '/pcb-purchase-order-history', icon: 'clipboard-list', roles: ['ADMIN', 'MASTER_DEALER', 'PARTNER'] },
       { name: '물류/선적', path: '/pcb-shipment-tracking', icon: 'ship', roles: ['ADMIN', 'MASTER_DEALER', 'PARTNER'] },
     ],

@@ -73,6 +73,7 @@ interface SelectedRfqGroup {
   mqty: string | null
   latestWriteDate: string | null
   partnerOrders: SelectedPartnerOrder[]
+  purchaseStatus?: string | null // 관리자 발주 상태(parent=0). null=미발주
 }
 
 const orders = ref<G5ShopOrder[]>([])
@@ -301,7 +302,7 @@ onMounted(() => {
   <div class="p-6">
     <div class="flex items-center justify-between mb-6">
       <div class="flex items-center gap-3">
-        <h1 class="text-2xl font-bold text-gray-900 dark:text-white">PCB 발주</h1>
+        <h1 class="text-2xl font-bold text-gray-900 dark:text-white">PCB 주문 현황</h1>
         <span class="rounded-md bg-cyan-50 px-2 py-0.5 text-xs font-semibold text-cyan-700 dark:bg-cyan-500/15 dark:text-cyan-400">
           PCB
         </span>
@@ -340,12 +341,13 @@ onMounted(() => {
               <th class="px-4 py-3 font-medium w-40">선정 협력사</th>
               <th class="px-4 py-3 font-medium text-right w-32">견적가</th>
               <th class="px-4 py-3 font-medium w-28">접수일</th>
+              <th class="px-4 py-3 font-medium w-24">발주</th>
               <th class="px-4 py-3 font-medium w-40">작업</th>
             </tr>
           </thead>
           <tbody class="divide-y divide-gray-100 dark:divide-gray-700">
             <tr v-if="selectedLoading">
-              <td colspan="7" class="px-4 py-8 text-center text-gray-400">불러오는 중...</td>
+              <td colspan="8" class="px-4 py-8 text-center text-gray-400">불러오는 중...</td>
             </tr>
             <tr
               v-else
@@ -366,6 +368,10 @@ onMounted(() => {
               </td>
               <td class="px-4 py-2.5 text-right tabular-nums text-gray-900 dark:text-white">{{ groupQuotePrice(g) }}</td>
               <td class="px-4 py-2.5 text-gray-500 dark:text-gray-400">{{ formatDate(g.latestWriteDate ?? '') }}</td>
+              <td class="px-4 py-2.5">
+                <span v-if="g.purchaseStatus" class="inline-block whitespace-nowrap rounded-full px-2.5 py-0.5 text-xs font-medium" :class="statusStyle(g.purchaseStatus)">{{ g.purchaseStatus }}</span>
+                <span v-else class="inline-block whitespace-nowrap rounded-full bg-gray-100 px-2.5 py-0.5 text-xs font-medium text-gray-500 dark:bg-gray-700 dark:text-gray-400">미발주</span>
+              </td>
               <td class="px-4 py-2.5">
                 <div class="flex gap-1">
                   <button @click="router.push({ name: 'PcbReviewDetail', params: { itId: g.itId } })" class="cursor-pointer whitespace-nowrap rounded-lg border border-gray-200 px-3 py-1 text-xs font-medium text-gray-600 hover:bg-gray-50 dark:border-gray-600 dark:text-gray-400 dark:hover:bg-gray-700">상세보기</button>
