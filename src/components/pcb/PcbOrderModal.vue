@@ -17,6 +17,7 @@ export interface PcbOrderInitial {
   remitted: boolean
   deliveryDate: string | null // YYYY-MM-DD
   memo: string | null
+  destinationCountry?: string | null // 배송 목적지 국가 (기존 발주 수정 시 프리필)
 }
 
 export interface PcbOrderSubmit {
@@ -29,6 +30,7 @@ export interface PcbOrderSubmit {
   remitted: boolean
   deliveryDate: string // '' = 미지정
   memo: string
+  destinationCountry?: string // 배송 목적지 국가 (KR/CN/VN). 발주 대상이 마스터딜러면 미포함.
   file: File | null
 }
 
@@ -42,9 +44,11 @@ const props = withDefaults(defineProps<{
   settlementCurrency?: string // 발주 결제통화(링크) 'KRW'(기본) | 'USD' | 'CNY'
   inputCurrency?: string      // 발주 대상 입력통화 설정값 (결제통화와 다르면 입력 토글 노출)
   krwAccounting?: boolean     // 결제통화≠KRW일 때 KRW 환산(order_price) 박제 필요 — 관리자 직접발주 true, MD 재발주 false
+  showDestination?: boolean   // 배송 목적지 선택 노출 — 발주 대상이 실제 협력사면 true, 마스터딜러면 false(물류 안 함)
 }>(), {
-  // Vue 의 Boolean prop 은 미전달 시 false 가 되므로, 기본 true(관리자 직접발주)를 명시해야 한다.
+  // Vue 의 Boolean prop 은 미전달 시 false 가 되므로, 기본 true 를 명시해야 한다.
   krwAccounting: true,
+  showDestination: true,
 })
 
 type Ccy = 'KRW' | 'USD' | 'CNY'
@@ -103,12 +107,21 @@ const PAYMENT_TERMS_OPTIONS: SelectOption[] = [
   { value: '50% PRE-PAID', label: '50% PRE-PAID' },
 ]
 
+// 배송 목적지(선택) — 지정하면 협력사가 그 국가로 직송. 미지정(빈값)이면 레거시(MD 경유/관리자 수취).
+const DESTINATION_OPTIONS: SelectOption[] = [
+  { value: '', label: '지정 안 함 (MD 경유/관리자 수취)' },
+  { value: 'KR', label: '🇰🇷 한국' },
+  { value: 'CN', label: '🇨🇳 중국' },
+  { value: 'VN', label: '🇻🇳 베트남' },
+]
+
 const priceInput = ref('')
 const exchangeRateInput = ref('')
 const paymentTerms = ref('')
 const remitted = ref(false)
 const deliveryDate = ref('')
 const memoInput = ref('')
+const destination = ref('') // 배송 목적지 (빈=지정 안 함=레거시 MD 경유/관리자 수취)
 const file = ref<File | null>(null)
 const errorMsg = ref('')
 
@@ -140,6 +153,7 @@ watch(() => props.isOpen, (open) => {
   remitted.value = init?.remitted ?? false
   deliveryDate.value = init?.deliveryDate ?? ''
   memoInput.value = init?.memo ?? ''
+  destination.value = init?.destinationCountry ?? ''
   file.value = null
   errorMsg.value = ''
   convRate.value = null
@@ -226,6 +240,7 @@ const handleSubmit = () => {
     remitted: remitted.value,
     deliveryDate: deliveryDate.value,
     memo: memoInput.value,
+    ...(props.showDestination ? { destinationCountry: destination.value } : {}),
     file: file.value,
   })
 }
@@ -317,6 +332,18 @@ const handleSubmit = () => {
             <span class="text-gray-500 dark:text-gray-400">환산 발주가: </span>
             <span class="font-medium tabular-nums text-gray-900 dark:text-white">{{ convertedKrw != null ? convertedKrw.toLocaleString('ko-KR') + '원' : '-' }}</span>
           </div>
+        </div>
+
+        <div v-if="showDestination">
+          <label class="mb-1 block text-xs text-gray-500 dark:text-gray-400">배송 목적지 — 협력사가 보낼 도착지</label>
+          <SelectBox
+            :options="DESTINATION_OPTIONS"
+            :model-value="destination"
+            auto-width
+            :disabled="submitting"
+            @update:model-value="destination = $event"
+          />
+          <p class="mt-1 text-[11px] text-gray-400">지정하면 협력사가 그 국가로 직송(국내 택배/국제 인보이스 자동). 미지정이면 기존 방식(MD 경유/관리자 수취).</p>
         </div>
 
         <div class="flex items-end gap-3">

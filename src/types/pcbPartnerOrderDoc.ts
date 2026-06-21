@@ -9,6 +9,7 @@ export interface PcbPartnerOrderDoc {
   partnerName: string | null
   parentMbNo: number
   parentCompanyName: string | null
+  destinationCountry?: string | null // 배송 목적지 국가 (KR/CN/VN, 기본 KR)
   pcbPartnerOrderId: number | null
   status: string
   orderPrice: number | null
@@ -48,6 +49,32 @@ export const partnerLabelOf = (doc: PcbPartnerOrderDoc): string =>
 // 발주를 보낸 주체 표시 — parent=0 은 관리자(SamplePCB) 직접 발주
 export const senderLabelOf = (doc: PcbPartnerOrderDoc): string =>
   doc.parentMbNo === 0 ? 'SamplePCB' : (doc.parentCompanyName || String(doc.parentMbNo))
+
+// 배송 목적지 국가 라벨 — 협력사가 물건을 보낼 도착지(기본 한국)
+export const DESTINATION_LABELS: Record<string, string> = {
+  KR: '🇰🇷 한국',
+  CN: '🇨🇳 중국',
+  VN: '🇻🇳 베트남',
+}
+export const destinationLabelOf = (c?: string | null): string =>
+  c ? (DESTINATION_LABELS[c] ?? c) : '지정 안 함'
+
+// 목적지 국가별 받는 거점 주소 — 백엔드 PcbDestinationAddress 와 동기화(표시 전용, 인보이스는 백엔드가 박제).
+// 국내(택배) 모드에서 협력사가 보낼 '받는 곳' 안내용.
+export const DESTINATION_ADDRESSES: Record<string, { company: string; address: string }> = {
+  KR: {
+    company: 'SAMPLE PCB Co.,LTD',
+    address: '#1303, Building A, Gwangmyeong SK Technopark, 60 Haan-ro, Gwangmyeong-si, Gyeonggi-do, Republic of Korea / 14322',
+  },
+  CN: {
+    company: 'SAMPLE PCB (Shenzhen) Co., Ltd.',
+    address: 'Room 801, Building B, Tianan Cyber Park, Futian District, Shenzhen, Guangdong, China / 518040',
+  },
+  VN: {
+    company: 'SAMPLE PCB Vietnam Co., Ltd.',
+    address: 'Lot E2, Thang Long Industrial Park, Dong Anh District, Hanoi, Vietnam',
+  },
+}
 
 // 발주가 표시 — 주화폐 정본(USD 달러$ / KRW 원) + 부화폐(위안화) 병기
 export const orderPriceText = (

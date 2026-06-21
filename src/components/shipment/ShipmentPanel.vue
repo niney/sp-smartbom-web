@@ -17,6 +17,7 @@ import {
 import type { ProtoData, ProtoFile, ProtoRole, ProtoFieldKey, ShipmentMode } from '../../views/Shipment.types'
 import { saveShipmentProgress } from '../../services/shipmentService'
 import { uploadShipmentFile, getShipmentFileDownloadUrl } from '../../services/uploadService'
+import { DESTINATION_ADDRESSES } from '../../types/pcbPartnerOrderDoc'
 // 인보이스 생성기는 jspdf/html2canvas 가 무거워 지연 로딩(필요할 때만 청크 로드).
 const InvoiceEditorModal = defineAsyncComponent(() => import('./InvoiceEditorModal.vue'))
 
@@ -27,6 +28,8 @@ const props = defineProps<{
   forcedRole?: ProtoRole
   // 그룹 선적(PCB)에서 보내는측만 — invoiceFile 자리에 '인보이스 생성' 버튼(상업송장 생성기) 노출.
   enableInvoiceGen?: boolean
+  // MD 중계 뷰 — 진행/되돌리기/파일교체/메모저장 숨김(열람만).
+  readonly?: boolean
 }>()
 
 // 저장 성공 시 갱신된 단일 선적을 부모(보드)에 올려 in-place 패치하게 한다.
@@ -50,6 +53,11 @@ const mode = computed<ShipmentMode>(() => data.value.mode ?? 'international')
 const isDomestic = computed(() => mode.value === 'domestic')
 // 택배사 datalist 제안 — 국내 모드 국가별(자유 입력 허용)
 const carrierOptions = computed(() => carriersFor(data.value.domesticCountry || ''))
+// 받는 곳 거점 주소 — 국내(택배) 모드에서 목적지 국가의 SamplePCB 거점 안내(협력사가 보낼 주소)
+const destAddress = computed(() => {
+  const c = data.value.domesticCountry
+  return c ? (DESTINATION_ADDRESSES[c] ?? null) : null
+})
 
 // 인보이스 생성기에서 만든 파일 → 전이 폼 invoiceFile 로 첨부(이후 '진행'에서 커밋).
 const onInvoiceGenerated = (pf: ProtoFile) => {
@@ -133,7 +141,7 @@ const nextActor = computed(() => (nextStatus.value ? actorForStatus(mode.value, 
 const isMyTurn = computed(() => nextActor.value !== null && nextActor.value === myRole.value)
 const isDone = computed(() => nextStatus.value === null)
 const transitionFields = computed(() => fieldsForTransition(mode.value, nextStatus.value, data.value))
-const arrivalFilesEditable = computed(() => canEditArrivalFiles(mode.value, currentStatus.value))
+const arrivalFilesEditable = computed(() => canEditArrivalFiles(mode.value, currentStatus.value) && !props.readonly)
 
 const stepState = (status: string): 'done' | 'current' | 'todo' => {
   const ci = statusIndex(mode.value, currentStatus.value)
@@ -357,7 +365,7 @@ const saveMemo = async () => {
         </svg>
         <span v-if="!isDone" class="text-sm font-semibold text-indigo-600 dark:text-indigo-300">{{ nextStatus }}</span>
         <button
-          v-if="canRevert"
+          v-if="canRevert && !readonly"
           class="ml-auto text-[11px] text-gray-500 hover:text-amber-600 dark:text-gray-400 dark:hover:text-amber-400 cursor-pointer"
           @click="revert"
         >← 이전 단계로</button>
@@ -368,6 +376,11 @@ const saveMemo = async () => {
         <div v-if="isDone" class="text-center py-4">
           <div class="text-2xl mb-1">🎉</div>
           <p class="text-sm font-medium text-emerald-600 dark:text-emerald-400 m-0">모든 단계가 완료되었습니다.</p>
+        </div>
+
+        <!-- MD 중계 열람 — 진행은 협력사·관리자가 한다 -->
+        <div v-else-if="readonly" class="text-center py-3">
+          <p class="text-sm text-gray-500 dark:text-gray-400 m-0">🔒 중계 열람 — 이 선적은 협력사·관리자가 진행합니다.</p>
         </div>
 
         <!-- 내 차례 — 전이 폼 -->
@@ -480,6 +493,11 @@ const saveMemo = async () => {
 
       <!-- 국내(domestic) 요약 — 택배 -->
       <div v-if="isDomestic" class="grid grid-cols-2 gap-x-4 gap-y-2 text-sm rounded-lg border border-gray-200 dark:border-gray-700 p-3">
+        <div v-if="destAddress" class="flex flex-col gap-0.5 col-span-2 border-b border-gray-100 dark:border-gray-700/60 pb-2">
+          <span class="text-gray-500 dark:text-gray-400 text-xs">받는 곳</span>
+          <span class="text-xs text-gray-700 dark:text-gray-200">{{ destAddress.company }}</span>
+          <span class="text-[11px] text-gray-500 dark:text-gray-400">{{ destAddress.address }}</span>
+        </div>
         <div class="flex items-center justify-between gap-2">
           <span class="text-gray-500 dark:text-gray-400 text-xs">택배회사 <span class="text-emerald-600 dark:text-emerald-400">협력사</span></span>
           <span>{{ data.carrier || '-' }}</span>
@@ -603,10 +621,11 @@ const saveMemo = async () => {
       <textarea
         v-model="memoDraft"
         rows="2"
+        :readonly="readonly"
         class="w-full rounded-lg border border-gray-200 px-3 py-1.5 text-sm focus:border-indigo-500 focus:outline-none dark:border-gray-600 dark:bg-gray-800 dark:text-white"
         placeholder="메모 입력..."
       />
-      <div class="flex justify-end mt-1">
+      <div v-if="!readonly" class="flex justify-end mt-1">
         <button
           class="px-3 py-1 text-xs rounded-lg border border-gray-200 hover:bg-gray-50 disabled:opacity-40 disabled:cursor-not-allowed dark:border-gray-600 dark:hover:bg-gray-700 cursor-pointer"
           :disabled="!memoDirty"

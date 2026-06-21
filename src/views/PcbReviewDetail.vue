@@ -350,6 +350,7 @@ const orderModalInitial = computed(() => {
     remitted: doc.remittedAt != null,
     deliveryDate: doc.deliveryDate ? moment(doc.deliveryDate).format('YYYY-MM-DD') : null,
     memo: doc.memo,
+    destinationCountry: doc.destinationCountry,
   }
 })
 
@@ -394,6 +395,7 @@ const submitOrder = async (payload: PcbOrderSubmit) => {
         remittedAt: payload.remitted ? new Date().toISOString() : null,
         deliveryDate: payload.deliveryDate || null,
         memo: payload.memo,
+        ...(payload.destinationCountry ? { destinationCountry: payload.destinationCountry } : {}),
         ...(files ? { files } : {}), // 파일 미선택 시 기존 첨부 유지
       }),
     })

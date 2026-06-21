@@ -19,7 +19,7 @@ import { resolveFileName } from '../../types/pcbCart'
 
 // 선적 그룹 보드 — 멤버 발주서(여러 견적건)를 물리 선적(1~N)에 배정해 6단계로 진행한다.
 // 구조 작업(선적 생성/배정/삭제)은 보내는측만. 6단계 진행 패널(ShipmentPanel)은 BOM/PCB 공용.
-const props = defineProps<{ groupId: number }>()
+const props = defineProps<{ groupId: number; readonly?: boolean }>()
 const emit = defineEmits<{ changed: []; deleted: [] }>()
 
 const { role, user } = useCurrentUser()
@@ -45,7 +45,7 @@ const forcedRole = computed<ProtoRole>(() => {
   return 'PARTNER'
 })
 const canManage = computed(
-  () => !isAdmin.value && !!group.value && myMbNo.value === group.value.senderMbNo,
+  () => !props.readonly && !isAdmin.value && !!group.value && myMbNo.value === group.value.senderMbNo,
 )
 
 const receiverLabel = computed(() => {
@@ -315,6 +315,7 @@ const onShipmentSaved = (updated: ProtoData) => {
             :shipment="s"
             :forced-role="forcedRole"
             :enable-invoice-gen="canManage"
+            :readonly="readonly"
             @saved="onShipmentSaved"
           />
         </div>

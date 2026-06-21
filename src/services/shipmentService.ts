@@ -245,6 +245,7 @@ export interface ShipmentGroup {
   senderName: string | null
   receiverMbNo: number // 0 = 관리자
   receiverCompanyName: string | null
+  destinationCountry?: string | null // 배송 목적지 국가 (KR/CN/VN), 레거시 그룹은 null
   title: string | null
   memo: string | null
   memberCount: number
@@ -272,6 +273,16 @@ export async function getShipmentGroups(orderType = 'PCB'): Promise<ShipmentGrou
   const json = await res.json()
   if (!res.ok || !json.result) {
     throw new Error(json?.message || `선적 그룹 목록 조회 실패 (HTTP ${res.status})`)
+  }
+  return (json.data || []) as ShipmentGroup[]
+}
+
+/** MD 중계 물류 뷰(읽기전용) — 내가 중개(parent=나)한 발주서가 담긴 그룹들. */
+export async function getRelayShipmentGroups(orderType = 'PCB'): Promise<ShipmentGroup[]> {
+  const res = await authFetch(`${groupBase}/relay?orderType=${orderType}`)
+  const json = await res.json()
+  if (!res.ok || !json.result) {
+    throw new Error(json?.message || `중계 물류 목록 조회 실패 (HTTP ${res.status})`)
   }
   return (json.data || []) as ShipmentGroup[]
 }

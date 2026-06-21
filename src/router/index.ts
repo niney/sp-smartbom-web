@@ -94,6 +94,14 @@ const router = createRouter({
           meta: { requiredRoles: ['MASTER_DEALER'] },
         },
         {
+          // MD 중계 물류(읽기전용) — 내가 중개(parent=나)한 발주서가 담긴 그룹 열람. receiver=0 평탄화로 parent 기반 조회.
+          path: 'pcb-shipment-relay',
+          name: 'PcbShipmentRelay',
+          component: () => import('../views/PcbShipmentTracking.vue'),
+          props: { relay: true },
+          meta: { requiredRoles: ['MASTER_DEALER'] },
+        },
+        {
           path: 'pcb-rfq-history',
           name: 'PcbRfqHistory',
           component: () => import('../views/PcbRfqHistory.vue'),

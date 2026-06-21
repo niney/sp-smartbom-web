@@ -9,6 +9,7 @@ import type { PcbPartnerOrderDoc } from '../types/pcbPartnerOrderDoc'
 import { senderLabelOf } from '../types/pcbPartnerOrderDoc'
 import {
   getShipmentGroups,
+  getRelayShipmentGroups,
   getShipmentPool,
   createShipmentGroup,
   createGroupShipment,
@@ -18,7 +19,8 @@ import {
 // PCB 물류/선적 — 여러 견적건(발주서)을 "선적 그룹"으로 묶어 한 번에 진행한다.
 // 보내는측(협력사/하위/마스터딜러)이 미배치 풀에서 골라 그룹을 만들고, 받는측(관리자/마스터딜러)은 진행한다.
 // MD는 입고(받는측)/출고(보내는측)가 분리된 별도 라우트로 진입한다(track prop). 협력사/관리자는 track 없음.
-const props = defineProps<{ track?: 'inbound' | 'outbound' }>()
+// relay: 마스터딜러 중계 물류 뷰(읽기전용) — parent=나 발주서가 담긴 그룹을 열람만.
+const props = defineProps<{ track?: 'inbound' | 'outbound'; relay?: boolean }>()
 const { role, user } = useCurrentUser()
 const { showToast } = useToast()
 const isAdmin = computed(() => role.value === 'ADMIN')
@@ -28,13 +30,13 @@ const myMbNo = computed(() => user.value?.mbNo ?? null)
 const showOutbound = computed(() => isMasterDealer.value && props.track !== 'inbound')
 const showInbound = computed(() => isMasterDealer.value && props.track !== 'outbound')
 // 미배치 풀(보내는측) — 협력사는 항상, MD는 출고일 때만, 관리자는 없음
-const hasPool = computed(() => !isAdmin.value && (!isMasterDealer.value || props.track !== 'inbound'))
+const hasPool = computed(() => !props.relay && !isAdmin.value && (!isMasterDealer.value || props.track !== 'inbound'))
 const roleLabel = computed(() =>
   isAdmin.value ? '관리자' : isMasterDealer.value ? '마스터딜러' : '협력사',
 )
 // MD 트랙별 화면 제목 — 협력사/관리자는 기존 '물류/선적'
 const pageTitle = computed(() =>
-  props.track === 'inbound' ? '입고 (하위에서 받기)' : props.track === 'outbound' ? '출고 (관리자에 보내기)' : '물류/선적',
+  props.relay ? '중계 물류 현황' : props.track === 'inbound' ? '입고 (하위에서 받기)' : props.track === 'outbound' ? '출고 (관리자에 보내기)' : '물류/선적',
 )
 
 const loading = ref(false)
@@ -48,14 +50,15 @@ const outboundGroups = computed(() =>
 const inboundGroups = computed(() =>
   isMasterDealer.value ? groups.value.filter((g) => g.receiverMbNo === myMbNo.value) : [],
 )
-const flatGroups = computed(() => (isMasterDealer.value ? [] : groups.value))
+const flatGroups = computed(() => (isMasterDealer.value && !props.relay ? [] : groups.value))
 
 const listCountLabel = computed(() => `선적 그룹 ${groups.value.length}건`)
 
 const fetchAll = async () => {
   loading.value = true
   try {
-    const tasks: Promise<unknown>[] = [getShipmentGroups('PCB').then((g) => (groups.value = g))]
+    const fetchGroups = props.relay ? getRelayShipmentGroups : getShipmentGroups
+    const tasks: Promise<unknown>[] = [fetchGroups('PCB').then((g) => (groups.value = g))]
     if (hasPool.value) tasks.push(getShipmentPool('PCB').then((p) => (pool.value = p)))
     await Promise.all(tasks)
   } catch (e) {
@@ -194,7 +197,8 @@ watch(
       </span>
     </div>
     <p class="text-xs text-gray-500 dark:text-gray-400 mb-4">
-      <template v-if="props.track === 'inbound'">하위 협력사가 보낸 <b>입고 선적 그룹</b>을 열어 수령확인(배송완료)까지 진행합니다.</template>
+      <template v-if="props.relay">내가 중개한 견적건의 <b>물류 진행 상황</b>을 열람합니다(읽기전용). 실제 진행은 협력사·관리자가 합니다.</template>
+      <template v-else-if="props.track === 'inbound'">하위 협력사가 보낸 <b>입고 선적 그룹</b>을 열어 수령확인(배송완료)까지 진행합니다.</template>
       <template v-else-if="props.track === 'outbound'"><b>입고가 완료된</b> 견적건을 모아 <b>출고 선적 그룹</b>으로 묶어 관리자에게 보냅니다.</template>
       <template v-else-if="isMasterDealer">여러 견적건을 <b>선적 그룹</b>으로 묶어 진행합니다. 하위에서 받는 <b>입고</b> 그룹, 관리자에 보내는 <b>출고</b> 그룹을 각각 다룹니다.</template>
       <template v-else-if="isAdmin">협력사/마스터딜러가 보낸 <b>선적 그룹</b>을 열어 선적·통관·완료를 진행합니다.</template>
@@ -251,8 +255,8 @@ watch(
           <div v-if="loading" class="px-4 py-12 text-center text-sm text-gray-400">불러오는 중...</div>
           <div v-else-if="groups.length === 0" class="px-4 py-12 text-center text-sm text-gray-400">선적 그룹이 없습니다.</div>
 
-          <!-- 마스터딜러: 출고 / 입고 두 트랙 -->
-          <div v-else-if="isMasterDealer" class="max-h-[calc(100vh-360px)] overflow-auto">
+          <!-- 마스터딜러: 출고 / 입고 두 트랙 (중계 뷰는 평면 목록) -->
+          <div v-else-if="isMasterDealer && !relay" class="max-h-[calc(100vh-360px)] overflow-auto">
             <template v-if="showOutbound">
             <div class="px-3 py-1.5 bg-amber-50 dark:bg-amber-900/15 text-[10px] font-semibold text-amber-700 dark:text-amber-300 sticky top-0 z-10">② 관리자에 보내기 (출고)</div>
             <button
@@ -336,6 +340,7 @@ watch(
           v-else
           :key="selectedGroupId"
           :group-id="selectedGroupId"
+          :readonly="relay"
           @changed="onBoardChanged"
           @deleted="onGroupDeleted"
         />

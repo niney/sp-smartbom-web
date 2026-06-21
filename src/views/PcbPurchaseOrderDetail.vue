@@ -14,7 +14,7 @@ import { uploadBomFile, getBomFileDownloadUrl } from '../services/uploadService'
 import type { PcbCartDetail } from '../types/pcbCart'
 import { SPEC_ROWS, rowValue, isRowVisible, resolveFileName } from '../types/pcbCart'
 import type { PcbPartnerOrderDoc } from '../types/pcbPartnerOrderDoc'
-import { partnerLabelOf, senderLabelOf, orderPriceText } from '../types/pcbPartnerOrderDoc'
+import { partnerLabelOf, senderLabelOf, orderPriceText, destinationLabelOf } from '../types/pcbPartnerOrderDoc'
 import { moneyWithSub } from '../utils/currency'
 import PcbEqPanel from '../components/pcb/PcbEqPanel.vue'
 import type { EqRole } from '../types/pcbEqWorkflow'
@@ -193,6 +193,7 @@ const reorderModalInitial = computed<PcbOrderInitial | null>(() => {
     remitted: doc.remittedAt != null,
     deliveryDate: doc.deliveryDate ? moment(doc.deliveryDate).format('YYYY-MM-DD') : null,
     memo: doc.memo,
+    destinationCountry: doc.destinationCountry,
   }
 })
 
@@ -249,6 +250,7 @@ const submitReorder = async (payload: PcbOrderSubmit) => {
         remittedAt: payload.remitted ? new Date().toISOString() : null,
         deliveryDate: payload.deliveryDate || null,
         memo: payload.memo,
+        ...(payload.destinationCountry ? { destinationCountry: payload.destinationCountry } : {}),
         ...(uploadedFiles ? { files: uploadedFiles } : {}),
       }),
     })
@@ -388,6 +390,10 @@ const requestRow = computed(() => {
           <div>
             <div class="text-xs text-gray-500 dark:text-gray-400">발주 대상</div>
             <div class="mt-1 text-sm font-medium text-gray-900 dark:text-white">{{ partnerLabelOf(order) }}</div>
+          </div>
+          <div>
+            <div class="text-xs text-gray-500 dark:text-gray-400">배송 목적지</div>
+            <div class="mt-1 text-sm font-medium text-gray-900 dark:text-white">{{ destinationLabelOf(order.destinationCountry) }}</div>
           </div>
           <div>
             <div class="text-xs text-gray-500 dark:text-gray-400">발주가</div>

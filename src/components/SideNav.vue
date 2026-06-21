@@ -69,7 +69,7 @@ const pcbMenuItems: MenuItem[] = [
     children: [
       { name: 'PCB 주문 현황', path: '/pcb-shop-order', icon: 'file-invoice', roles: ['ADMIN'] },
       { name: 'PCB 발주 내역', path: '/pcb-purchase-order-history', icon: 'clipboard-list', roles: ['ADMIN', 'MASTER_DEALER', 'PARTNER'] },
-      // 물류/선적 — 협력사/관리자는 단일 링크, MD는 하위에 입고/출고
+      // 물류/선적 — 협력사/관리자는 단일 링크, MD는 입고/출고(레거시) + 직송 건 중계(읽기전용)
       {
         name: '물류/선적',
         path: '/pcb-shipment-tracking',
@@ -78,6 +78,7 @@ const pcbMenuItems: MenuItem[] = [
         children: [
           { name: 'PCB 입고', path: '/pcb-shipment-inbound', icon: 'truck-ramp-box', roles: ['MASTER_DEALER'] },
           { name: 'PCB 출고', path: '/pcb-shipment-outbound', icon: 'truck-fast', roles: ['MASTER_DEALER'] },
+          { name: 'PCB 중계 물류', path: '/pcb-shipment-relay', icon: 'eye', roles: ['MASTER_DEALER'] },
         ],
       },
     ],
