@@ -78,7 +78,20 @@ const poolReceiverLabel = (d: PcbPartnerOrderDoc) => senderLabelOf(d) // 받는�
 const poolDocName = (d: PcbPartnerOrderDoc) =>
   `Q${d.itId}${d.file ? ' · ' + resolveFileName(d.file) : d.itName ? ' · ' + d.itName : ''}`
 
+// 생산완료 게이팅 — 발주가 처리중이면 선적 불가. 풀에는 표시하되 dimmed + 선택 차단.
+const PRODUCTION_DONE = '생산완료'
+const isShippable = (d: PcbPartnerOrderDoc) => d.status === PRODUCTION_DONE
+// 선적 가능(생산완료) 발주서를 위로 정렬
+const sortedPool = computed(() =>
+  [...pool.value].sort((a, b) => Number(isShippable(b)) - Number(isShippable(a))),
+)
+
 const togglePool = (id: number) => {
+  const d = pool.value.find((x) => x.id === id)
+  if (d && !isShippable(d)) {
+    showToast('발주가 처리중입니다. 생산완료 후 선적할 수 있습니다.', 'error')
+    return
+  }
   const s = new Set(poolSelected.value)
   if (s.has(id)) s.delete(id)
   else s.add(id)
@@ -89,6 +102,10 @@ const createGroup = async () => {
   const ids = [...poolSelected.value]
   if (!ids.length || creating.value) return
   const selected = pool.value.filter((d) => ids.includes(d.id))
+  if (selected.some((d) => !isShippable(d))) {
+    showToast('생산완료된 발주서만 선적할 수 있습니다. 발주가 처리중입니다.', 'error')
+    return
+  }
   const receivers = new Set(selected.map((d) => d.parentMbNo))
   if (receivers.size > 1) {
     showToast('받는측이 같은 발주서만 한 그룹으로 묶을 수 있습니다', 'error')
@@ -158,13 +175,15 @@ onMounted(fetchAll)
           <template v-else>
             <ul class="max-h-52 overflow-auto divide-y divide-indigo-100/70 dark:divide-indigo-800/40">
               <li
-                v-for="d in pool"
+                v-for="d in sortedPool"
                 :key="d.id"
-                class="flex items-center gap-2 px-3 py-1.5 text-xs cursor-pointer hover:bg-indigo-100/40 dark:hover:bg-indigo-900/20"
+                class="flex items-center gap-2 px-3 py-1.5 text-xs hover:bg-indigo-100/40 dark:hover:bg-indigo-900/20"
+                :class="isShippable(d) ? 'cursor-pointer' : 'cursor-not-allowed opacity-50'"
                 @click="togglePool(d.id)"
               >
-                <input type="checkbox" :checked="poolSelected.has(d.id)" class="cursor-pointer" @click.stop="togglePool(d.id)" />
+                <input type="checkbox" :checked="poolSelected.has(d.id)" :disabled="!isShippable(d)" class="cursor-pointer" @click.stop="togglePool(d.id)" />
                 <span class="flex-1 min-w-0 truncate text-gray-800 dark:text-gray-100">{{ poolDocName(d) }}</span>
+                <span v-if="!isShippable(d)" class="shrink-0 rounded-full bg-amber-100 px-1.5 py-0.5 text-[10px] font-medium text-amber-700 dark:bg-amber-900/40 dark:text-amber-300">발주 처리중</span>
                 <span class="text-[10px] text-gray-400 dark:text-gray-500 shrink-0">→ {{ poolReceiverLabel(d) }}</span>
               </li>
             </ul>
