@@ -129,6 +129,14 @@ const groupQuotePrice = (g: SelectedRfqGroup) => {
   return p ? moneyWithSub(p.currency, p.priceOriginal, p.price, p.subCurrency, p.subPriceOriginal) : '-'
 }
 
+// 배송정보 — 레거시는 빈 값 대신 '0'이 저장돼 있어 '0'/빈값은 미입력으로 처리
+const deliveryText = (o: G5ShopOrder) => {
+  const company = o.odDeliveryCompany && o.odDeliveryCompany !== '0' ? o.odDeliveryCompany : ''
+  const invoice = o.odInvoice && o.odInvoice !== '0' ? o.odInvoice : ''
+  const text = [company, invoice].filter(Boolean).join(' ')
+  return text || '미입력'
+}
+
 const totalPages = computed(() => Math.ceil(totalCount.value / pageSize.value))
 
 const allSelectedOnPage = computed(() =>
@@ -342,7 +350,7 @@ onMounted(() => {
               <th class="px-4 py-3 font-medium text-right w-32">견적가</th>
               <th class="px-4 py-3 font-medium w-28">접수일</th>
               <th class="px-4 py-3 font-medium w-24">발주</th>
-              <th class="px-4 py-3 font-medium w-40">작업</th>
+              <th class="px-4 py-3 font-medium w-40">PCB 검토</th>
             </tr>
           </thead>
           <tbody class="divide-y divide-gray-100 dark:divide-gray-700">
@@ -429,20 +437,17 @@ onMounted(() => {
             <th class="px-4 py-3 font-medium">주문자 정보</th>
             <th class="px-4 py-3 font-medium">상태</th>
             <th class="px-4 py-3 font-medium">결제방법</th>
-            <th class="px-4 py-3 font-medium text-right">주문금액</th>
-            <th class="px-4 py-3 font-medium text-right">입금액</th>
-            <th class="px-4 py-3 font-medium text-right">배송비</th>
-            <th class="px-4 py-3 font-medium">배송정보</th>
-            <th class="px-4 py-3 font-medium">PCB 검토</th>
+            <th class="px-4 py-3 font-medium">결제·배송</th>
             <th class="px-4 py-3 font-medium">주문일시</th>
+            <th class="px-4 py-3 font-medium">PCB 검토</th>
           </tr>
         </thead>
         <tbody class="divide-y divide-gray-100 dark:divide-gray-700">
           <tr v-if="loading">
-            <td colspan="11" class="px-4 py-12 text-center text-gray-400">불러오는 중...</td>
+            <td colspan="8" class="px-4 py-12 text-center text-gray-400">불러오는 중...</td>
           </tr>
           <tr v-else-if="orders.length === 0">
-            <td colspan="11" class="px-4 py-12 text-center text-gray-400">데이터가 없습니다.</td>
+            <td colspan="8" class="px-4 py-12 text-center text-gray-400">데이터가 없습니다.</td>
           </tr>
           <tr
             v-else
@@ -480,43 +485,36 @@ onMounted(() => {
             <td class="px-4 py-3 text-gray-700 dark:text-gray-300">
               {{ order.odSettleCase || '-' }}
             </td>
-            <td class="px-4 py-3 text-right text-gray-900 dark:text-white">
-              {{ formatPrice(order.odCartPrice) }}원
-            </td>
-            <td class="px-4 py-3 text-right">
-              <span :class="order.odReceiptPrice > 0 ? 'text-gray-900 dark:text-white' : 'text-gray-400'">
-                {{ formatPrice(order.odReceiptPrice) }}원
-              </span>
-            </td>
-            <td class="px-4 py-3 text-right text-gray-700 dark:text-gray-300">
-              {{ formatPrice(order.odSendCost) }}원
-            </td>
             <td class="px-4 py-3">
-              <div v-if="order.odDeliveryCompany || order.odInvoice" class="leading-snug">
-                <p class="text-gray-700 dark:text-gray-300">{{ order.odDeliveryCompany || '-' }}</p>
-                <p v-if="order.odInvoice" class="text-xs text-gray-500 dark:text-gray-400">{{ order.odInvoice }}</p>
+              <div class="space-y-0.5 leading-snug whitespace-nowrap">
+                <p><span class="text-gray-400">주문</span> <span class="font-medium text-gray-900 dark:text-white">{{ formatPrice(order.odCartPrice) }}원</span></p>
+                <p>
+                  <span class="text-gray-400">입금</span>
+                  <span :class="order.odReceiptPrice > 0 ? 'text-gray-900 dark:text-white' : 'text-gray-400'">{{ formatPrice(order.odReceiptPrice) }}원</span>
+                </p>
+                <p><span class="text-gray-400">배송비</span> <span class="text-gray-700 dark:text-gray-300">{{ formatPrice(order.odSendCost) }}원</span></p>
+                <p><span class="text-gray-400">배송</span> <span class="text-gray-700 dark:text-gray-300">{{ deliveryText(order) }}</span></p>
               </div>
-              <span v-else class="text-gray-400">-</span>
+            </td>
+            <td class="px-4 py-3 text-gray-500 dark:text-gray-400 whitespace-nowrap">
+              {{ formatDate(order.odTime) }}
             </td>
             <td class="px-4 py-3">
               <div v-if="order.itId" class="flex gap-1">
                 <button
                   @click="router.push({ name: 'PcbReviewDetail', params: { itId: order.itId } })"
-                  class="cursor-pointer rounded-lg border border-gray-200 px-3 py-1 text-xs font-medium text-gray-600 hover:bg-gray-50 dark:border-gray-600 dark:text-gray-400 dark:hover:bg-gray-700"
+                  class="cursor-pointer whitespace-nowrap rounded-lg border border-gray-200 px-3 py-1 text-xs font-medium text-gray-600 hover:bg-gray-50 dark:border-gray-600 dark:text-gray-400 dark:hover:bg-gray-700"
                 >
                   상세보기
                 </button>
                 <button
                   @click="openEstimateModal(order.itId)"
-                  class="cursor-pointer rounded-lg border border-indigo-200 bg-indigo-50 px-3 py-1 text-xs font-medium text-indigo-600 hover:bg-indigo-100 dark:border-indigo-500/30 dark:bg-indigo-500/10 dark:text-indigo-400 dark:hover:bg-indigo-500/20"
+                  class="cursor-pointer whitespace-nowrap rounded-lg border border-indigo-200 bg-indigo-50 px-3 py-1 text-xs font-medium text-indigo-600 hover:bg-indigo-100 dark:border-indigo-500/30 dark:bg-indigo-500/10 dark:text-indigo-400 dark:hover:bg-indigo-500/20"
                 >
                   견적서
                 </button>
               </div>
               <span v-else class="text-gray-400">-</span>
-            </td>
-            <td class="px-4 py-3 text-gray-500 dark:text-gray-400 whitespace-nowrap">
-              {{ formatDate(order.odTime) }}
             </td>
           </tr>
         </tbody>
