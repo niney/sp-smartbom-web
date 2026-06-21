@@ -16,6 +16,13 @@ PCB 발주 시 **배송 목적지 국가(선택)** 를 지정하면, 협력사�
 - **기본값 = 지정 안 함** → 안 건드리면 기존 동작 100% 보존.
 - 물건은 항상 "발주받은 협력사"가 보낸다(발송=협력사). 목적지는 발주자/parent 와 무관한 독립 도착지.
 
+### 2단 중개 상속 (관리자→MD→하위)
+
+관리자가 상위(관리자→MD) 발주에 목적지를 **지정하면** MD 의 하위 발주는 그 값을 **강제 상속**(MD 드롭다운
+잠금, 🔒 관리자 지정). 관리자가 **미지정**이면 MD 가 자유 선택. **발주 시점 상속** — 상위 목적지를 나중에
+바꿔도 기존 하위 발주는 갱신하지 않는다(재발주 시 반영). 백엔드 `create` 가 `findByItIdAndMbNoAndParentMbNo(itId, parentMbNo, 0)`
+로 상위 목적지를 조회해 강제. 프론트 `PcbOrderModal.lockedDestination` prop 으로 잠금 표시.
+
 ## 2. 데이터 모델
 
 ```
@@ -33,7 +40,7 @@ sp_shipment_group              + destination_country VARCHAR(2) NULL            
 | `SpShipmentGroupService.resolveShipmentMode` | 그룹 목적지 있으면 협력사↔목적지, 없으면 협력사↔receiver(레거시 fallback) |
 | `PcbDestinationAddress`(enum) | 국가별(KR/CN/VN) 거점 주소. KR=기존 SamplePCB, CN/VN=임의값 |
 | `SpShipmentInvoiceService.assemble` | 목적지 지정 그룹=그 거점 자동 채움 / 미지정=**레거시(관리자=SamplePCB / MD=회사명)**. `countryOfOrigin`=협력사 국가 |
-| `SpPcbPartnerOrderDocumentService.create` | `destinationCountry` 저장 — 전달값 또는 NULL(미지정) |
+| `SpPcbPartnerOrderDocumentService.create` | `destinationCountry` 저장 — 전달값 또는 NULL(미지정). **MD 재발주는 상위(관리자→MD) 목적지 지정 시 강제 상속** |
 | DTO | Create/Doc/Group DTO 에 `destinationCountry` |
 
 ## 4. MD 물류 — 입고/출고(레거시) + 직송 건 중계
