@@ -62,10 +62,16 @@ const PENDING_STATUS = '협력사 견적요청'
 const DONE_STATUSES = '협력사 견적완료,견적완료,미선정'
 const PENDING_SIZE = 200 // 처리할 것(미응답)은 전량 로드 — 페이지 경계에 안 잘리게
 
+// 관리자 그룹 뷰: 선정 전(요청/완료) 전량 + 선정 완료(견적완료) 페이징
+// 선정 시 나머지가 모두 '미선정'으로 바뀌므로 선정 전/후 그룹의 status 집합은 겹치지 않는다
+const PENDING_GROUP_STATUSES = '협력사 견적요청,협력사 견적완료'
+const SELECTED_STATUS = '견적완료'
+
 const pendingOrders = ref<PcbPartnerOrder[]>([])
 const doneOrders = ref<PcbPartnerOrder[]>([])
 const pendingTotal = ref(0)
-const groups = ref<PcbRfqGroup[]>([])
+const pendingGroups = ref<PcbRfqGroup[]>([]) // 관리자: 선정 전 그룹(전량) — client-side로 대기/선정해야함 분류
+const doneGroups = ref<PcbRfqGroup[]>([])    // 관리자: 선정 완료 그룹(페이징)
 const currentPage = ref(1)
 const pageSize = ref(10)
 const totalCount = ref(0)
@@ -79,15 +85,19 @@ const fetchOrders = async () => {
   try {
     const q = searchQuery.value.trim()
     if (isAdmin.value) {
-      const params = new URLSearchParams({
-        page: String(currentPage.value),
-        size: String(pageSize.value),
-      })
-      if (q) params.set('q', q)
-      const res = await authFetch(`${searchServerUrl}/api/spPcbPartnerOrders/_searchGrouped?${params}`)
-      const json: PagingResponse<PcbRfqGroup> = await res.json()
-      groups.value = json.data ?? []
-      totalCount.value = json.totalCount ?? 0
+      // 선정 전 그룹(전량) + 선정 완료 그룹(페이징) 병렬 조회
+      const pendingParams = new URLSearchParams({ page: '1', size: String(PENDING_SIZE), status: PENDING_GROUP_STATUSES })
+      const doneParams = new URLSearchParams({ page: String(currentPage.value), size: String(pageSize.value), status: SELECTED_STATUS })
+      if (q) { pendingParams.set('q', q); doneParams.set('q', q) }
+      const [pendingRes, doneRes] = await Promise.all([
+        authFetch(`${searchServerUrl}/api/spPcbPartnerOrders/_searchGrouped?${pendingParams}`),
+        authFetch(`${searchServerUrl}/api/spPcbPartnerOrders/_searchGrouped?${doneParams}`),
+      ])
+      const pendingJson: PagingResponse<PcbRfqGroup> = await pendingRes.json()
+      const doneJson: PagingResponse<PcbRfqGroup> = await doneRes.json()
+      pendingGroups.value = pendingJson.data ?? []
+      doneGroups.value = doneJson.data ?? []
+      totalCount.value = doneJson.totalCount ?? 0 // 페이징은 선정 완료 기준
     } else {
       // 협력사·마스터딜러: 처리할 것(전량) + 처리한 것(페이징) 두 섹션을 병렬 조회
       const pendingParams = new URLSearchParams({ page: '1', size: String(PENDING_SIZE), status: PENDING_STATUS })
@@ -146,9 +156,21 @@ const qtyDisplay = (row: { mqty: string | null; ctQty: number | null }) => {
 const completedCount = (group: PcbRfqGroup) =>
   group.partnerOrders.filter(o => o.status === '협력사 견적완료').length
 
-// 상단 총건수 — 관리자는 그룹 수, 협력사·마스터딜러는 처리할 것 + 처리한 것
+// 상단 총건수 — 관리자는 선정 전 그룹 + 선정 완료, 협력사·마스터딜러는 처리할 것 + 처리한 것
 const headerCount = computed(() =>
-  isAdmin.value ? totalCount.value : pendingTotal.value + totalCount.value)
+  isAdmin.value ? pendingGroups.value.length + totalCount.value : pendingTotal.value + totalCount.value)
+
+// 관리자 그룹 뷰의 3섹션 — 선정 전(전량)을 client-side로 대기/선정해야함 분류 + 선정 완료(페이징)
+const adminSections = computed(() => {
+  const hasQuote = (g: PcbRfqGroup) => g.partnerOrders.some(o => o.status === '협력사 견적완료')
+  const waiting = pendingGroups.value.filter(g => !hasQuote(g))
+  const toSelect = pendingGroups.value.filter(g => hasQuote(g))
+  return [
+    { key: 'wait', icon: '⏳', title: '협력사 견적 대기', groups: waiting, total: waiting.length, emptyText: '대기 중인 견적건이 없습니다.' },
+    { key: 'select', icon: '🎯', title: '선정해야 함', groups: toSelect, total: toSelect.length, emptyText: '선정할 견적건이 없습니다.' },
+    { key: 'done', icon: '✅', title: '선정 완료', groups: doneGroups.value, total: totalCount.value, emptyText: '선정 완료된 견적건이 없습니다.' },
+  ]
+})
 
 // 협력사·마스터딜러 플랫 뷰의 섹션 (페이징은 '처리한 것'에만 — 템플릿 하단 공통 페이지네이션)
 // 협력사: 처리할 것 / 처리한 것
@@ -207,70 +229,83 @@ onMounted(fetchOrders)
       </button>
     </div>
 
-    <!-- ===== 관리자: 견적건 그룹 뷰 ===== -->
-    <div v-if="isAdmin" class="overflow-x-auto rounded-lg border border-gray-200 dark:border-gray-700">
-      <table class="w-full text-sm text-left">
-        <thead class="bg-gray-50 text-gray-600 border-b border-gray-200 dark:bg-gray-800 dark:text-gray-400 dark:border-gray-700">
-          <tr>
-            <th class="px-4 py-3 font-medium w-40">협력사</th>
-            <th class="px-4 py-3 font-medium w-32">상태</th>
-            <th class="px-4 py-3 font-medium text-right w-32">견적가</th>
-            <th class="px-4 py-3 font-medium">메모</th>
-            <th class="px-4 py-3 font-medium w-28">접수일</th>
-            <th class="px-4 py-3 font-medium w-28">견적일</th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr v-if="loading">
-            <td colspan="6" class="px-4 py-12 text-center text-gray-400">로딩 중...</td>
-          </tr>
-          <tr v-else-if="groups.length === 0">
-            <td colspan="6" class="px-4 py-12 text-center text-gray-400">PCB 견적요청 내역이 없습니다.</td>
-          </tr>
-          <template v-else v-for="group in groups" :key="group.itId">
-            <!-- 견적건 그룹 헤더 행 -->
-            <tr class="border-t border-gray-200 bg-gray-50/80 dark:border-gray-700 dark:bg-gray-800/60">
-              <td colspan="6" class="px-4 py-2.5">
-                <div class="flex flex-wrap items-center gap-x-4 gap-y-1">
-                  <router-link
-                    :to="{ name: 'PcbReviewDetail', params: { itId: group.itId } }"
-                    class="font-semibold text-indigo-600 hover:underline dark:text-indigo-400"
-                  >
-                    Q{{ group.itId }}
-                  </router-link>
-                  <span v-if="resolveFileName(group.file)" class="text-xs text-gray-500 dark:text-gray-400" style="word-break: break-all">
-                    {{ resolveFileName(group.file) }}
-                  </span>
-                  <span class="text-xs text-gray-500 dark:text-gray-400">수량 {{ qtyDisplay(group) }}</span>
-                  <span class="text-xs text-gray-500 dark:text-gray-400">접수 {{ formatDate(group.latestWriteDate) }}</span>
-                  <span class="ml-auto rounded-full bg-cyan-100 px-2 py-0.5 text-xs font-medium text-cyan-700 dark:bg-cyan-500/15 dark:text-cyan-400">
-                    협력사 {{ group.partnerOrders.length }} · 견적완료 {{ completedCount(group) }}
-                  </span>
-                </div>
-              </td>
-            </tr>
-            <!-- 협력사 하위 행 -->
-            <tr
-              v-for="po in group.partnerOrders"
-              :key="po.id"
-              class="divide-gray-100 hover:bg-gray-50 transition-colors dark:hover:bg-gray-800"
-            >
-              <td class="px-4 py-2.5 pl-8 text-gray-900 dark:text-white">
-                {{ po.partnerCompanyName || po.partnerName || po.partnerMbNo }}
-              </td>
-              <td class="px-4 py-2.5">
-                <span class="inline-block rounded-full px-2.5 py-0.5 text-xs font-medium" :class="statusStyle(po.status)">
-                  {{ po.status }}
-                </span>
-              </td>
-              <td class="px-4 py-2.5 text-right tabular-nums text-gray-900 dark:text-white">{{ quotePriceText(po) }}</td>
-              <td class="px-4 py-2.5 text-gray-700 dark:text-gray-300" style="word-break: break-word">{{ po.memo || '-' }}</td>
-              <td class="px-4 py-2.5 text-gray-500 dark:text-gray-400">{{ formatDate(po.writeDate) }}</td>
-              <td class="px-4 py-2.5 text-gray-500 dark:text-gray-400">{{ po.status === '협력사 견적완료' ? formatDate(po.modifyDate) : '-' }}</td>
-            </tr>
-          </template>
-        </tbody>
-      </table>
+    <!-- ===== 관리자: 견적건 그룹 뷰 (대기 / 선정해야 함 / 선정 완료) ===== -->
+    <div v-if="isAdmin" class="space-y-6">
+      <section v-for="sec in adminSections" :key="sec.key">
+        <div class="mb-2 flex items-center gap-2">
+          <h2 class="text-sm font-semibold text-gray-900 dark:text-white">{{ sec.icon }} {{ sec.title }}</h2>
+          <span
+            class="rounded-full px-2 py-0.5 text-xs font-semibold"
+            :class="sec.key === 'done'
+              ? 'bg-gray-100 text-gray-700 dark:bg-gray-700 dark:text-gray-300'
+              : 'bg-blue-100 text-blue-700 dark:bg-blue-500/20 dark:text-blue-300'"
+          >{{ sec.total }}</span>
+        </div>
+        <div class="overflow-x-auto rounded-lg border border-gray-200 dark:border-gray-700">
+          <table class="w-full text-sm text-left">
+            <thead class="bg-gray-50 text-gray-600 border-b border-gray-200 dark:bg-gray-800 dark:text-gray-400 dark:border-gray-700">
+              <tr>
+                <th class="px-4 py-3 font-medium w-40">협력사</th>
+                <th class="px-4 py-3 font-medium w-32">상태</th>
+                <th class="px-4 py-3 font-medium text-right w-32">견적가</th>
+                <th class="px-4 py-3 font-medium">메모</th>
+                <th class="px-4 py-3 font-medium w-28">접수일</th>
+                <th class="px-4 py-3 font-medium w-28">견적일</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr v-if="loading">
+                <td colspan="6" class="px-4 py-12 text-center text-gray-400">로딩 중...</td>
+              </tr>
+              <tr v-else-if="sec.groups.length === 0">
+                <td colspan="6" class="px-4 py-12 text-center text-gray-400">{{ sec.emptyText }}</td>
+              </tr>
+              <template v-else v-for="group in sec.groups" :key="group.itId">
+                <!-- 견적건 그룹 헤더 행 -->
+                <tr class="border-t border-gray-200 bg-gray-50/80 dark:border-gray-700 dark:bg-gray-800/60">
+                  <td colspan="6" class="px-4 py-2.5">
+                    <div class="flex flex-wrap items-center gap-x-4 gap-y-1">
+                      <router-link
+                        :to="{ name: 'PcbReviewDetail', params: { itId: group.itId } }"
+                        class="font-semibold text-indigo-600 hover:underline dark:text-indigo-400"
+                      >
+                        Q{{ group.itId }}
+                      </router-link>
+                      <span v-if="resolveFileName(group.file)" class="text-xs text-gray-500 dark:text-gray-400" style="word-break: break-all">
+                        {{ resolveFileName(group.file) }}
+                      </span>
+                      <span class="text-xs text-gray-500 dark:text-gray-400">수량 {{ qtyDisplay(group) }}</span>
+                      <span class="text-xs text-gray-500 dark:text-gray-400">접수 {{ formatDate(group.latestWriteDate) }}</span>
+                      <span class="ml-auto rounded-full bg-cyan-100 px-2 py-0.5 text-xs font-medium text-cyan-700 dark:bg-cyan-500/15 dark:text-cyan-400">
+                        협력사 {{ group.partnerOrders.length }} · 견적완료 {{ completedCount(group) }}
+                      </span>
+                    </div>
+                  </td>
+                </tr>
+                <!-- 협력사 하위 행 -->
+                <tr
+                  v-for="po in group.partnerOrders"
+                  :key="po.id"
+                  class="divide-gray-100 hover:bg-gray-50 transition-colors dark:hover:bg-gray-800"
+                >
+                  <td class="px-4 py-2.5 pl-8 text-gray-900 dark:text-white">
+                    {{ po.partnerCompanyName || po.partnerName || po.partnerMbNo }}
+                  </td>
+                  <td class="px-4 py-2.5">
+                    <span class="inline-block rounded-full px-2.5 py-0.5 text-xs font-medium" :class="statusStyle(po.status)">
+                      {{ po.status }}
+                    </span>
+                  </td>
+                  <td class="px-4 py-2.5 text-right tabular-nums text-gray-900 dark:text-white">{{ quotePriceText(po) }}</td>
+                  <td class="px-4 py-2.5 text-gray-700 dark:text-gray-300" style="word-break: break-word">{{ po.memo || '-' }}</td>
+                  <td class="px-4 py-2.5 text-gray-500 dark:text-gray-400">{{ formatDate(po.writeDate) }}</td>
+                  <td class="px-4 py-2.5 text-gray-500 dark:text-gray-400">{{ po.status === '협력사 견적완료' ? formatDate(po.modifyDate) : '-' }}</td>
+                </tr>
+              </template>
+            </tbody>
+          </table>
+        </div>
+      </section>
     </div>
 
     <!-- ===== 협력사·마스터딜러: 처리할 것 / 처리한 것 섹션 ===== -->
