@@ -222,7 +222,7 @@ onMounted(fetchDocs)
             :key="group.itId"
             @click="goGroupDetail(group)"
             class="cursor-pointer transition-colors hover:bg-gray-50 dark:hover:bg-gray-800"
-            :class="mdMyTurn(group) ? 'border-l-2 border-indigo-500 bg-indigo-50/30 dark:bg-indigo-500/5' : ''"
+            :class="mdMyTurn(group) ? 'border-l-2 border-l-indigo-500 bg-indigo-50/30 dark:bg-indigo-500/5' : ''"
           >
             <td class="px-4 py-3">
               <div class="font-medium text-gray-900 dark:text-white">Q{{ group.itId }}</div>
@@ -321,7 +321,7 @@ onMounted(fetchDocs)
           >
             <td
               class="px-4 py-3 font-medium text-gray-900 dark:text-white"
-              :class="myTurnLabel(doc) ? 'border-l-2 border-indigo-500' : ''"
+              :class="myTurnLabel(doc) ? 'border-l-2 border-l-indigo-500' : ''"
             >{{ doc.id }}</td>
             <td class="px-4 py-3">
               <div class="font-medium text-gray-900 dark:text-white">Q{{ doc.itId }}</div>
