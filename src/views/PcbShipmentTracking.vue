@@ -11,6 +11,7 @@ import {
   getShipmentGroups,
   getShipmentPool,
   createShipmentGroup,
+  createGroupShipment,
   type ShipmentGroup,
 } from '../services/shipmentService'
 
@@ -114,6 +115,15 @@ const createGroup = async () => {
   creating.value = true
   try {
     const g = await createShipmentGroup(ids, newTitle.value || null)
+    // PCB는 그룹=물류 단위라 부분 선적 가능성이 낮다 → 그룹 생성 직후 묶인 발주서 전체로 선적을 바로 생성한다.
+    // (부분 선적이 필요하면 그룹 보드의 미배정 풀에서 '전체로 선적 생성'으로 재생성 가능)
+    try {
+      await createGroupShipment(g.id, ids)
+    } catch (e) {
+      // 자동 선적 생성 실패해도 그룹 생성 자체는 성공 — 보드에서 수동으로 선적을 만들 수 있다.
+      console.error('그룹 생성 후 전체 선적 자동 생성 실패:', e)
+      showToast((e as Error).message || '그룹은 생성됐지만 선적 자동 생성에 실패했습니다. 보드에서 생성하세요.', 'error')
+    }
     poolSelected.value = new Set()
     newTitle.value = ''
     await fetchAll()

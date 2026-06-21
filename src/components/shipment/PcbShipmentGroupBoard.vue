@@ -30,7 +30,8 @@ const isAdmin = computed(() => role.value === 'ADMIN')
 const board = ref<ShipmentGroupBoard | null>(null)
 const loading = ref(false)
 const busy = ref(false)
-const selectedDocIds = ref<Set<number>>(new Set())
+// [부분 선적 보류] PCB는 그룹=물류 단위라 부분 선적 가능성이 낮아 화면에서 숨김. 추후 필요 시 복구.
+// const selectedDocIds = ref<Set<number>>(new Set())
 
 const group = computed(() => board.value?.group ?? null)
 const docs = computed<PcbPartnerOrderDoc[]>(() => board.value?.docs ?? [])
@@ -66,7 +67,7 @@ const load = async () => {
   loading.value = true
   try {
     board.value = await getShipmentGroupBoard(props.groupId)
-    selectedDocIds.value = new Set()
+    // selectedDocIds.value = new Set() // [부분 선적 보류]
   } catch (e) {
     console.error('[PcbShipmentGroup] 보드 조회 실패', e)
     showToast((e as Error).message || '선적 정보를 불러오지 못했습니다', 'error')
@@ -77,12 +78,13 @@ const load = async () => {
 onMounted(load)
 watch(() => props.groupId, load)
 
-const toggleDoc = (id: number) => {
-  const s = new Set(selectedDocIds.value)
-  if (s.has(id)) s.delete(id)
-  else s.add(id)
-  selectedDocIds.value = s
-}
+// [부분 선적 보류] 발주서 개별 선택 토글 — 추후 부분 선적 복구 시 사용
+// const toggleDoc = (id: number) => {
+//   const s = new Set(selectedDocIds.value)
+//   if (s.has(id)) s.delete(id)
+//   else s.add(id)
+//   selectedDocIds.value = s
+// }
 
 const createShipmentFrom = async (docIds: number[]) => {
   if (!docIds.length || busy.value) return
@@ -97,7 +99,7 @@ const createShipmentFrom = async (docIds: number[]) => {
     busy.value = false
   }
 }
-const createFromSelected = () => createShipmentFrom([...selectedDocIds.value])
+// const createFromSelected = () => createShipmentFrom([...selectedDocIds.value]) // [부분 선적 보류]
 const createFromAll = () => createShipmentFrom(unassigned.value.map((d) => d.id))
 
 const unassignDoc = async (shipmentId: number | null, docId: number) => {
@@ -223,11 +225,13 @@ const onShipmentSaved = (updated: ProtoData) => {
               :disabled="busy"
               @click="createFromAll"
             >전체로 선적 생성</button>
+            <!-- [부분 선적 보류] 선택 N건으로 선적 생성 — PCB는 그룹=물류 단위라 숨김. 추후 복구 시 위 selectedDocIds/createFromSelected와 함께 해제
             <button
               class="rounded border border-indigo-300 px-2.5 py-1 text-[11px] font-medium text-indigo-700 hover:bg-indigo-50 disabled:opacity-50 cursor-pointer dark:border-indigo-700 dark:text-indigo-300 dark:hover:bg-indigo-900/30"
               :disabled="busy || selectedDocIds.size === 0"
               @click="createFromSelected"
             >선택 {{ selectedDocIds.size }}건으로 선적 생성</button>
+            -->
           </template>
         </div>
         <div v-if="unassigned.length === 0" class="text-[11px] text-gray-400 py-1">
@@ -239,6 +243,7 @@ const onShipmentSaved = (updated: ProtoData) => {
             :key="d.id"
             class="flex items-center gap-2 text-xs"
           >
+            <!-- [부분 선적 보류] 발주서 개별 선택 체크박스 — 추후 복구 시 해제
             <input
               v-if="canManage"
               type="checkbox"
@@ -246,6 +251,7 @@ const onShipmentSaved = (updated: ProtoData) => {
               class="cursor-pointer"
               @change="toggleDoc(d.id)"
             />
+            -->
             <span class="truncate">{{ docName(d) }}</span>
             <span class="text-[10px] text-gray-400 shrink-0">{{ d.partnerCompanyName || d.partnerName }}</span>
             <button
