@@ -107,6 +107,10 @@ const groupMargin = (group: PcbDocGroup): number | null => {
 }
 const subLabel = (group: PcbDocGroup) => (group.outbound ? partnerLabelOf(group.outbound) : '미발주')
 
+// 마스터딜러 '하위 발주' 차례 — 관리자가 나에게 발주(발주접수)했고 아직 하위에 발주하지 않음
+const mdMyTurn = (group: PcbDocGroup): boolean =>
+  group.inbound?.status === '발주접수' && !group.outbound
+
 // 이 발주서에서 내 EQ 역할 — 수주자(받은 쪽=mb_no) vs 발주자(관리자 직접/MD 재발주)
 const eqRoleOf = (doc: PcbPartnerOrderDoc): EqRole | null => {
   // 마스터딜러는 다리 — 의무 EQ 차례 없음(상세에서 fallback 생산만). 목록 ⚡내차례 표시 안 함.
@@ -228,6 +232,7 @@ onMounted(fetchDocs)
             :key="group.itId"
             @click="goGroupDetail(group)"
             class="cursor-pointer transition-colors hover:bg-gray-50 dark:hover:bg-gray-800"
+            :class="mdMyTurn(group) ? 'border-l-2 border-indigo-500 bg-indigo-50/30 dark:bg-indigo-500/5' : ''"
           >
             <td class="px-4 py-3">
               <div class="font-medium text-gray-900 dark:text-white">Q{{ group.itId }}</div>
@@ -261,6 +266,9 @@ onMounted(fetchDocs)
                 {{ group.inbound.status }}
               </span>
               <span v-else class="text-gray-400">-</span>
+              <div v-if="mdMyTurn(group)" class="mt-1">
+                <span class="inline-flex items-center gap-0.5 rounded-full bg-indigo-100 px-2 py-0.5 text-[11px] font-semibold text-indigo-700 dark:bg-indigo-500/20 dark:text-indigo-300">⚡ 하위 발주</span>
+              </div>
             </td>
             <td class="px-4 py-3 text-center text-xs">
               <template v-if="group.inbound">
