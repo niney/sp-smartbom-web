@@ -197,6 +197,15 @@ const sections = computed(() => {
   ]
 })
 
+// 섹션 접기 — '내 차례'(highlight) 기본 펼침, 그 외(처리한 것/대기/선정완료 등 나와 무관)는 기본 접힘.
+// 헤더 클릭으로 토글(override). key는 고정이라 페이지/검색 변경에도 상태 유지.
+const collapsedOverride = ref<Record<string, boolean>>({})
+const isExpanded = (sec: { key: string; highlight: boolean }): boolean =>
+  collapsedOverride.value[sec.key] ?? sec.highlight
+const toggleSection = (sec: { key: string; highlight: boolean }) => {
+  collapsedOverride.value = { ...collapsedOverride.value, [sec.key]: !isExpanded(sec) }
+}
+
 onMounted(fetchOrders)
 </script>
 
@@ -237,16 +246,24 @@ onMounted(fetchOrders)
         :class="sec.key === 'done' ? 'opacity-60 transition-opacity hover:opacity-100' : ''"
       >
         <!-- 내 차례: 인디고 헤더 바 -->
-        <div v-if="sec.highlight" class="flex items-center gap-2 rounded-t-lg bg-indigo-600 px-4 py-2 text-white">
+        <div
+          v-if="sec.highlight"
+          class="flex cursor-pointer items-center gap-2 bg-indigo-600 px-4 py-2 text-white"
+          :class="isExpanded(sec) ? 'rounded-t-lg' : 'rounded-lg'"
+          @click="toggleSection(sec)"
+        >
+          <span class="text-[10px] opacity-80">{{ isExpanded(sec) ? '▾' : '▸' }}</span>
           <h2 class="text-sm font-semibold">{{ sec.icon }} {{ sec.title }}</h2>
           <span class="ml-auto inline-flex items-center gap-1 rounded-full bg-white/20 px-2 py-0.5 text-xs font-semibold">⚡ 내 차례 · {{ sec.total }}</span>
         </div>
-        <!-- 그 외: 일반 헤더 -->
-        <div v-else class="mb-2 flex items-center gap-2">
+        <!-- 그 외: 일반 헤더 (기본 접힘) -->
+        <div v-else class="mb-2 flex cursor-pointer items-center gap-2" @click="toggleSection(sec)">
+          <span class="text-[10px] text-gray-400">{{ isExpanded(sec) ? '▾' : '▸' }}</span>
           <h2 class="text-sm font-semibold text-gray-900 dark:text-white">{{ sec.icon }} {{ sec.title }}</h2>
           <span class="rounded-full bg-gray-100 px-2 py-0.5 text-xs font-semibold text-gray-700 dark:bg-gray-700 dark:text-gray-300">{{ sec.total }}</span>
         </div>
         <div
+          v-show="isExpanded(sec)"
           class="overflow-x-auto border dark:border-gray-700"
           :class="sec.highlight
             ? 'rounded-b-lg border-t-0 border-indigo-200 dark:border-indigo-500/40'
@@ -326,16 +343,24 @@ onMounted(fetchOrders)
         :class="sec.key === 'done' ? 'opacity-60 transition-opacity hover:opacity-100' : ''"
       >
         <!-- 내 차례: 인디고 헤더 바 -->
-        <div v-if="sec.highlight" class="flex items-center gap-2 rounded-t-lg bg-indigo-600 px-4 py-2 text-white">
+        <div
+          v-if="sec.highlight"
+          class="flex cursor-pointer items-center gap-2 bg-indigo-600 px-4 py-2 text-white"
+          :class="isExpanded(sec) ? 'rounded-t-lg' : 'rounded-lg'"
+          @click="toggleSection(sec)"
+        >
+          <span class="text-[10px] opacity-80">{{ isExpanded(sec) ? '▾' : '▸' }}</span>
           <h2 class="text-sm font-semibold">{{ sec.icon }} {{ sec.title }}</h2>
           <span class="ml-auto inline-flex items-center gap-1 rounded-full bg-white/20 px-2 py-0.5 text-xs font-semibold">⚡ 내 차례 · {{ sec.total }}</span>
         </div>
-        <!-- 그 외: 일반 헤더 -->
-        <div v-else class="mb-2 flex items-center gap-2">
+        <!-- 그 외: 일반 헤더 (기본 접힘) -->
+        <div v-else class="mb-2 flex cursor-pointer items-center gap-2" @click="toggleSection(sec)">
+          <span class="text-[10px] text-gray-400">{{ isExpanded(sec) ? '▾' : '▸' }}</span>
           <h2 class="text-sm font-semibold text-gray-900 dark:text-white">{{ sec.icon }} {{ sec.title }}</h2>
           <span class="rounded-full bg-gray-100 px-2 py-0.5 text-xs font-semibold text-gray-700 dark:bg-gray-700 dark:text-gray-300">{{ sec.total }}</span>
         </div>
         <div
+          v-show="isExpanded(sec)"
           class="overflow-x-auto border dark:border-gray-700"
           :class="sec.highlight
             ? 'rounded-b-lg border-t-0 border-indigo-200 dark:border-indigo-500/40'
