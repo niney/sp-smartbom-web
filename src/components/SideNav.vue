@@ -145,24 +145,30 @@ const isParentActive = (item: MenuItem) => {
 }
 
 // PCB '내 차례(처리할 것)' 배지 — 메뉴 path 키 카운트 맵(견적/발주/물류 통합). 백엔드 단일 소스.
+// turn = 주 배지(처리할 차례), pool = 보조 배지(묶을 수 있는 미배치, 보내는측 물류 전용)
 const searchServerUrl = import.meta.env.VITE_SEARCH_SERVER_URL
-const pcbMyTurnCounts = ref<Record<string, number>>({})
+const pcbTurnCounts = ref<Record<string, number>>({})
+const pcbPoolCounts = ref<Record<string, number>>({})
 const fetchPcbMyTurnCounts = async () => {
   try {
     const res = await authFetch(`${searchServerUrl}/api/pcb/myTurnCounts`)
-    const json: { result: boolean; data?: Record<string, number> } = await res.json()
-    pcbMyTurnCounts.value = json.result && json.data ? json.data : {}
+    const json: { result: boolean; data?: { turn?: Record<string, number>; pool?: Record<string, number> } } = await res.json()
+    pcbTurnCounts.value = json.result && json.data?.turn ? json.data.turn : {}
+    pcbPoolCounts.value = json.result && json.data?.pool ? json.data.pool : {}
   } catch {
-    pcbMyTurnCounts.value = {}
+    pcbTurnCounts.value = {}
+    pcbPoolCounts.value = {}
   }
 }
-// 메뉴 뱃지 수 — 하위(손자) 있는 항목은 합계, 잎은 자기 path 카운트
-const menuBadge = (item: { path: string; children?: { path: string }[] }): number => {
+// 뱃지 수 — 하위(손자) 있는 항목은 합계, 잎은 자기 path 카운트
+const badgeOf = (counts: Record<string, number>, item: { path: string; children?: { path: string }[] }): number => {
   if (item.children?.length) {
-    return item.children.reduce((sum, c) => sum + (pcbMyTurnCounts.value[c.path] ?? 0), 0)
+    return item.children.reduce((sum, c) => sum + (counts[c.path] ?? 0), 0)
   }
-  return pcbMyTurnCounts.value[item.path] ?? 0
+  return counts[item.path] ?? 0
 }
+const menuBadge = (item: { path: string; children?: { path: string }[] }): number => badgeOf(pcbTurnCounts.value, item)
+const poolBadge = (item: { path: string; children?: { path: string }[] }): number => badgeOf(pcbPoolCounts.value, item)
 // PCB 모드 진입·라우트 변경(전이 후 재집계) 시 갱신
 watch(
   () => [mode.value, route.path] as const,
@@ -209,10 +215,18 @@ watch(
                 >
                   <font-awesome-icon :icon="child.icon" class="h-3.5 w-3.5 shrink-0" />
                   {{ child.name }}
-                  <span
-                    v-if="menuBadge(child) > 0"
-                    class="ml-auto rounded-full bg-indigo-600 px-1.5 py-0.5 text-[11px] font-semibold leading-none text-white"
-                  >{{ menuBadge(child) }}</span>
+                  <span v-if="menuBadge(child) > 0 || poolBadge(child) > 0" class="ml-auto flex items-center gap-1">
+                    <span
+                      v-if="menuBadge(child) > 0"
+                      class="rounded-full bg-indigo-600 px-1.5 py-0.5 text-[11px] font-semibold leading-none text-white"
+                      title="처리할 차례"
+                    >{{ menuBadge(child) }}</span>
+                    <span
+                      v-if="poolBadge(child) > 0"
+                      class="rounded-full bg-teal-600 px-1.5 py-0.5 text-[11px] font-semibold leading-none text-white"
+                      title="묶을 수 있는 미배치(입고완료)"
+                    >{{ poolBadge(child) }}</span>
+                  </span>
                 </router-link>
 
                 <!-- 3단계 하위 (예: 물류/선적 > 입고/출고) -->
@@ -227,10 +241,18 @@ watch(
                     >
                       <font-awesome-icon :icon="gc.icon" class="h-3.5 w-3.5 shrink-0" />
                       {{ gc.name }}
-                      <span
-                        v-if="menuBadge(gc) > 0"
-                        class="ml-auto rounded-full bg-indigo-600 px-1.5 py-0.5 text-[11px] font-semibold leading-none text-white"
-                      >{{ menuBadge(gc) }}</span>
+                      <span v-if="menuBadge(gc) > 0 || poolBadge(gc) > 0" class="ml-auto flex items-center gap-1">
+                        <span
+                          v-if="menuBadge(gc) > 0"
+                          class="rounded-full bg-indigo-600 px-1.5 py-0.5 text-[11px] font-semibold leading-none text-white"
+                          title="처리할 차례"
+                        >{{ menuBadge(gc) }}</span>
+                        <span
+                          v-if="poolBadge(gc) > 0"
+                          class="rounded-full bg-teal-600 px-1.5 py-0.5 text-[11px] font-semibold leading-none text-white"
+                          title="묶을 수 있는 미배치(입고완료)"
+                        >{{ poolBadge(gc) }}</span>
+                      </span>
                     </router-link>
                   </li>
                 </ul>
