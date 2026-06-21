@@ -4,6 +4,7 @@ import { useRouter } from 'vue-router'
 import moment from 'moment'
 import { authFetch } from '../services/fetchService'
 import { statusStyle } from '../utils/statusStyle'
+import { moneyWithSub } from '../utils/currency'
 import PcbEstimatePrintModal from '../components/pcb/PcbEstimatePrintModal.vue'
 import ToastMessage from '../components/ui/ToastMessage.vue'
 import ConfirmDialog from '../components/ui/ConfirmDialog.vue'
@@ -51,6 +52,29 @@ interface OrderSearchResponse {
   message?: string
 }
 
+// 주문 대기(선정 완료) 섹션 — PCB 견적내역의 선정 완료 그룹과 동일 형태
+interface SelectedPartnerOrder {
+  id: number
+  partnerMbNo: number
+  partnerCompanyName: string | null
+  partnerName: string | null
+  status: string
+  price: number | null
+  currency?: string | null
+  priceOriginal?: number | null
+  subCurrency?: string | null
+  subPriceOriginal?: number | null
+}
+interface SelectedRfqGroup {
+  itId: string
+  itName: string | null
+  file: string | null
+  ctQty: number | null
+  mqty: string | null
+  latestWriteDate: string | null
+  partnerOrders: SelectedPartnerOrder[]
+}
+
 const orders = ref<G5ShopOrder[]>([])
 const currentPage = ref(1)
 const pageSize = ref(10)
@@ -71,6 +95,37 @@ const estimateModalItId = ref('')
 const openEstimateModal = (itId: string) => {
   estimateModalItId.value = itId
   estimateModalOpen.value = true
+}
+
+// 주문 대기(선정 완료, 미주문) — 견적내역 선정완료 중 아직 주문되지 않은 건 (취소 주문은 미주문 간주)
+const selectedGroups = ref<SelectedRfqGroup[]>([])
+const selectedLoading = ref(false)
+
+const fetchSelectedUnordered = async () => {
+  selectedLoading.value = true
+  try {
+    const params = new URLSearchParams({ page: '1', size: '200', status: '견적완료', unorderedOnly: 'true' })
+    const res = await authFetch(`${searchServerUrl}/api/spPcbPartnerOrders/_searchGrouped?${params}`)
+    const json = await res.json()
+    selectedGroups.value = json.data ?? []
+  } catch (e) {
+    console.error('주문 대기(선정 완료) 조회 실패:', e)
+  } finally {
+    selectedLoading.value = false
+  }
+}
+
+const resolveFileName = (file: string | null) => {
+  if (!file) return ''
+  const parts = file.split('/')
+  return parts[parts.length - 1] ?? ''
+}
+
+const groupQty = (g: SelectedRfqGroup) => g.mqty || (g.ctQty != null ? String(g.ctQty) : '-')
+const selectedPartnerOf = (g: SelectedRfqGroup) => g.partnerOrders.find(o => o.status === '견적완료')
+const groupQuotePrice = (g: SelectedRfqGroup) => {
+  const p = selectedPartnerOf(g)
+  return p ? moneyWithSub(p.currency, p.priceOriginal, p.price, p.subCurrency, p.subPriceOriginal) : '-'
 }
 
 const totalPages = computed(() => Math.ceil(totalCount.value / pageSize.value))
@@ -238,6 +293,7 @@ const formatPrice = (price: number) => {
 
 onMounted(() => {
   fetchOrders()
+  fetchSelectedUnordered()
 })
 </script>
 
@@ -267,6 +323,60 @@ onMounted(() => {
         <span class="text-sm text-gray-500 dark:text-gray-400">총 {{ totalCount.toLocaleString() }}건</span>
       </div>
     </div>
+
+    <!-- 주문 대기 (선정 완료, 미주문) -->
+    <section v-if="selectedLoading || selectedGroups.length > 0" class="mb-6">
+      <div class="flex items-center gap-2 rounded-t-lg bg-indigo-600 px-4 py-2 text-white">
+        <h2 class="text-sm font-semibold">⚡ 주문 대기 · 선정 완료</h2>
+        <span class="ml-auto inline-flex items-center gap-1 rounded-full bg-white/20 px-2 py-0.5 text-xs font-semibold">{{ selectedGroups.length }}</span>
+      </div>
+      <div class="overflow-x-auto rounded-b-lg border border-t-0 border-indigo-200 dark:border-indigo-500/40">
+        <table class="w-full text-sm text-left">
+          <thead class="bg-gray-50 text-gray-600 border-b border-gray-200 dark:bg-gray-800 dark:text-gray-400 dark:border-gray-700">
+            <tr>
+              <th class="px-4 py-3 font-medium w-32">견적번호</th>
+              <th class="px-4 py-3 font-medium">파일</th>
+              <th class="px-4 py-3 font-medium text-center w-20">수량</th>
+              <th class="px-4 py-3 font-medium w-40">선정 협력사</th>
+              <th class="px-4 py-3 font-medium text-right w-32">견적가</th>
+              <th class="px-4 py-3 font-medium w-28">접수일</th>
+              <th class="px-4 py-3 font-medium w-40">작업</th>
+            </tr>
+          </thead>
+          <tbody class="divide-y divide-gray-100 dark:divide-gray-700">
+            <tr v-if="selectedLoading">
+              <td colspan="7" class="px-4 py-8 text-center text-gray-400">불러오는 중...</td>
+            </tr>
+            <tr
+              v-else
+              v-for="g in selectedGroups"
+              :key="g.itId"
+              class="hover:bg-gray-50 transition-colors dark:hover:bg-gray-800"
+            >
+              <td class="px-4 py-2.5">
+                <button @click="router.push({ name: 'PcbReviewDetail', params: { itId: g.itId } })" class="cursor-pointer font-medium text-indigo-600 hover:underline dark:text-indigo-400">Q{{ g.itId }}</button>
+              </td>
+              <td class="px-4 py-2.5">
+                <span v-if="resolveFileName(g.file)" class="text-gray-700 dark:text-gray-300" style="word-break: break-all">{{ resolveFileName(g.file) }}</span>
+                <span v-else class="text-gray-400">-</span>
+              </td>
+              <td class="px-4 py-2.5 text-center text-gray-700 dark:text-gray-300">{{ groupQty(g) }}</td>
+              <td class="px-4 py-2.5 text-gray-900 dark:text-white">
+                {{ selectedPartnerOf(g)?.partnerCompanyName || selectedPartnerOf(g)?.partnerName || '-' }}
+              </td>
+              <td class="px-4 py-2.5 text-right tabular-nums text-gray-900 dark:text-white">{{ groupQuotePrice(g) }}</td>
+              <td class="px-4 py-2.5 text-gray-500 dark:text-gray-400">{{ formatDate(g.latestWriteDate ?? '') }}</td>
+              <td class="px-4 py-2.5">
+                <div class="flex gap-1">
+                  <button @click="router.push({ name: 'PcbReviewDetail', params: { itId: g.itId } })" class="cursor-pointer whitespace-nowrap rounded-lg border border-gray-200 px-3 py-1 text-xs font-medium text-gray-600 hover:bg-gray-50 dark:border-gray-600 dark:text-gray-400 dark:hover:bg-gray-700">상세보기</button>
+                  <button @click="openEstimateModal(g.itId)" class="cursor-pointer whitespace-nowrap rounded-lg border border-indigo-200 bg-indigo-50 px-3 py-1 text-xs font-medium text-indigo-600 hover:bg-indigo-100 dark:border-indigo-500/30 dark:bg-indigo-500/10 dark:text-indigo-400 dark:hover:bg-indigo-500/20">견적서</button>
+                </div>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
 
     <!-- 검색 -->
     <div class="flex items-center gap-3 mb-4">
