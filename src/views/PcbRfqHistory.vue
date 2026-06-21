@@ -9,6 +9,7 @@ import { useCurrentUser } from '../composables/useCurrentUser'
 const searchServerUrl = import.meta.env.VITE_SEARCH_SERVER_URL
 const { role } = useCurrentUser()
 const isAdmin = computed(() => role.value === 'ADMIN')
+const isMasterDealer = computed(() => role.value === 'MASTER_DEALER')
 
 interface PcbPartnerOrder {
   id: number
@@ -30,6 +31,8 @@ interface PcbPartnerOrder {
   ctStatus: string | null
   ctQty: number | null
   mqty: string | null
+  subCount?: number | null      // 마스터딜러 전용: 하위에 보낸 요청 수
+  subQuotedCount?: number | null // 마스터딜러 전용: 하위 견적 제출 수
 }
 
 // 관리자용 견적건 그룹
@@ -54,15 +57,19 @@ interface PagingResponse<T> {
   message?: string
 }
 
-const STATUS_OPTIONS = ['협력사 견적요청', '협력사 견적완료']
+// 처리할 것 / 처리한 것 섹션 (협력사·마스터딜러 플랫 뷰)
+const PENDING_STATUS = '협력사 견적요청'
+const DONE_STATUSES = '협력사 견적완료,견적완료,미선정'
+const PENDING_SIZE = 200 // 처리할 것(미응답)은 전량 로드 — 페이지 경계에 안 잘리게
 
-const orders = ref<PcbPartnerOrder[]>([])
+const pendingOrders = ref<PcbPartnerOrder[]>([])
+const doneOrders = ref<PcbPartnerOrder[]>([])
+const pendingTotal = ref(0)
 const groups = ref<PcbRfqGroup[]>([])
 const currentPage = ref(1)
 const pageSize = ref(10)
 const totalCount = ref(0)
 const loading = ref(false)
-const statusFilter = ref('')
 const searchQuery = ref('')
 
 const totalPages = computed(() => Math.ceil(totalCount.value / pageSize.value))
@@ -70,23 +77,32 @@ const totalPages = computed(() => Math.ceil(totalCount.value / pageSize.value))
 const fetchOrders = async () => {
   loading.value = true
   try {
-    const params = new URLSearchParams({
-      page: String(currentPage.value),
-      size: String(pageSize.value),
-    })
-    if (statusFilter.value) params.set('status', statusFilter.value)
-    if (searchQuery.value.trim()) params.set('q', searchQuery.value.trim())
-
-    const endpoint = isAdmin.value ? '_searchGrouped' : '_search'
-    const res = await authFetch(`${searchServerUrl}/api/spPcbPartnerOrders/${endpoint}?${params}`)
+    const q = searchQuery.value.trim()
     if (isAdmin.value) {
+      const params = new URLSearchParams({
+        page: String(currentPage.value),
+        size: String(pageSize.value),
+      })
+      if (q) params.set('q', q)
+      const res = await authFetch(`${searchServerUrl}/api/spPcbPartnerOrders/_searchGrouped?${params}`)
       const json: PagingResponse<PcbRfqGroup> = await res.json()
       groups.value = json.data ?? []
       totalCount.value = json.totalCount ?? 0
     } else {
-      const json: PagingResponse<PcbPartnerOrder> = await res.json()
-      orders.value = json.data ?? []
-      totalCount.value = json.totalCount ?? 0
+      // 협력사·마스터딜러: 처리할 것(전량) + 처리한 것(페이징) 두 섹션을 병렬 조회
+      const pendingParams = new URLSearchParams({ page: '1', size: String(PENDING_SIZE), status: PENDING_STATUS })
+      const doneParams = new URLSearchParams({ page: String(currentPage.value), size: String(pageSize.value), status: DONE_STATUSES })
+      if (q) { pendingParams.set('q', q); doneParams.set('q', q) }
+      const [pendingRes, doneRes] = await Promise.all([
+        authFetch(`${searchServerUrl}/api/spPcbPartnerOrders/_search?${pendingParams}`),
+        authFetch(`${searchServerUrl}/api/spPcbPartnerOrders/_search?${doneParams}`),
+      ])
+      const pendingJson: PagingResponse<PcbPartnerOrder> = await pendingRes.json()
+      const doneJson: PagingResponse<PcbPartnerOrder> = await doneRes.json()
+      pendingOrders.value = pendingJson.data ?? []
+      doneOrders.value = doneJson.data ?? []
+      pendingTotal.value = pendingJson.totalCount ?? 0
+      totalCount.value = doneJson.totalCount ?? 0 // 페이징은 처리한 것 기준
     }
   } catch (e) {
     console.error('PCB RFQ 목록 조회 실패:', e)
@@ -130,6 +146,35 @@ const qtyDisplay = (row: { mqty: string | null; ctQty: number | null }) => {
 const completedCount = (group: PcbRfqGroup) =>
   group.partnerOrders.filter(o => o.status === '협력사 견적완료').length
 
+// 상단 총건수 — 관리자는 그룹 수, 협력사·마스터딜러는 처리할 것 + 처리한 것
+const headerCount = computed(() =>
+  isAdmin.value ? totalCount.value : pendingTotal.value + totalCount.value)
+
+// 협력사·마스터딜러 플랫 뷰의 섹션 (페이징은 '처리한 것'에만 — 템플릿 하단 공통 페이지네이션)
+// 협력사: 처리할 것 / 처리한 것
+// 마스터딜러: 받은요청을 하위 진행으로 세분(협력사에게 요청 / 견적 대기 / 선정해야 함) + 처리한 것
+const sections = computed(() => {
+  const doneSection = { key: 'done', icon: '✅', title: '처리한 것', rows: doneOrders.value, total: totalCount.value, emptyText: '처리한 견적이 없습니다.' }
+  if (isMasterDealer.value) {
+    const p = pendingOrders.value
+    const sub = (o: PcbPartnerOrder) => o.subCount ?? 0
+    const quoted = (o: PcbPartnerOrder) => o.subQuotedCount ?? 0
+    const toRequest = p.filter(o => sub(o) === 0)
+    const waiting = p.filter(o => sub(o) > 0 && quoted(o) === 0)
+    const toSelect = p.filter(o => quoted(o) > 0)
+    return [
+      { key: 'sub-request', icon: '📤', title: '협력사에게 요청', rows: toRequest, total: toRequest.length, emptyText: '하위에 요청할 건이 없습니다.' },
+      { key: 'sub-wait', icon: '⏳', title: '협력사 견적 대기', rows: waiting, total: waiting.length, emptyText: '대기 중인 건이 없습니다.' },
+      { key: 'sub-select', icon: '🎯', title: '선정해야 함', rows: toSelect, total: toSelect.length, emptyText: '선정할 견적이 없습니다.' },
+      doneSection,
+    ]
+  }
+  return [
+    { key: 'pending', icon: '📥', title: '처리할 것', rows: pendingOrders.value, total: pendingTotal.value, emptyText: '처리할 견적요청이 없습니다.' },
+    doneSection,
+  ]
+})
+
 onMounted(fetchOrders)
 </script>
 
@@ -142,19 +187,11 @@ onMounted(fetchOrders)
           PCB
         </span>
       </div>
-      <span class="text-sm text-gray-500 dark:text-gray-400">총 {{ totalCount.toLocaleString() }}건</span>
+      <span class="text-sm text-gray-500 dark:text-gray-400">총 {{ headerCount.toLocaleString() }}건</span>
     </div>
 
-    <!-- 검색/필터 -->
+    <!-- 검색 (상태는 아래 섹션으로 분리) -->
     <div class="mb-4 flex flex-wrap items-center gap-2">
-      <select
-        v-model="statusFilter"
-        @change="applySearch"
-        class="rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm text-gray-700 dark:border-gray-600 dark:bg-gray-800 dark:text-gray-300"
-      >
-        <option value="">전체 상태</option>
-        <option v-for="s in STATUS_OPTIONS" :key="s" :value="s">{{ s }}</option>
-      </select>
       <input
         v-model="searchQuery"
         @keyup.enter="applySearch"
@@ -236,55 +273,68 @@ onMounted(fetchOrders)
       </table>
     </div>
 
-    <!-- ===== 협력사: 플랫 목록 뷰 ===== -->
-    <div v-else class="overflow-x-auto rounded-lg border border-gray-200 dark:border-gray-700">
-      <table class="w-full text-sm text-left">
-        <thead class="bg-gray-50 text-gray-600 border-b border-gray-200 dark:bg-gray-800 dark:text-gray-400 dark:border-gray-700">
-          <tr>
-            <th class="px-4 py-3 font-medium w-28">접수일</th>
-            <th class="px-4 py-3 font-medium w-32">PCB 견적번호</th>
-            <th class="px-4 py-3 font-medium">파일</th>
-            <th class="px-4 py-3 font-medium text-center w-20">수량</th>
-            <th class="px-4 py-3 font-medium text-right w-32">견적가</th>
-            <th class="px-4 py-3 font-medium w-32">상태</th>
-          </tr>
-        </thead>
-        <tbody class="divide-y divide-gray-100 dark:divide-gray-700">
-          <tr v-if="loading">
-            <td colspan="6" class="px-4 py-12 text-center text-gray-400">로딩 중...</td>
-          </tr>
-          <tr v-else-if="orders.length === 0">
-            <td colspan="6" class="px-4 py-12 text-center text-gray-400">PCB 견적요청 내역이 없습니다.</td>
-          </tr>
-          <tr
-            v-else
-            v-for="order in orders"
-            :key="order.id"
-            class="hover:bg-gray-50 transition-colors dark:hover:bg-gray-800"
-          >
-            <td class="px-4 py-3 text-gray-500 dark:text-gray-400">{{ formatDate(order.writeDate) }}</td>
-            <td class="px-4 py-3">
-              <router-link
-                :to="{ name: 'PcbRfqDetail', params: { id: order.id } }"
-                class="font-medium text-indigo-600 hover:underline dark:text-indigo-400"
+    <!-- ===== 협력사·마스터딜러: 처리할 것 / 처리한 것 섹션 ===== -->
+    <div v-else class="space-y-6">
+      <section v-for="sec in sections" :key="sec.key">
+        <div class="mb-2 flex items-center gap-2">
+          <h2 class="text-sm font-semibold text-gray-900 dark:text-white">{{ sec.icon }} {{ sec.title }}</h2>
+          <span
+            class="rounded-full px-2 py-0.5 text-xs font-semibold"
+            :class="sec.key === 'done'
+              ? 'bg-gray-100 text-gray-700 dark:bg-gray-700 dark:text-gray-300'
+              : 'bg-blue-100 text-blue-700 dark:bg-blue-500/20 dark:text-blue-300'"
+          >{{ sec.total }}</span>
+        </div>
+        <div class="overflow-x-auto rounded-lg border border-gray-200 dark:border-gray-700">
+          <table class="w-full text-sm text-left">
+            <thead class="bg-gray-50 text-gray-600 border-b border-gray-200 dark:bg-gray-800 dark:text-gray-400 dark:border-gray-700">
+              <tr>
+                <th class="px-4 py-3 font-medium w-28">접수일</th>
+                <th class="px-4 py-3 font-medium w-32">PCB 견적번호</th>
+                <th class="px-4 py-3 font-medium">파일</th>
+                <th class="px-4 py-3 font-medium text-center w-20">수량</th>
+                <th class="px-4 py-3 font-medium text-right w-32">견적가</th>
+                <th class="px-4 py-3 font-medium w-32">상태</th>
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-gray-100 dark:divide-gray-700">
+              <tr v-if="loading">
+                <td colspan="6" class="px-4 py-12 text-center text-gray-400">로딩 중...</td>
+              </tr>
+              <tr v-else-if="sec.rows.length === 0">
+                <td colspan="6" class="px-4 py-12 text-center text-gray-400">{{ sec.emptyText }}</td>
+              </tr>
+              <tr
+                v-else
+                v-for="order in sec.rows"
+                :key="order.id"
+                class="hover:bg-gray-50 transition-colors dark:hover:bg-gray-800"
               >
-                Q{{ order.itId }}
-              </router-link>
-            </td>
-            <td class="px-4 py-3">
-              <span v-if="resolveFileName(order.file)" class="text-gray-700 dark:text-gray-300" style="word-break: break-all">{{ resolveFileName(order.file) }}</span>
-              <span v-else class="text-gray-400">-</span>
-            </td>
-            <td class="px-4 py-3 text-center text-gray-700 dark:text-gray-300">{{ qtyDisplay(order) }}</td>
-            <td class="px-4 py-3 text-right tabular-nums text-gray-900 dark:text-white">{{ quotePriceText(order) }}</td>
-            <td class="px-4 py-3">
-              <span class="inline-block rounded-full px-2.5 py-0.5 text-xs font-medium" :class="statusStyle(order.status)">
-                {{ order.status }}
-              </span>
-            </td>
-          </tr>
-        </tbody>
-      </table>
+                <td class="px-4 py-3 text-gray-500 dark:text-gray-400">{{ formatDate(order.writeDate) }}</td>
+                <td class="px-4 py-3">
+                  <router-link
+                    :to="{ name: 'PcbRfqDetail', params: { id: order.id } }"
+                    class="font-medium text-indigo-600 hover:underline dark:text-indigo-400"
+                  >
+                    Q{{ order.itId }}
+                  </router-link>
+                </td>
+                <td class="px-4 py-3">
+                  <span v-if="resolveFileName(order.file)" class="text-gray-700 dark:text-gray-300" style="word-break: break-all">{{ resolveFileName(order.file) }}</span>
+                  <span v-else class="text-gray-400">-</span>
+                </td>
+                <td class="px-4 py-3 text-center text-gray-700 dark:text-gray-300">{{ qtyDisplay(order) }}</td>
+                <td class="px-4 py-3 text-right tabular-nums text-gray-900 dark:text-white">{{ quotePriceText(order) }}</td>
+                <td class="px-4 py-3">
+                  <span class="inline-block rounded-full px-2.5 py-0.5 text-xs font-medium" :class="statusStyle(order.status)">
+                    {{ order.status }}
+                  </span>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
     </div>
 
     <!-- 페이지네이션 -->
