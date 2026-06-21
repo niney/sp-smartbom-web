@@ -10,7 +10,7 @@ import ToastMessage from '../components/ui/ToastMessage.vue'
 import { resolveFileName } from '../types/pcbCart'
 import type { PcbPartnerOrderDoc } from '../types/pcbPartnerOrderDoc'
 import { partnerLabelOf, senderLabelOf, orderPriceText } from '../types/pcbPartnerOrderDoc'
-import { eqActionFor, type EqRole } from '../types/pcbEqWorkflow'
+import { eqActionFor } from '../types/pcbEqWorkflow'
 
 const router = useRouter()
 const { role, user } = useCurrentUser()
@@ -107,23 +107,13 @@ const groupMargin = (group: PcbDocGroup): number | null => {
 }
 const subLabel = (group: PcbDocGroup) => (group.outbound ? partnerLabelOf(group.outbound) : '미발주')
 
-// 마스터딜러 '하위 발주' 차례 — 관리자가 나에게 발주(발주접수)했고 아직 하위에 발주하지 않음
-const mdMyTurn = (group: PcbDocGroup): boolean =>
-  group.inbound?.status === '발주접수' && !group.outbound
+// 마스터딜러 '하위 발주' 차례 — 백엔드 myTurn 플래그(수주 발주접수 & 하위 미발주)
+const mdMyTurn = (group: PcbDocGroup): boolean => group.inbound?.myTurn === true
 
-// 이 발주서에서 내 EQ 역할 — 수주자(받은 쪽=mb_no) vs 발주자(관리자 직접/MD 재발주)
-const eqRoleOf = (doc: PcbPartnerOrderDoc): EqRole | null => {
-  // 마스터딜러는 다리 — 의무 EQ 차례 없음(상세에서 fallback 생산만). 목록 ⚡내차례 표시 안 함.
-  if (isMasterDealer.value) return null
-  if (myMbNo.value != null && doc.mbNo === myMbNo.value) return 'RECEIVER' // 협력사: 생산
-  if (doc.parentMbNo === 0 && isAdmin.value) return 'ORDERER'             // 관리자: 승인(경유 발주서는 하위 상태 미러)
-  return null
-}
-// 내 차례면 해야 할 액션 라벨, 아니면 빈 문자열
-const myTurnLabel = (doc: PcbPartnerOrderDoc): string => {
-  const a = eqActionFor(doc.status)
-  return a != null && eqRoleOf(doc) === a.actor ? a.label : ''
-}
+// 내 차례면 해야 할 액션 라벨, 아니면 빈 문자열.
+// '내 차례' 판정은 백엔드 단일 규칙(doc.myTurn), 라벨만 프론트 워크플로(eqActionFor)에서 가져온다.
+const myTurnLabel = (doc: PcbPartnerOrderDoc): string =>
+  doc.myTurn ? (eqActionFor(doc.status)?.label ?? '') : ''
 
 // '내 차례만 보기' 필터 (현재 페이지 한정 — 서버 페이징이라 보조용)
 const myTurnOnly = ref(false)

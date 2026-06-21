@@ -38,6 +38,8 @@ export interface PcbPartnerOrderDoc {
   doneCount: number
   // 출고 게이팅 (미배치 풀 전용) — 입고 선적 최종완료 or (입고없음 and 생산완료)
   outboundReady?: boolean
+  // 발주 내역 '내 차례' — 백엔드 단일 규칙으로 채워짐(행 강조 ⚡)
+  myTurn?: boolean
 }
 
 export const partnerLabelOf = (doc: PcbPartnerOrderDoc): string =>
