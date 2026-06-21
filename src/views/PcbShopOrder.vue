@@ -40,6 +40,7 @@ interface G5ShopOrder {
   memberTel: string
   memberHp: string
   itId: string
+  purchaseStatus?: string | null // 관리자 발주 상태(parent=0). null=미발주
 }
 
 interface OrderSearchResponse {
@@ -439,15 +440,16 @@ onMounted(() => {
             <th class="px-4 py-3 font-medium">결제방법</th>
             <th class="px-4 py-3 font-medium">결제·배송</th>
             <th class="px-4 py-3 font-medium">주문일시</th>
+            <th class="px-4 py-3 font-medium w-24">발주</th>
             <th class="px-4 py-3 font-medium">PCB 검토</th>
           </tr>
         </thead>
         <tbody class="divide-y divide-gray-100 dark:divide-gray-700">
           <tr v-if="loading">
-            <td colspan="8" class="px-4 py-12 text-center text-gray-400">불러오는 중...</td>
+            <td colspan="9" class="px-4 py-12 text-center text-gray-400">불러오는 중...</td>
           </tr>
           <tr v-else-if="orders.length === 0">
-            <td colspan="8" class="px-4 py-12 text-center text-gray-400">데이터가 없습니다.</td>
+            <td colspan="9" class="px-4 py-12 text-center text-gray-400">데이터가 없습니다.</td>
           </tr>
           <tr
             v-else
@@ -498,6 +500,10 @@ onMounted(() => {
             </td>
             <td class="px-4 py-3 text-gray-500 dark:text-gray-400 whitespace-nowrap">
               {{ formatDate(order.odTime) }}
+            </td>
+            <td class="px-4 py-3">
+              <span v-if="order.purchaseStatus" class="inline-block whitespace-nowrap rounded-full px-2.5 py-0.5 text-xs font-medium" :class="statusStyle(order.purchaseStatus)">{{ order.purchaseStatus }}</span>
+              <span v-else class="inline-block whitespace-nowrap rounded-full bg-gray-100 px-2.5 py-0.5 text-xs font-medium text-gray-500 dark:bg-gray-700 dark:text-gray-400">미발주</span>
             </td>
             <td class="px-4 py-3">
               <div v-if="order.itId" class="flex gap-1">
