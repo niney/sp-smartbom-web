@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, computed, onMounted } from 'vue'
+import { ref, computed, onMounted, watch } from 'vue'
 import { useCurrentUser } from '../composables/useCurrentUser'
 import { useToast } from '../composables/useToast'
 import ToastMessage from '../components/ui/ToastMessage.vue'
@@ -17,14 +17,24 @@ import {
 
 // PCB 물류/선적 — 여러 견적건(발주서)을 "선적 그룹"으로 묶어 한 번에 진행한다.
 // 보내는측(협력사/하위/마스터딜러)이 미배치 풀에서 골라 그룹을 만들고, 받는측(관리자/마스터딜러)은 진행한다.
+// MD는 입고(받는측)/출고(보내는측)가 분리된 별도 라우트로 진입한다(track prop). 협력사/관리자는 track 없음.
+const props = defineProps<{ track?: 'inbound' | 'outbound' }>()
 const { role, user } = useCurrentUser()
 const { showToast } = useToast()
 const isAdmin = computed(() => role.value === 'ADMIN')
 const isMasterDealer = computed(() => role.value === 'MASTER_DEALER')
 const myMbNo = computed(() => user.value?.mbNo ?? null)
-const hasPool = computed(() => !isAdmin.value) // 협력사/마스터딜러는 보내는측 → 미배치 풀 사용
+// MD 트랙별 섹션 노출 — track 없으면(방어적) 둘 다
+const showOutbound = computed(() => isMasterDealer.value && props.track !== 'inbound')
+const showInbound = computed(() => isMasterDealer.value && props.track !== 'outbound')
+// 미배치 풀(보내는측) — 협력사는 항상, MD는 출고일 때만, 관리자는 없음
+const hasPool = computed(() => !isAdmin.value && (!isMasterDealer.value || props.track !== 'inbound'))
 const roleLabel = computed(() =>
   isAdmin.value ? '관리자' : isMasterDealer.value ? '마스터딜러' : '협력사',
+)
+// MD 트랙별 화면 제목 — 협력사/관리자는 기존 '물류/선적'
+const pageTitle = computed(() =>
+  props.track === 'inbound' ? '입고 (하위에서 받기)' : props.track === 'outbound' ? '출고 (관리자에 보내기)' : '물류/선적',
 )
 
 const loading = ref(false)
@@ -79,10 +89,18 @@ const poolReceiverLabel = (d: PcbPartnerOrderDoc) => senderLabelOf(d) // 받는�
 const poolDocName = (d: PcbPartnerOrderDoc) =>
   `Q${d.itId}${d.file ? ' · ' + resolveFileName(d.file) : d.itName ? ' · ' + d.itName : ''}`
 
-// 생산완료 게이팅 — 발주가 처리중이면 선적 불가. 풀에는 표시하되 dimmed + 선택 차단.
+// 출고 게이팅 — 백엔드가 계산한 outboundReady 기준(입고 배송완료 or 입고없음+생산완료).
+// 풀에는 표시하되 미완료 건은 dimmed + 선택 차단. (구 백엔드 호환: 필드 없으면 생산완료로 폴백)
 const PRODUCTION_DONE = '생산완료'
-const isShippable = (d: PcbPartnerOrderDoc) => d.status === PRODUCTION_DONE
-// 선적 가능(생산완료) 발주서를 위로 정렬
+const isShippable = (d: PcbPartnerOrderDoc) => d.outboundReady ?? (d.status === PRODUCTION_DONE)
+// 게이팅 사유 — MD 출고는 입고 대기, 그 외(협력사)는 발주 처리중
+const notReadyBadge = computed(() => (props.track === 'outbound' ? '입고 대기중' : '발주 처리중'))
+const notReadyToast = computed(() =>
+  props.track === 'outbound'
+    ? '입고가 완료되어야 출고할 수 있습니다. 먼저 입고(하위에서 받기)를 완료하세요.'
+    : '발주가 처리중입니다. 생산완료 후 선적할 수 있습니다.',
+)
+// 선적 가능 발주서를 위로 정렬
 const sortedPool = computed(() =>
   [...pool.value].sort((a, b) => Number(isShippable(b)) - Number(isShippable(a))),
 )
@@ -90,7 +108,7 @@ const sortedPool = computed(() =>
 const togglePool = (id: number) => {
   const d = pool.value.find((x) => x.id === id)
   if (d && !isShippable(d)) {
-    showToast('발주가 처리중입니다. 생산완료 후 선적할 수 있습니다.', 'error')
+    showToast(notReadyToast.value, 'error')
     return
   }
   const s = new Set(poolSelected.value)
@@ -104,7 +122,7 @@ const createGroup = async () => {
   if (!ids.length || creating.value) return
   const selected = pool.value.filter((d) => ids.includes(d.id))
   if (selected.some((d) => !isShippable(d))) {
-    showToast('생산완료된 발주서만 선적할 수 있습니다. 발주가 처리중입니다.', 'error')
+    showToast(notReadyToast.value, 'error')
     return
   }
   const receivers = new Set(selected.map((d) => d.parentMbNo))
@@ -144,6 +162,16 @@ const onGroupDeleted = () => {
 }
 
 onMounted(fetchAll)
+
+// 입고↔출고 전환 시 같은 컴포넌트가 재사용되므로 우측 패널·풀 선택을 초기화하고 데이터를 새로 불러온다.
+watch(
+  () => props.track,
+  () => {
+    selectedGroupId.value = null
+    poolSelected.value = new Set()
+    fetchAll()
+  },
+)
 </script>
 
 <template>
@@ -151,7 +179,7 @@ onMounted(fetchAll)
     <!-- 헤더 -->
     <div class="flex items-center justify-between mb-2 gap-3 flex-wrap">
       <div class="flex items-center gap-2">
-        <h1 class="text-2xl font-bold text-gray-900 dark:text-white">물류/선적</h1>
+        <h1 class="text-2xl font-bold text-gray-900 dark:text-white">{{ pageTitle }}</h1>
         <span class="rounded-md bg-cyan-50 px-2 py-0.5 text-xs font-semibold text-cyan-700 dark:bg-cyan-500/15 dark:text-cyan-400">PCB</span>
       </div>
       <span
@@ -166,7 +194,9 @@ onMounted(fetchAll)
       </span>
     </div>
     <p class="text-xs text-gray-500 dark:text-gray-400 mb-4">
-      <template v-if="isMasterDealer">여러 견적건을 <b>선적 그룹</b>으로 묶어 진행합니다. 하위에서 받는 <b>입고</b> 그룹, 관리자에 보내는 <b>출고</b> 그룹을 각각 다룹니다.</template>
+      <template v-if="props.track === 'inbound'">하위 협력사가 보낸 <b>입고 선적 그룹</b>을 열어 수령확인(배송완료)까지 진행합니다.</template>
+      <template v-else-if="props.track === 'outbound'"><b>입고가 완료된</b> 견적건을 모아 <b>출고 선적 그룹</b>으로 묶어 관리자에게 보냅니다.</template>
+      <template v-else-if="isMasterDealer">여러 견적건을 <b>선적 그룹</b>으로 묶어 진행합니다. 하위에서 받는 <b>입고</b> 그룹, 관리자에 보내는 <b>출고</b> 그룹을 각각 다룹니다.</template>
       <template v-else-if="isAdmin">협력사/마스터딜러가 보낸 <b>선적 그룹</b>을 열어 선적·통관·완료를 진행합니다.</template>
       <template v-else>발주된 견적건을 모아 <b>선적 그룹</b>으로 묶고, 그룹 단위로 선적을 진행합니다.</template>
     </p>
@@ -193,7 +223,7 @@ onMounted(fetchAll)
               >
                 <input type="checkbox" :checked="poolSelected.has(d.id)" :disabled="!isShippable(d)" class="cursor-pointer" @click.stop="togglePool(d.id)" />
                 <span class="flex-1 min-w-0 truncate text-gray-800 dark:text-gray-100">{{ poolDocName(d) }}</span>
-                <span v-if="!isShippable(d)" class="shrink-0 rounded-full bg-amber-100 px-1.5 py-0.5 text-[10px] font-medium text-amber-700 dark:bg-amber-900/40 dark:text-amber-300">발주 처리중</span>
+                <span v-if="!isShippable(d)" class="shrink-0 rounded-full bg-amber-100 px-1.5 py-0.5 text-[10px] font-medium text-amber-700 dark:bg-amber-900/40 dark:text-amber-300">{{ notReadyBadge }}</span>
                 <span class="text-[10px] text-gray-400 dark:text-gray-500 shrink-0">→ {{ poolReceiverLabel(d) }}</span>
               </li>
             </ul>
@@ -223,6 +253,7 @@ onMounted(fetchAll)
 
           <!-- 마스터딜러: 출고 / 입고 두 트랙 -->
           <div v-else-if="isMasterDealer" class="max-h-[calc(100vh-360px)] overflow-auto">
+            <template v-if="showOutbound">
             <div class="px-3 py-1.5 bg-amber-50 dark:bg-amber-900/15 text-[10px] font-semibold text-amber-700 dark:text-amber-300 sticky top-0 z-10">② 관리자에 보내기 (출고)</div>
             <button
               v-for="g in outboundGroups"
@@ -238,7 +269,9 @@ onMounted(fetchAll)
               <div class="text-[10px] text-gray-400 mt-0.5 truncate">{{ groupSubtitle(g) }} · 견적건 {{ g.memberCount }} · 선적 {{ g.doneCount }}/{{ g.shipmentCount }}</div>
             </button>
             <div v-if="outboundGroups.length === 0" class="px-3 py-2 text-[11px] text-gray-400">출고 그룹 없음</div>
+            </template>
 
+            <template v-if="showInbound">
             <div class="px-3 py-1.5 bg-sky-50 dark:bg-sky-900/15 text-[10px] font-semibold text-sky-700 dark:text-sky-300 sticky top-0 z-10">① 하위에서 받기 (입고)</div>
             <button
               v-for="g in inboundGroups"
@@ -254,6 +287,7 @@ onMounted(fetchAll)
               <div class="text-[10px] text-gray-400 mt-0.5 truncate">{{ groupSubtitle(g) }} · 견적건 {{ g.memberCount }} · 선적 {{ g.doneCount }}/{{ g.shipmentCount }}</div>
             </button>
             <div v-if="inboundGroups.length === 0" class="px-3 py-2 text-[11px] text-gray-400">입고 그룹 없음</div>
+            </template>
           </div>
 
           <!-- 협력사/관리자: 평면 목록 -->

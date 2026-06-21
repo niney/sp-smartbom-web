@@ -10,12 +10,20 @@ const route = useRoute()
 const { role } = useCurrentUser()
 const { mode } = useAppMode()
 
+interface MenuChild {
+  name: string
+  path: string
+  icon: string
+  roles: UserRole[]
+  children?: MenuChild[] // 3단계 하위 (예: 물류/선적 > 입고/출고)
+}
+
 interface MenuItem {
   name: string
   path: string
   icon: string
   roles: UserRole[]
-  children?: { name: string; path: string; icon: string; roles: UserRole[] }[]
+  children?: MenuChild[]
 }
 
 const bomMenuItems: MenuItem[] = [
@@ -61,7 +69,17 @@ const pcbMenuItems: MenuItem[] = [
     children: [
       { name: 'PCB 주문 현황', path: '/pcb-shop-order', icon: 'file-invoice', roles: ['ADMIN'] },
       { name: 'PCB 발주 내역', path: '/pcb-purchase-order-history', icon: 'clipboard-list', roles: ['ADMIN', 'MASTER_DEALER', 'PARTNER'] },
-      { name: '물류/선적', path: '/pcb-shipment-tracking', icon: 'ship', roles: ['ADMIN', 'MASTER_DEALER', 'PARTNER'] },
+      // 물류/선적 — 협력사/관리자는 단일 링크, MD는 하위에 입고/출고
+      {
+        name: '물류/선적',
+        path: '/pcb-shipment-tracking',
+        icon: 'ship',
+        roles: ['ADMIN', 'MASTER_DEALER', 'PARTNER'],
+        children: [
+          { name: 'PCB 입고', path: '/pcb-shipment-inbound', icon: 'truck-ramp-box', roles: ['MASTER_DEALER'] },
+          { name: 'PCB 출고', path: '/pcb-shipment-outbound', icon: 'truck-fast', roles: ['MASTER_DEALER'] },
+        ],
+      },
     ],
   },
 ]
@@ -90,7 +108,9 @@ const menuItems = computed(() => {
     : mode.value === 'PCB' ? pcbMenuItems : bomMenuItems
   return source
     .map(item => {
-      const visibleChildren = item.children?.filter(c => c.roles.includes(role.value))
+      const visibleChildren = item.children
+        ?.filter(c => c.roles.includes(role.value))
+        .map(c => ({ ...c, children: c.children?.filter(g => g.roles.includes(role.value)) }))
       return { ...item, children: visibleChildren }
     })
     .filter(item => item.children && item.children.length > 0)
@@ -112,7 +132,11 @@ const isActive = (item: { name: string; path: string }) => {
   if (item.name === '발주 내역') {
     return route.path.startsWith('/purchase-order-history')
   }
-  // '물류/선적' 등 나머지는 BOM/PCB 공통으로 자기 path prefix 매칭
+  // PCB 물류/선적은 입고/출고(하위) 경로까지 활성으로 묶는다
+  if (item.path === '/pcb-shipment-tracking') {
+    return route.path.startsWith('/pcb-shipment')
+  }
+  // 나머지는 자기 path prefix 매칭
   return route.path.startsWith(item.path)
 }
 
@@ -170,7 +194,7 @@ watch(
             <ul class="mt-1 ml-4 space-y-0.5 border-l border-gray-200 pl-3 dark:border-gray-600">
               <li v-for="child in item.children" :key="child.name">
                 <router-link
-                  :to="child.path"
+                  :to="child.children?.length ? child.children[0].path : child.path"
                   class="flex items-center gap-2.5 rounded-lg px-3 py-1.5 text-sm transition-colors"
                   :class="isActive(child)
                     ? 'font-medium text-gray-900 bg-gray-50 dark:text-white dark:bg-gray-700/50'
@@ -183,6 +207,22 @@ watch(
                     class="ml-auto rounded-full bg-indigo-600 px-1.5 py-0.5 text-[11px] font-semibold leading-none text-white"
                   >{{ pcbMyTurnCount }}</span>
                 </router-link>
+
+                <!-- 3단계 하위 (예: 물류/선적 > 입고/출고) -->
+                <ul v-if="child.children?.length" class="mt-0.5 ml-3 space-y-0.5 border-l border-gray-200 pl-2.5 dark:border-gray-600">
+                  <li v-for="gc in child.children" :key="gc.name">
+                    <router-link
+                      :to="gc.path"
+                      class="flex items-center gap-2.5 rounded-lg px-3 py-1.5 text-[13px] transition-colors"
+                      :class="isActive(gc)
+                        ? 'font-medium text-gray-900 bg-gray-50 dark:text-white dark:bg-gray-700/50'
+                        : 'text-gray-500 hover:text-gray-900 hover:bg-gray-50 dark:text-gray-400 dark:hover:text-white dark:hover:bg-gray-700/50'"
+                    >
+                      <font-awesome-icon :icon="gc.icon" class="h-3.5 w-3.5 shrink-0" />
+                      {{ gc.name }}
+                    </router-link>
+                  </li>
+                </ul>
               </li>
             </ul>
           </template>

@@ -74,7 +74,24 @@ const router = createRouter({
           path: 'pcb-shipment-tracking',
           name: 'PcbShipmentTracking',
           component: () => import('../views/PcbShipmentTracking.vue'),
-          meta: { requiredRoles: ['ADMIN', 'MASTER_DEALER', 'PARTNER'] },
+          // 협력사/관리자 전용 — MD는 입고/출고로 분리된 별도 라우트 사용
+          meta: { requiredRoles: ['ADMIN', 'PARTNER'] },
+        },
+        {
+          // MD 입고 — 하위에서 받기(받는측). 풀 없음, 입고 그룹 수령확인(배송완료) 처리
+          path: 'pcb-shipment-inbound',
+          name: 'PcbShipmentInbound',
+          component: () => import('../views/PcbShipmentTracking.vue'),
+          props: { track: 'inbound' },
+          meta: { requiredRoles: ['MASTER_DEALER'] },
+        },
+        {
+          // MD 출고 — 관리자에 보내기(보내는측). 입고 배송완료된 발주서만 풀에 노출
+          path: 'pcb-shipment-outbound',
+          name: 'PcbShipmentOutbound',
+          component: () => import('../views/PcbShipmentTracking.vue'),
+          props: { track: 'outbound' },
+          meta: { requiredRoles: ['MASTER_DEALER'] },
         },
         {
           path: 'pcb-rfq-history',

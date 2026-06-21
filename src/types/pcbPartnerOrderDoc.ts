@@ -36,6 +36,8 @@ export interface PcbPartnerOrderDoc {
   // 선적 집계
   shipmentCount: number
   doneCount: number
+  // 출고 게이팅 (미배치 풀 전용) — 입고 선적 최종완료 or (입고없음 and 생산완료)
+  outboundReady?: boolean
 }
 
 export const partnerLabelOf = (doc: PcbPartnerOrderDoc): string =>
