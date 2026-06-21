@@ -166,9 +166,9 @@ const adminSections = computed(() => {
   const waiting = pendingGroups.value.filter(g => !hasQuote(g))
   const toSelect = pendingGroups.value.filter(g => hasQuote(g))
   return [
-    { key: 'wait', icon: '⏳', title: '협력사 견적 대기', groups: waiting, total: waiting.length, emptyText: '대기 중인 견적건이 없습니다.' },
-    { key: 'select', icon: '🎯', title: '선정해야 함', groups: toSelect, total: toSelect.length, emptyText: '선정할 견적건이 없습니다.' },
-    { key: 'done', icon: '✅', title: '선정 완료', groups: doneGroups.value, total: totalCount.value, emptyText: '선정 완료된 견적건이 없습니다.' },
+    { key: 'wait', icon: '⏳', title: '협력사 견적 대기', groups: waiting, total: waiting.length, emptyText: '대기 중인 견적건이 없습니다.', highlight: false },
+    { key: 'select', icon: '🎯', title: '선정해야 함', groups: toSelect, total: toSelect.length, emptyText: '선정할 견적건이 없습니다.', highlight: true },
+    { key: 'done', icon: '✅', title: '선정 완료', groups: doneGroups.value, total: totalCount.value, emptyText: '선정 완료된 견적건이 없습니다.', highlight: false },
   ]
 })
 
@@ -176,7 +176,7 @@ const adminSections = computed(() => {
 // 협력사: 처리할 것 / 처리한 것
 // 마스터딜러: 받은요청을 하위 진행으로 세분(협력사에게 요청 / 견적 대기 / 선정해야 함) + 처리한 것
 const sections = computed(() => {
-  const doneSection = { key: 'done', icon: '✅', title: '처리한 것', rows: doneOrders.value, total: totalCount.value, emptyText: '처리한 견적이 없습니다.' }
+  const doneSection = { key: 'done', icon: '✅', title: '처리한 것', rows: doneOrders.value, total: totalCount.value, emptyText: '처리한 견적이 없습니다.', highlight: false }
   if (isMasterDealer.value) {
     const p = pendingOrders.value
     const sub = (o: PcbPartnerOrder) => o.subCount ?? 0
@@ -185,14 +185,14 @@ const sections = computed(() => {
     const waiting = p.filter(o => sub(o) > 0 && quoted(o) === 0)
     const toSelect = p.filter(o => quoted(o) > 0)
     return [
-      { key: 'sub-request', icon: '📤', title: '협력사에게 요청', rows: toRequest, total: toRequest.length, emptyText: '하위에 요청할 건이 없습니다.' },
-      { key: 'sub-wait', icon: '⏳', title: '협력사 견적 대기', rows: waiting, total: waiting.length, emptyText: '대기 중인 건이 없습니다.' },
-      { key: 'sub-select', icon: '🎯', title: '선정해야 함', rows: toSelect, total: toSelect.length, emptyText: '선정할 견적이 없습니다.' },
+      { key: 'sub-request', icon: '📤', title: '협력사에게 요청', rows: toRequest, total: toRequest.length, emptyText: '하위에 요청할 건이 없습니다.', highlight: true },
+      { key: 'sub-wait', icon: '⏳', title: '협력사 견적 대기', rows: waiting, total: waiting.length, emptyText: '대기 중인 건이 없습니다.', highlight: false },
+      { key: 'sub-select', icon: '🎯', title: '선정해야 함', rows: toSelect, total: toSelect.length, emptyText: '선정할 견적이 없습니다.', highlight: true },
       doneSection,
     ]
   }
   return [
-    { key: 'pending', icon: '📥', title: '처리할 것', rows: pendingOrders.value, total: pendingTotal.value, emptyText: '처리할 견적요청이 없습니다.' },
+    { key: 'pending', icon: '📥', title: '처리할 것', rows: pendingOrders.value, total: pendingTotal.value, emptyText: '처리할 견적요청이 없습니다.', highlight: true },
     doneSection,
   ]
 })
@@ -231,17 +231,27 @@ onMounted(fetchOrders)
 
     <!-- ===== 관리자: 견적건 그룹 뷰 (대기 / 선정해야 함 / 선정 완료) ===== -->
     <div v-if="isAdmin" class="space-y-6">
-      <section v-for="sec in adminSections" :key="sec.key">
-        <div class="mb-2 flex items-center gap-2">
-          <h2 class="text-sm font-semibold text-gray-900 dark:text-white">{{ sec.icon }} {{ sec.title }}</h2>
-          <span
-            class="rounded-full px-2 py-0.5 text-xs font-semibold"
-            :class="sec.key === 'done'
-              ? 'bg-gray-100 text-gray-700 dark:bg-gray-700 dark:text-gray-300'
-              : 'bg-blue-100 text-blue-700 dark:bg-blue-500/20 dark:text-blue-300'"
-          >{{ sec.total }}</span>
+      <section
+        v-for="sec in adminSections"
+        :key="sec.key"
+        :class="sec.key === 'done' ? 'opacity-60 transition-opacity hover:opacity-100' : ''"
+      >
+        <!-- 내 차례: 인디고 헤더 바 -->
+        <div v-if="sec.highlight" class="flex items-center gap-2 rounded-t-lg bg-indigo-600 px-4 py-2 text-white">
+          <h2 class="text-sm font-semibold">{{ sec.icon }} {{ sec.title }}</h2>
+          <span class="ml-auto inline-flex items-center gap-1 rounded-full bg-white/20 px-2 py-0.5 text-xs font-semibold">⚡ 내 차례 · {{ sec.total }}</span>
         </div>
-        <div class="overflow-x-auto rounded-lg border border-gray-200 dark:border-gray-700">
+        <!-- 그 외: 일반 헤더 -->
+        <div v-else class="mb-2 flex items-center gap-2">
+          <h2 class="text-sm font-semibold text-gray-900 dark:text-white">{{ sec.icon }} {{ sec.title }}</h2>
+          <span class="rounded-full bg-gray-100 px-2 py-0.5 text-xs font-semibold text-gray-700 dark:bg-gray-700 dark:text-gray-300">{{ sec.total }}</span>
+        </div>
+        <div
+          class="overflow-x-auto border dark:border-gray-700"
+          :class="sec.highlight
+            ? 'rounded-b-lg border-t-0 border-indigo-200 dark:border-indigo-500/40'
+            : 'rounded-lg border-gray-200'"
+        >
           <table class="w-full text-sm text-left">
             <thead class="bg-gray-50 text-gray-600 border-b border-gray-200 dark:bg-gray-800 dark:text-gray-400 dark:border-gray-700">
               <tr>
@@ -310,17 +320,27 @@ onMounted(fetchOrders)
 
     <!-- ===== 협력사·마스터딜러: 처리할 것 / 처리한 것 섹션 ===== -->
     <div v-else class="space-y-6">
-      <section v-for="sec in sections" :key="sec.key">
-        <div class="mb-2 flex items-center gap-2">
-          <h2 class="text-sm font-semibold text-gray-900 dark:text-white">{{ sec.icon }} {{ sec.title }}</h2>
-          <span
-            class="rounded-full px-2 py-0.5 text-xs font-semibold"
-            :class="sec.key === 'done'
-              ? 'bg-gray-100 text-gray-700 dark:bg-gray-700 dark:text-gray-300'
-              : 'bg-blue-100 text-blue-700 dark:bg-blue-500/20 dark:text-blue-300'"
-          >{{ sec.total }}</span>
+      <section
+        v-for="sec in sections"
+        :key="sec.key"
+        :class="sec.key === 'done' ? 'opacity-60 transition-opacity hover:opacity-100' : ''"
+      >
+        <!-- 내 차례: 인디고 헤더 바 -->
+        <div v-if="sec.highlight" class="flex items-center gap-2 rounded-t-lg bg-indigo-600 px-4 py-2 text-white">
+          <h2 class="text-sm font-semibold">{{ sec.icon }} {{ sec.title }}</h2>
+          <span class="ml-auto inline-flex items-center gap-1 rounded-full bg-white/20 px-2 py-0.5 text-xs font-semibold">⚡ 내 차례 · {{ sec.total }}</span>
         </div>
-        <div class="overflow-x-auto rounded-lg border border-gray-200 dark:border-gray-700">
+        <!-- 그 외: 일반 헤더 -->
+        <div v-else class="mb-2 flex items-center gap-2">
+          <h2 class="text-sm font-semibold text-gray-900 dark:text-white">{{ sec.icon }} {{ sec.title }}</h2>
+          <span class="rounded-full bg-gray-100 px-2 py-0.5 text-xs font-semibold text-gray-700 dark:bg-gray-700 dark:text-gray-300">{{ sec.total }}</span>
+        </div>
+        <div
+          class="overflow-x-auto border dark:border-gray-700"
+          :class="sec.highlight
+            ? 'rounded-b-lg border-t-0 border-indigo-200 dark:border-indigo-500/40'
+            : 'rounded-lg border-gray-200'"
+        >
           <table class="w-full text-sm text-left">
             <thead class="bg-gray-50 text-gray-600 border-b border-gray-200 dark:bg-gray-800 dark:text-gray-400 dark:border-gray-700">
               <tr>
