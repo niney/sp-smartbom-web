@@ -6,6 +6,7 @@ import { authFetch } from '../services/fetchService'
 import { getBomFileDownloadUrl } from '../services/uploadService'
 import { useToast } from '../composables/useToast'
 import ToastMessage from '../components/ui/ToastMessage.vue'
+import ConfirmDialog from '../components/ui/ConfirmDialog.vue'
 import PartnerQuoteModal from '../components/bom/PartnerQuoteModal.vue'
 import { statusStyle } from '../utils/statusStyle'
 import { moneyWithSub, moneyText } from '../utils/currency'
@@ -63,6 +64,8 @@ interface PcbSubOrder {
 
 const loading = ref(false)
 const saving = ref(false)
+const cancelling = ref(false)
+const confirmCancelOpen = ref(false)
 const error = ref<string | null>(null)
 const order = ref<PcbMasterOrderInfo | null>(null)
 const cart = ref<PcbCartDetail | null>(null)
@@ -76,6 +79,9 @@ const sel = ref<{ subId: number | null; margin: number }>({ subId: null, margin:
 const editable = computed(() =>
   !!order.value && ['협력사 견적요청', '협력사 견적완료'].includes(order.value.status)
 )
+
+// 저장된(박제된) 선정이 있는지 — 취소 가능 여부 판단
+const hasSelection = computed(() => order.value?.selectedSubPartnerOrderId != null)
 
 const fetchAll = async () => {
   loading.value = true
@@ -166,6 +172,32 @@ const save = async () => {
   }
 }
 
+// 선정 취소 — 박제된 선정/마진/견적가를 비우고 '협력사 견적요청' 단계로 되돌린다.
+// 백엔드 select 엔드포인트에 subPartnerOrderId=null 로 호출하면 해제 로직이 처리한다.
+const cancelSelection = async () => {
+  if (!editable.value || cancelling.value) return
+  cancelling.value = true
+  try {
+    const res = await authFetch(`${searchServerUrl}/api/spPcbPartnerOrders/masterDealer/${orderId}/select`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ subPartnerOrderId: null, marginRate: 0 }),
+    })
+    const json: { result: boolean; message?: string } = await res.json()
+    if (!json.result) {
+      showToast(json.message || '선정 취소에 실패했습니다.', 'error')
+      return
+    }
+    confirmCancelOpen.value = false
+    showToast('선정을 취소했습니다.', 'success')
+    await fetchAll()
+  } catch (e) {
+    showToast(e instanceof Error ? e.message : '선정 취소에 실패했습니다.', 'error')
+  } finally {
+    cancelling.value = false
+  }
+}
+
 // 하위 협력사 견적요청 모달
 const quoteOpen = ref(false)
 const handleQuoteSubmit = async (partners: Partner[]) => {
@@ -248,6 +280,11 @@ const quoteFileDownloadUrl = (pathToken: string) => getBomFileDownloadUrl(pathTo
             @click="quoteOpen = true"
             class="cursor-pointer rounded-lg border px-3 py-1.5 text-xs font-medium border-teal-200 bg-teal-50 text-teal-600 hover:bg-teal-100 dark:border-teal-500/30 dark:bg-teal-500/10 dark:text-teal-400 dark:hover:bg-teal-500/20"
           >하위 협력사 견적요청</button>
+          <button
+            v-if="editable && hasSelection"
+            @click="confirmCancelOpen = true"
+            class="cursor-pointer rounded-lg border px-3 py-1.5 text-xs font-medium border-rose-200 bg-rose-50 text-rose-600 hover:bg-rose-100 dark:border-rose-500/30 dark:bg-rose-500/10 dark:text-rose-400 dark:hover:bg-rose-500/20"
+          >선정 취소</button>
           <button
             v-if="editable"
             @click="save"
@@ -404,6 +441,16 @@ const quoteFileDownloadUrl = (pathToken: string) => getBomFileDownloadUrl(pathTo
       :allowed-mb-nos="myPartnerMbNos"
       @close="quoteOpen = false"
       @submit="handleQuoteSubmit"
+    />
+    <ConfirmDialog
+      :is-open="confirmCancelOpen"
+      title="선정 취소"
+      message="선정한 하위 협력사와 마진, 관리자에게 회신될 최종 견적가가 모두 해제되고 '협력사 견적요청' 상태로 되돌아갑니다. 하위 협력사 견적은 그대로 남아 다시 선정할 수 있습니다. 계속하시겠습니까?"
+      confirm-label="선정 취소"
+      variant="danger"
+      :submitting="cancelling"
+      @close="confirmCancelOpen = false"
+      @confirm="cancelSelection"
     />
     <ToastMessage />
   </div>

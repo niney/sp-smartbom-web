@@ -4,6 +4,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { authFetch } from '../services/fetchService'
 import { useToast } from '../composables/useToast'
 import ToastMessage from '../components/ui/ToastMessage.vue'
+import ConfirmDialog from '../components/ui/ConfirmDialog.vue'
 import PartnerQuoteModal from '../components/bom/PartnerQuoteModal.vue'
 import SelectBox from '../components/ui/SelectBox.vue'
 import type { SelectOption } from '../components/ui/SelectBox.vue'
@@ -34,9 +35,16 @@ const subDocs = ref<EstimateDetail[]>([])            // 하위 협력사 견적�
 const myPartnerMbNos = ref<number[]>([])
 const loading = ref(false)
 const saving = ref(false)
+const cancelling = ref(false)
+const confirmCancelOpen = ref(false)
 
 // 선정 상태: estimateItemId → { subPeiId, margin }
 const sel = ref<Record<number, { subPeiId: number | null; margin: number }>>({})
+
+// 저장된(박제된) 선정이 하나라도 있는지 — 취소 가능 여부 판단
+const hasSelection = computed(() =>
+  (detail.value?.items || []).some(it => it.selectedSubPartnerEstimateItemId != null)
+)
 
 const fetchAll = async () => {
   loading.value = true
@@ -211,6 +219,34 @@ const save = async () => {
   }
 }
 
+// 선정 취소 — 전 항목의 선정 하위/마진을 일괄 해제(null)한다. 하위 협력사 견적은 그대로 남는다.
+const cancelSelection = async () => {
+  if (props.readonly || cancelling.value || !detail.value) return
+  cancelling.value = true
+  try {
+    const payload = (detail.value.items || []).map(it => ({
+      estimateItemId: it.estimateItemId,
+      subPartnerEstimateItemId: null,
+      marginRate: 0,
+    }))
+    const res = await authFetch(`${searchServerUrl}/api/spPartnerEstimates/masterDealer/${id}/select`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    })
+    const json = await res.json()
+    if (json.result) {
+      confirmCancelOpen.value = false
+      showToast('선정을 취소했습니다', 'success')
+      await fetchAll()
+    } else {
+      showToast('선정 취소에 실패했습니다', 'error')
+    }
+  } finally {
+    cancelling.value = false
+  }
+}
+
 onMounted(fetchAll)
 </script>
 
@@ -252,6 +288,11 @@ onMounted(fetchAll)
           @click="quoteOpen = true"
           class="cursor-pointer rounded-lg border px-3 py-1.5 text-xs font-medium border-teal-200 bg-teal-50 text-teal-600 hover:bg-teal-100 dark:border-teal-500/30 dark:bg-teal-500/10 dark:text-teal-400 dark:hover:bg-teal-500/20"
         >하위 협력사 견적요청</button>
+        <button
+          v-if="!readonly && hasSelection"
+          @click="confirmCancelOpen = true"
+          class="cursor-pointer rounded-lg border px-3 py-1.5 text-xs font-medium border-rose-200 bg-rose-50 text-rose-600 hover:bg-rose-100 dark:border-rose-500/30 dark:bg-rose-500/10 dark:text-rose-400 dark:hover:bg-rose-500/20"
+        >선정 취소</button>
         <button
           v-if="!readonly"
           @click="save"
@@ -367,6 +408,17 @@ onMounted(fetchAll)
       :allowed-mb-nos="myPartnerMbNos"
       @close="quoteOpen = false"
       @submit="handleQuoteSubmit"
+    />
+    <ConfirmDialog
+      v-if="!readonly"
+      :is-open="confirmCancelOpen"
+      title="선정 취소"
+      message="모든 항목의 선정 하위 협력사와 마진이 해제됩니다. 하위 협력사 견적은 그대로 남아 다시 선정할 수 있습니다. 계속하시겠습니까?"
+      confirm-label="선정 취소"
+      variant="danger"
+      :submitting="cancelling"
+      @close="confirmCancelOpen = false"
+      @confirm="cancelSelection"
     />
     <ToastMessage />
   </div>
