@@ -259,12 +259,18 @@ watch(
               v-for="g in outboundGroups"
               :key="g.id"
               class="w-full text-left px-3 py-2 border-b border-gray-100 dark:border-gray-700/60 hover:bg-gray-50 dark:hover:bg-gray-800/40 cursor-pointer"
-              :class="selectedGroupId === g.id ? 'bg-indigo-50 dark:bg-indigo-900/20' : ''"
+              :class="[
+                g.myTurn ? 'shadow-[inset_4px_0_0_0_#6366f1]' : '',
+                selectedGroupId === g.id
+                  ? 'bg-indigo-100 dark:bg-indigo-900/40'
+                  : (g.myTurn ? 'bg-indigo-50 dark:bg-indigo-500/20' : ''),
+              ]"
               @click="selectedGroupId = g.id"
             >
               <div class="flex items-center gap-2">
                 <span class="flex-1 min-w-0 truncate text-xs font-semibold text-gray-800 dark:text-gray-100">{{ groupTitleText(g) }}</span>
                 <span class="shrink-0 rounded-full px-1.5 py-0.5 text-[10px] font-medium" :class="statusBadgeClass(g.status)">{{ g.status }}</span>
+                <span v-if="g.myTurn" class="shrink-0 rounded-full bg-indigo-600 px-1.5 py-0.5 text-[10px] font-semibold text-white dark:bg-indigo-500" title="처리할 차례">⚡ 내 차례</span>
               </div>
               <div class="text-[10px] text-gray-400 mt-0.5 truncate">{{ groupSubtitle(g) }} · 견적건 {{ g.memberCount }} · 선적 {{ g.doneCount }}/{{ g.shipmentCount }}</div>
             </button>
@@ -277,12 +283,18 @@ watch(
               v-for="g in inboundGroups"
               :key="g.id"
               class="w-full text-left px-3 py-2 border-b border-gray-100 dark:border-gray-700/60 hover:bg-gray-50 dark:hover:bg-gray-800/40 cursor-pointer"
-              :class="selectedGroupId === g.id ? 'bg-indigo-50 dark:bg-indigo-900/20' : ''"
+              :class="[
+                g.myTurn ? 'shadow-[inset_4px_0_0_0_#6366f1]' : '',
+                selectedGroupId === g.id
+                  ? 'bg-indigo-100 dark:bg-indigo-900/40'
+                  : (g.myTurn ? 'bg-indigo-50 dark:bg-indigo-500/20' : ''),
+              ]"
               @click="selectedGroupId = g.id"
             >
               <div class="flex items-center gap-2">
                 <span class="flex-1 min-w-0 truncate text-xs font-semibold text-gray-800 dark:text-gray-100">{{ groupTitleText(g) }}</span>
                 <span class="shrink-0 rounded-full px-1.5 py-0.5 text-[10px] font-medium" :class="statusBadgeClass(g.status)">{{ g.status }}</span>
+                <span v-if="g.myTurn" class="shrink-0 rounded-full bg-indigo-600 px-1.5 py-0.5 text-[10px] font-semibold text-white dark:bg-indigo-500" title="처리할 차례">⚡ 내 차례</span>
               </div>
               <div class="text-[10px] text-gray-400 mt-0.5 truncate">{{ groupSubtitle(g) }} · 견적건 {{ g.memberCount }} · 선적 {{ g.doneCount }}/{{ g.shipmentCount }}</div>
             </button>
@@ -296,12 +308,18 @@ watch(
               v-for="g in flatGroups"
               :key="g.id"
               class="w-full text-left px-3 py-2 border-b border-gray-100 dark:border-gray-700/60 hover:bg-gray-50 dark:hover:bg-gray-800/40 cursor-pointer"
-              :class="selectedGroupId === g.id ? 'bg-indigo-50 dark:bg-indigo-900/20' : ''"
+              :class="[
+                g.myTurn ? 'shadow-[inset_4px_0_0_0_#6366f1]' : '',
+                selectedGroupId === g.id
+                  ? 'bg-indigo-100 dark:bg-indigo-900/40'
+                  : (g.myTurn ? 'bg-indigo-50 dark:bg-indigo-500/20' : ''),
+              ]"
               @click="selectedGroupId = g.id"
             >
               <div class="flex items-center gap-2">
                 <span class="flex-1 min-w-0 truncate text-xs font-semibold text-gray-800 dark:text-gray-100">{{ groupTitleText(g) }}</span>
                 <span class="shrink-0 rounded-full px-1.5 py-0.5 text-[10px] font-medium" :class="statusBadgeClass(g.status)">{{ g.status }}</span>
+                <span v-if="g.myTurn" class="shrink-0 rounded-full bg-indigo-600 px-1.5 py-0.5 text-[10px] font-semibold text-white dark:bg-indigo-500" title="처리할 차례">⚡ 내 차례</span>
               </div>
               <div class="text-[10px] text-gray-400 mt-0.5 truncate">{{ groupSubtitle(g) }} · 견적건 {{ g.memberCount }} · 선적 {{ g.doneCount }}/{{ g.shipmentCount }}</div>
             </button>

@@ -255,6 +255,7 @@ export interface ShipmentGroup {
   itNames: string[] | null
   writeDate: string
   modifyDate: string | null
+  myTurn?: boolean // 내 차례 — 이 그룹에 현재 사용자가 진행할 선적 단계가 있음(행 강조)
 }
 
 export interface ShipmentGroupBoard {
