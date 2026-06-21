@@ -204,7 +204,7 @@ onMounted(fetchOrders)
   <div class="p-6">
     <div class="flex items-center justify-between mb-6">
       <div class="flex items-center gap-3">
-        <h1 class="text-2xl font-bold text-gray-900 dark:text-white">PCB 견적내역</h1>
+        <h1 class="text-2xl font-bold text-gray-900 dark:text-white">PCB 견적 현황</h1>
         <span class="rounded-md bg-cyan-50 px-2 py-0.5 text-xs font-semibold text-cyan-700 dark:bg-cyan-500/15 dark:text-cyan-400">
           PCB
         </span>
