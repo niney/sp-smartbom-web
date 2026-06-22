@@ -52,6 +52,9 @@ interface PcbPartnerOrderRow {
   subExchangeRate?: number | null
   partnerSubCurrency?: string | null
   memo: string | null
+  // 예상 배송일 — 견적요청 제시 기준값 / 협력사 회신값 (백엔드 Date → moment 포맷)
+  suggestedDeliveryDate?: string | null
+  quotedDeliveryDate?: string | null
   writeDate: string
   modifyDate: string | null
   files?: { id: number; uploadFileName: string; originFileName: string; pathToken: string; size: number; fileType: string | null }[]
@@ -59,6 +62,41 @@ interface PcbPartnerOrderRow {
 const partnerOrders = ref<PcbPartnerOrderRow[]>([])
 const assignedMbNos = computed(() => partnerOrders.value.map(o => o.partnerMbNo))
 const hasSelectedPartner = computed(() => partnerOrders.value.some(o => o.isSelectPartner === 1))
+
+// === 예상 배송일 — 선정 판단 신호 (표시·비교 전용, 자동추천엔 미반영) ===
+const fmtDate = (d?: string | null): string | null => (d ? moment(d).format('YYYY-MM-DD') : null)
+// 회신값 우선, 없으면 제시 기준값 (YYYY-MM-DD)
+const effectiveDate = (po: PcbPartnerOrderRow): string | null => fmtDate(po.quotedDeliveryDate) ?? fmtDate(po.suggestedDeliveryDate)
+// 협력사가 제시 기준과 다른 배송일을 회신했는지
+const dateChanged = (po: PcbPartnerOrderRow): boolean => {
+  const s = fmtDate(po.suggestedDeliveryDate), q = fmtDate(po.quotedDeliveryDate)
+  return !!s && !!q && s !== q
+}
+// 제시 대비 ± 일수 (양수=늦어짐)
+const dateDiffDays = (po: PcbPartnerOrderRow): number =>
+  moment(fmtDate(po.quotedDeliveryDate)).diff(moment(fmtDate(po.suggestedDeliveryDate)), 'days')
+// 이미 지난 예상 배송일 (발주 지연 등으로 신뢰도 낮음 — 경고 표시)
+const isPastDate = (po: PcbPartnerOrderRow): boolean => {
+  const q = fmtDate(po.quotedDeliveryDate)
+  return !!q && moment(q).isBefore(moment().startOf('day'))
+}
+// 가장 빠른 배송일 배지 — 협력사가 실제 회신한(quotedDeliveryDate) 값들 중 최이른. 회신 2건 이상 & 값이 갈릴 때만.
+const repliedDates = computed(() => partnerOrders.value.map(p => fmtDate(p.quotedDeliveryDate)).filter((d): d is string => !!d))
+const earliestDate = computed(() => (repliedDates.value.length ? repliedDates.value.slice().sort()[0] : null))
+const isEarliestDate = (po: PcbPartnerOrderRow): boolean =>
+  !!fmtDate(po.quotedDeliveryDate) && earliestDate.value != null && fmtDate(po.quotedDeliveryDate) === earliestDate.value
+  && repliedDates.value.length > 1 && new Set(repliedDates.value).size > 1
+
+// 견적요청 모달에 제시할 기본 예상 배송일 — 고객 견적의 예상 배송일(detail.eta)을 날짜로 파싱, 실패 시 오늘+표준일
+const DEFAULT_LEAD_DAYS = 7
+const defaultDeliveryDate = computed(() => {
+  const eta = detail.value?.eta
+  if (eta) {
+    const m = moment(eta, ['YYYY-MM-DD', 'YYYY.MM.DD', 'YYYY/MM/DD', 'YYYYMMDD'], true)
+    if (m.isValid()) return m.format('YYYY-MM-DD')
+  }
+  return moment().add(DEFAULT_LEAD_DAYS, 'days').format('YYYY-MM-DD')
+})
 
 // 견적완료인데 선정 협력사가 없으면 직접 처리(직접 가격설정 또는 수동 완료) 건
 const isDirectProcessed = computed(() => detail.value?.it24 === '견적완료' && !hasSelectedPartner.value)
@@ -522,7 +560,7 @@ const openPartnerModal = async () => {
 }
 
 // 협력사 견적요청 제출: xpse 등록(diff) → 신규 추가된 협력사에게만 레거시 메일 발송
-const handlePartnerQuoteSubmit = async (partners: Partner[]) => {
+const handlePartnerQuoteSubmit = async (partners: Partner[], suggestedDeliveryDate: string | null) => {
   if (partnerSubmitting.value) return
   partnerSubmitting.value = true
   try {
@@ -532,6 +570,7 @@ const handlePartnerQuoteSubmit = async (partners: Partner[]) => {
       body: JSON.stringify({
         itId,
         partnerMbNoList: partners.map(p => Number(p.mb_no)),
+        suggestedDeliveryDate,
       }),
     })
     const json: {
@@ -757,6 +796,7 @@ const requestRow = computed(() => {
               <th class="px-4 py-2 font-medium">협력사</th>
               <th class="px-4 py-2 font-medium w-32">상태</th>
               <th class="px-4 py-2 font-medium text-right w-32">견적가</th>
+              <th class="px-4 py-2 font-medium w-40">예상 배송일</th>
               <th class="px-4 py-2 font-medium">메모</th>
               <th class="px-4 py-2 font-medium w-36">견적서</th>
               <th class="px-4 py-2 font-medium w-28">접수일</th>
@@ -776,6 +816,19 @@ const requestRow = computed(() => {
                 <span>{{ partnerPriceText(po) }}</span>
                 <span v-if="po.currency === 'USD'" class="ml-1 rounded bg-emerald-100 px-1 py-0.5 text-[10px] font-semibold text-emerald-700 dark:bg-emerald-500/20 dark:text-emerald-300">USD</span>
                 <span v-if="po.subCurrency === 'CNY'" class="ml-1 rounded bg-amber-100 px-1 py-0.5 text-[10px] font-semibold text-amber-700 dark:bg-amber-500/20 dark:text-amber-300">CNY</span>
+              </td>
+              <td class="px-4 py-2 text-gray-700 dark:text-gray-300">
+                <template v-if="effectiveDate(po) != null">
+                  <span class="tabular-nums" :class="isPastDate(po) ? 'text-gray-400 line-through' : ''">{{ effectiveDate(po) }}</span>
+                  <span v-if="isPastDate(po)" class="ml-1" title="이미 지난 예상일 — 발주 지연 등으로 신뢰도 낮음">⚠️</span>
+                  <span v-if="isEarliestDate(po)" class="ml-1 rounded bg-sky-100 px-1 py-0.5 text-[10px] font-semibold text-sky-700 dark:bg-sky-500/20 dark:text-sky-300">가장 빠름</span>
+                  <span v-if="dateChanged(po)" class="ml-1 rounded bg-amber-100 px-1 py-0.5 text-[10px] font-semibold text-amber-700 dark:bg-amber-500/20 dark:text-amber-300" title="협력사가 관리자 납기 요청일과 다른 예상 배송일로 회신">변경됨</span>
+                  <div v-if="dateChanged(po)" class="mt-0.5 text-[11px] text-amber-600 dark:text-amber-400">
+                    요청 {{ fmtDate(po.suggestedDeliveryDate) }} → 회신 {{ fmtDate(po.quotedDeliveryDate) }} ({{ dateDiffDays(po) > 0 ? '+' : '' }}{{ dateDiffDays(po) }}일)
+                  </div>
+                  <div v-else-if="!po.quotedDeliveryDate && po.suggestedDeliveryDate" class="mt-0.5 text-[11px] text-gray-400">요청 {{ fmtDate(po.suggestedDeliveryDate) }} · 미회신</div>
+                </template>
+                <span v-else class="text-gray-400">-</span>
               </td>
               <td class="px-4 py-2 text-gray-700 dark:text-gray-300" style="word-break: break-word">{{ po.memo || '-' }}</td>
               <td class="px-4 py-2">
@@ -992,6 +1045,8 @@ const requestRow = computed(() => {
       :preselected-mb-nos="assignedMbNos"
       include-master-dealers
       show-currency
+      show-delivery-date
+      :default-delivery-date="defaultDeliveryDate"
       @close="partnerModalOpen = false"
       @submit="handlePartnerQuoteSubmit"
     />

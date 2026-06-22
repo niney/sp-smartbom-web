@@ -18,14 +18,21 @@ const props = defineProps<{
   includeMasterDealers?: boolean
   // PCB 전용: 협력사 거래 통화(USD/KRW) 배지·토글 노출 (xpse mb_currency)
   showCurrency?: boolean
+  // PCB 전용: 협력사에게 제시할 '예상 배송일' 날짜 입력 노출. 협력사가 조정 가능한 기준값.
+  showDeliveryDate?: boolean
+  // showDeliveryDate 일 때 prefill 할 기본 예상 배송일(YYYY-MM-DD). 고객 견적의 예상 배송일에서 가져옴.
+  defaultDeliveryDate?: string | null
 }>()
 
 const isAllItemSelected = computed(() => props.totalItemCount === props.selectedItemCount)
 
 const emit = defineEmits<{
   close: []
-  submit: [partners: Partner[]]
+  submit: [partners: Partner[], suggestedDeliveryDate: string | null]
 }>()
+
+// 제시 예상 배송일(YYYY-MM-DD) — showDeliveryDate 일 때만. 빈값=미제시(null).
+const deliveryDateInput = ref('')
 
 const allPartners = ref<Partner[]>([])
 const selectedPartners = ref<Partner[]>([])
@@ -194,6 +201,7 @@ watch(() => props.isOpen, (open) => {
     leftSelected.value = new Set()
     rightSelected.value = new Set()
     masterDealerIds.value = new Set()
+    deliveryDateInput.value = props.defaultDeliveryDate ?? ''
     fetchPartners()
   }
 })
@@ -244,7 +252,8 @@ const removeAll = () => {
 }
 
 const handleSubmit = () => {
-  emit('submit', [...selectedPartners.value])
+  const date = props.showDeliveryDate && deliveryDateInput.value ? deliveryDateInput.value : null
+  emit('submit', [...selectedPartners.value], date)
 }
 </script>
 
@@ -308,6 +317,17 @@ const handleSubmit = () => {
             </svg>
             <span v-if="isAllItemSelected">전체 {{ totalItemCount }}건 견적요청</span>
             <span v-else><strong>{{ selectedItemCount }}</strong> / {{ totalItemCount }}건 선택됨</span>
+          </div>
+
+          <!-- PCB 전용: 납기 요청일 — 협력사에게 요청할 납기일. 고객 견적의 예상 배송일을 가져와 prefill, 수정 가능. -->
+          <div v-if="showDeliveryDate" class="flex flex-wrap items-center gap-2 px-3 py-2 rounded-lg text-[13px] bg-gray-50 border border-gray-200 dark:bg-white/5 dark:border-gray-700">
+            <label class="shrink-0 font-medium text-gray-600 dark:text-gray-300">납기 요청일</label>
+            <input
+              v-model="deliveryDateInput"
+              type="date"
+              class="rounded-lg border border-gray-300 bg-white px-2 py-1 text-sm text-gray-900 dark:border-gray-600 dark:bg-gray-800 dark:text-white"
+            />
+            <span class="text-[11px] text-gray-400 dark:text-gray-500">협력사에게 요청할 납기일. 협력사가 조정할 수 있습니다.</span>
           </div>
 
           <div class="flex gap-3 h-[400px]">

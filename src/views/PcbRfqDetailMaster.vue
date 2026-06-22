@@ -31,6 +31,9 @@ interface PcbMasterOrderInfo {
   status: string
   price: number | null
   memo: string | null
+  // 관리자가 마스터딜러에게 제시한 납기 요청일 — 하위 협력사 요청 시 기본값으로 상속
+  suggestedDeliveryDate?: string | null
+  quotedDeliveryDate?: string | null
   selectedSubPartnerOrderId: number | null
   marginRate: number | null
   writeDate: string
@@ -59,6 +62,9 @@ interface PcbSubOrder {
   subCurrency?: string | null
   subPriceOriginal?: number | null
   memo: string | null
+  // 예상 배송일 — MD가 하위에 요청한 날(suggested) / 하위가 회신한 날(quoted)
+  suggestedDeliveryDate?: string | null
+  quotedDeliveryDate?: string | null
   files: QuoteFile[]
 }
 
@@ -82,6 +88,32 @@ const editable = computed(() =>
 
 // 저장된(박제된) 선정이 있는지 — 취소 가능 여부 판단
 const hasSelection = computed(() => order.value?.selectedSubPartnerOrderId != null)
+
+// 하위 협력사에게 제시할 기본 납기 요청일 — 관리자가 마스터딜러에게 제시한 날짜를 상속, 없으면 오늘+표준일
+const DEFAULT_LEAD_DAYS = 7
+const defaultDeliveryDate = computed(() => {
+  const s = order.value?.suggestedDeliveryDate
+  if (s) return moment(s).format('YYYY-MM-DD')
+  return moment().add(DEFAULT_LEAD_DAYS, 'days').format('YYYY-MM-DD')
+})
+
+// 하위 협력사 예상 배송일 — 비교·선정 표시용 (회신값 기준). 요청일(suggested) 대비 변경 여부도.
+const fmtDate = (d?: string | null): string | null => (d ? moment(d).format('YYYY-MM-DD') : null)
+const subDateChanged = (s: PcbSubOrder): boolean => {
+  const req = fmtDate(s.suggestedDeliveryDate), q = fmtDate(s.quotedDeliveryDate)
+  return !!req && !!q && req !== q
+}
+const subDateDiffDays = (s: PcbSubOrder): number =>
+  moment(fmtDate(s.quotedDeliveryDate)).diff(moment(fmtDate(s.suggestedDeliveryDate)), 'days')
+const subIsPast = (s: PcbSubOrder): boolean => {
+  const q = fmtDate(s.quotedDeliveryDate)
+  return !!q && moment(q).isBefore(moment().startOf('day'))
+}
+const repliedSubDates = computed(() => subs.value.map(s => fmtDate(s.quotedDeliveryDate)).filter((d): d is string => !!d))
+const earliestSubDate = computed(() => (repliedSubDates.value.length ? repliedSubDates.value.slice().sort()[0] : null))
+const subIsEarliest = (s: PcbSubOrder): boolean =>
+  !!fmtDate(s.quotedDeliveryDate) && earliestSubDate.value != null && fmtDate(s.quotedDeliveryDate) === earliestSubDate.value
+  && repliedSubDates.value.length > 1 && new Set(repliedSubDates.value).size > 1
 
 const fetchAll = async () => {
   loading.value = true
@@ -200,7 +232,7 @@ const cancelSelection = async () => {
 
 // 하위 협력사 견적요청 모달
 const quoteOpen = ref(false)
-const handleQuoteSubmit = async (partners: Partner[]) => {
+const handleQuoteSubmit = async (partners: Partner[], suggestedDeliveryDate: string | null) => {
   if (!order.value) { quoteOpen.value = false; return }
   try {
     const res = await authFetch(`${searchServerUrl}/api/spPcbPartnerOrders/request`, {
@@ -209,6 +241,7 @@ const handleQuoteSubmit = async (partners: Partner[]) => {
       body: JSON.stringify({
         itId: order.value.itId,
         partnerMbNoList: partners.map(p => Number(p.mb_no)),
+        suggestedDeliveryDate,
       }),
     })
     const json: { result: boolean; message?: string } = await res.json()
@@ -360,6 +393,7 @@ const quoteFileDownloadUrl = (pathToken: string) => getBomFileDownloadUrl(pathTo
                   <th class="px-3 py-2 w-12 text-center">선정</th>
                   <th class="px-3 py-2">협력사</th>
                   <th class="px-3 py-2 text-right">견적가</th>
+                  <th class="px-3 py-2">예상 배송일</th>
                   <th class="px-3 py-2">상태</th>
                   <th class="px-3 py-2">메모</th>
                   <th class="px-3 py-2">견적서</th>
@@ -390,6 +424,17 @@ const quoteFileDownloadUrl = (pathToken: string) => getBomFileDownloadUrl(pathTo
                   </td>
                   <td class="px-3 py-2 text-gray-800 dark:text-gray-100">{{ s.partnerCompanyName || s.partnerName || s.partnerMbNo }}</td>
                   <td class="px-3 py-2 text-right font-medium text-gray-900 dark:text-white">{{ quotePriceText(s) }}</td>
+                  <td class="px-3 py-2 text-gray-700 dark:text-gray-300">
+                    <template v-if="fmtDate(s.quotedDeliveryDate)">
+                      <span :class="subIsPast(s) ? 'text-gray-400 line-through' : ''">{{ fmtDate(s.quotedDeliveryDate) }}</span>
+                      <span v-if="subIsPast(s)" class="ml-1" title="이미 지난 예상일 — 신뢰도 낮음">⚠️</span>
+                      <span v-if="subIsEarliest(s)" class="ml-1 rounded bg-sky-100 px-1 py-0.5 text-[10px] font-semibold text-sky-700 dark:bg-sky-500/20 dark:text-sky-300">가장 빠름</span>
+                      <span v-if="subDateChanged(s)" class="ml-1 rounded bg-amber-100 px-1 py-0.5 text-[10px] font-semibold text-amber-700 dark:bg-amber-500/20 dark:text-amber-300" title="요청일과 다르게 회신">변경됨</span>
+                      <div v-if="subDateChanged(s)" class="mt-0.5 text-[11px] text-amber-600 dark:text-amber-400">요청 {{ fmtDate(s.suggestedDeliveryDate) }} → 회신 {{ fmtDate(s.quotedDeliveryDate) }} ({{ subDateDiffDays(s) > 0 ? '+' : '' }}{{ subDateDiffDays(s) }}일)</div>
+                    </template>
+                    <span v-else-if="fmtDate(s.suggestedDeliveryDate)" class="text-[11px] text-gray-400">요청 {{ fmtDate(s.suggestedDeliveryDate) }} · 미회신</span>
+                    <span v-else class="text-gray-400">-</span>
+                  </td>
                   <td class="px-3 py-2">
                     <span class="inline-block rounded-full px-2 py-0.5 text-[11px] font-medium" :class="statusStyle(s.status)">{{ s.status }}</span>
                   </td>
@@ -439,6 +484,8 @@ const quoteFileDownloadUrl = (pathToken: string) => getBomFileDownloadUrl(pathTo
       :total-item-count="1"
       :selected-item-count="1"
       :allowed-mb-nos="myPartnerMbNos"
+      show-delivery-date
+      :default-delivery-date="defaultDeliveryDate"
       @close="quoteOpen = false"
       @submit="handleQuoteSubmit"
     />

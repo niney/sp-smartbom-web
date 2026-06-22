@@ -37,6 +37,9 @@ interface PcbPartnerOrderInfo {
   subExchangeRate?: number | null
   partnerSubCurrency?: string | null
   memo: string | null
+  // 예상 배송일 — 관리자/MD 제시 기준값(suggested) / 협력사 회신값(quoted) (백엔드 Date → moment 포맷)
+  suggestedDeliveryDate?: string | null
+  quotedDeliveryDate?: string | null
   writeDate: string
   modifyDate: string | null
 }
@@ -57,6 +60,7 @@ const cart = ref<PcbCartDetail | null>(null)
 
 const priceInput = ref('')
 const memoInput = ref('')
+const deliveryDateInput = ref('')
 const submitting = ref(false)
 const quoteFiles = ref<QuoteFile[]>([])
 const selectedFile = ref<File | null>(null)
@@ -154,6 +158,9 @@ const fetchDetail = async () => {
     // 입력≠결제면 입력→결제 환율 prefill (환산 미리보기·제출 환산용)
     fetchConvRate()
     memoInput.value = o.memo ?? ''
+    // 예상 배송일 prefill — 협력사 회신값 우선, 없으면 관리자 제시 기준값 (YYYY-MM-DD)
+    const dd = o.quotedDeliveryDate ?? o.suggestedDeliveryDate
+    deliveryDateInput.value = dd ? moment(dd).format('YYYY-MM-DD') : ''
   } catch (e) {
     error.value = e instanceof Error ? e.message : String(e)
   } finally {
@@ -230,6 +237,12 @@ const submitQuote = async () => {
     price = settlementCurrency.value === 'KRW' ? Math.round(converted) : Math.round(converted * 100) / 100
     subPayload = { subCurrency: inputCurrency.value, subPriceOriginal: rawAmount, subExchangeRate: convRate.value }
   }
+  // 예상 배송일 — 협력사 필수
+  const quotedDeliveryDate = deliveryDateInput.value || ''
+  if (!quotedDeliveryDate) {
+    showToast('예상 배송일을 입력해주세요.', 'error')
+    return
+  }
   if (submitting.value) return
   submitting.value = true
   try {
@@ -245,7 +258,7 @@ const submitQuote = async () => {
     const res = await authFetch(`${searchServerUrl}/api/spPcbPartnerOrders/${orderId}/quote`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ price, memo: memoInput.value, ...subPayload, ...(files ? { files } : {}) }),
+      body: JSON.stringify({ price, memo: memoInput.value, quotedDeliveryDate, ...subPayload, ...(files ? { files } : {}) }),
     })
     const json: { result: boolean; message?: string } = await res.json()
     if (!json.result) {
@@ -431,14 +444,28 @@ const requestRow = computed(() => {
           </template>
         </p>
 
+        <!-- 예상 배송일 — 관리자 제시일 prefill, 협력사가 조정 가능(필수, 비강제 신호) -->
+        <div class="mt-3">
+          <label class="mb-1 block text-xs text-gray-500 dark:text-gray-400">예상 배송일 <span class="text-rose-500">*</span></label>
+          <input
+            v-model="deliveryDateInput"
+            :disabled="!editable"
+            type="date"
+            class="w-44 rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm text-gray-900 disabled:bg-gray-100 disabled:text-gray-400 dark:border-gray-600 dark:bg-gray-800 dark:text-white dark:disabled:bg-gray-700"
+          />
+          <p class="mt-1 text-[11px] text-gray-400 dark:text-gray-500">
+            <template v-if="order?.suggestedDeliveryDate">관리자 제시 예상 배송일: <b>{{ moment(order.suggestedDeliveryDate).format('YYYY-MM-DD') }}</b>. </template>발주 확정 시점 기준 예상일입니다 — 생산·배송 여건에 맞게 조정해 주세요. (필수)
+          </p>
+        </div>
+
         <!-- 메모 (전체 너비, 아래로 분리) -->
         <div class="mt-3">
-          <label class="mb-1 block text-xs text-gray-500 dark:text-gray-400">메모 (납기/조건 등, 선택)</label>
+          <label class="mb-1 block text-xs text-gray-500 dark:text-gray-400">메모 (조건 등, 선택)</label>
           <input
             v-model="memoInput"
             :disabled="!editable"
             type="text"
-            placeholder="예: 납기 7일, 택배 포함"
+            placeholder="예: 택배 포함, 부분 납품 가능"
             class="w-full rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm text-gray-900 disabled:bg-gray-100 disabled:text-gray-400 dark:border-gray-600 dark:bg-gray-800 dark:text-white dark:disabled:bg-gray-700"
           />
         </div>
