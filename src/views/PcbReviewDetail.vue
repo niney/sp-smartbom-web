@@ -793,31 +793,34 @@ const requestRow = computed(() => {
         <table class="w-full text-sm text-left">
           <thead class="bg-gray-50 text-gray-600 border-b border-gray-200 dark:bg-gray-800 dark:text-gray-400 dark:border-gray-700">
             <tr>
-              <th class="px-4 py-2 font-medium">협력사</th>
+              <th class="px-4 py-2 font-medium w-40">협력사</th>
               <th class="px-4 py-2 font-medium w-32">상태</th>
               <th class="px-4 py-2 font-medium text-right w-32">견적가</th>
-              <th class="px-4 py-2 font-medium w-40">예상 배송일</th>
-              <th class="px-4 py-2 font-medium">메모</th>
-              <th class="px-4 py-2 font-medium w-36">견적서</th>
+              <th class="px-4 py-2 font-medium w-60">예상 배송일</th>
               <th class="px-4 py-2 font-medium w-28">접수일</th>
               <th class="px-4 py-2 font-medium w-28">견적일</th>
               <th class="px-4 py-2 font-medium w-24 text-center">선정</th>
             </tr>
           </thead>
-          <tbody class="divide-y divide-gray-100 dark:divide-gray-700">
-            <tr v-for="po in partnerOrders" :key="po.id" :class="po.isSelectPartner === 1 ? 'bg-emerald-50/60 dark:bg-emerald-500/[0.06]' : ''">
-              <td class="px-4 py-2 text-gray-900 dark:text-white">{{ po.partnerCompanyName || po.partnerName || po.partnerMbNo }}</td>
-              <td class="px-4 py-2">
+          <tbody
+            v-for="po in partnerOrders"
+            :key="po.id"
+            class="border-b border-gray-100 last:border-0 dark:border-gray-700"
+            :class="po.isSelectPartner === 1 ? 'bg-emerald-50/60 dark:bg-emerald-500/[0.06]' : ''"
+          >
+            <tr>
+              <td class="px-4 pt-2 pb-1 align-top text-gray-900 dark:text-white">{{ po.partnerCompanyName || po.partnerName || po.partnerMbNo }}</td>
+              <td class="px-4 pt-2 pb-1 align-top">
                 <span class="inline-block rounded-full px-2.5 py-0.5 text-xs font-medium" :class="statusStyle(po.status)">
                   {{ po.status }}
                 </span>
               </td>
-              <td class="px-4 py-2 text-right tabular-nums text-gray-900 dark:text-white">
+              <td class="px-4 pt-2 pb-1 align-top text-right tabular-nums text-gray-900 dark:text-white">
                 <span>{{ partnerPriceText(po) }}</span>
                 <span v-if="po.currency === 'USD'" class="ml-1 rounded bg-emerald-100 px-1 py-0.5 text-[10px] font-semibold text-emerald-700 dark:bg-emerald-500/20 dark:text-emerald-300">USD</span>
                 <span v-if="po.subCurrency === 'CNY'" class="ml-1 rounded bg-amber-100 px-1 py-0.5 text-[10px] font-semibold text-amber-700 dark:bg-amber-500/20 dark:text-amber-300">CNY</span>
               </td>
-              <td class="px-4 py-2 text-gray-700 dark:text-gray-300">
+              <td class="px-4 pt-2 pb-1 align-top text-gray-700 dark:text-gray-300">
                 <template v-if="effectiveDate(po) != null">
                   <span class="tabular-nums" :class="isPastDate(po) ? 'text-gray-400 line-through' : ''">{{ effectiveDate(po) }}</span>
                   <span v-if="isPastDate(po)" class="ml-1" title="이미 지난 예상일 — 발주 지연 등으로 신뢰도 낮음">⚠️</span>
@@ -830,24 +833,9 @@ const requestRow = computed(() => {
                 </template>
                 <span v-else class="text-gray-400">-</span>
               </td>
-              <td class="px-4 py-2 text-gray-700 dark:text-gray-300" style="word-break: break-word">{{ po.memo || '-' }}</td>
-              <td class="px-4 py-2">
-                <template v-if="po.files && po.files.length">
-                  <a
-                    v-for="f in po.files"
-                    :key="f.id"
-                    :href="getBomFileDownloadUrl(f.pathToken)"
-                    class="block text-xs text-indigo-600 hover:underline dark:text-indigo-400"
-                    style="word-break: break-all"
-                    target="_blank"
-                    rel="noopener"
-                  >{{ f.originFileName }}</a>
-                </template>
-                <span v-else class="text-gray-400">-</span>
-              </td>
-              <td class="px-4 py-2 text-gray-500 dark:text-gray-400">{{ po.writeDate ? moment(po.writeDate).format('YYYY-MM-DD') : '-' }}</td>
-              <td class="px-4 py-2 text-gray-500 dark:text-gray-400">{{ po.modifyDate ? moment(po.modifyDate).format('YYYY-MM-DD') : '-' }}</td>
-              <td class="px-4 py-2 text-center">
+              <td class="px-4 pt-2 pb-1 align-top text-gray-500 dark:text-gray-400">{{ po.writeDate ? moment(po.writeDate).format('YYYY-MM-DD') : '-' }}</td>
+              <td class="px-4 pt-2 pb-1 align-top text-gray-500 dark:text-gray-400">{{ po.modifyDate ? moment(po.modifyDate).format('YYYY-MM-DD') : '-' }}</td>
+              <td class="px-4 pt-2 pb-1 align-top text-center">
                 <div v-if="po.isSelectPartner === 1" class="flex flex-col items-center gap-1">
                   <span class="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-2.5 py-0.5 text-xs font-medium text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-400">
                     <svg class="h-3 w-3" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2.5">
@@ -906,6 +894,27 @@ const requestRow = computed(() => {
                       발주 수정
                     </button>
                   </template>
+                </div>
+              </td>
+            </tr>
+            <tr v-if="po.memo || (po.files && po.files.length)">
+              <td :colspan="7" class="px-4 pb-2.5 pt-0">
+                <div class="flex flex-wrap items-start gap-x-6 gap-y-1 pl-2 text-xs">
+                  <div v-if="po.memo" class="text-gray-600 dark:text-gray-300" style="word-break: break-word">
+                    <span class="font-medium text-gray-400 dark:text-gray-500">메모</span> {{ po.memo }}
+                  </div>
+                  <div v-if="po.files && po.files.length" class="flex flex-wrap items-center gap-x-2 text-gray-600 dark:text-gray-300">
+                    <span class="font-medium text-gray-400 dark:text-gray-500">견적서</span>
+                    <a
+                      v-for="f in po.files"
+                      :key="f.id"
+                      :href="getBomFileDownloadUrl(f.pathToken)"
+                      class="text-indigo-600 hover:underline dark:text-indigo-400"
+                      style="word-break: break-all"
+                      target="_blank"
+                      rel="noopener"
+                    >{{ f.originFileName }}</a>
+                  </div>
                 </div>
               </td>
             </tr>
