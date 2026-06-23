@@ -83,6 +83,19 @@ const pcbMenuItems: MenuItem[] = [
       },
     ],
   },
+  // PCB A/S · 완료 내역 — 상위(큰) 메뉴 (하위 없음)
+  {
+    name: 'PCB A/S',
+    path: '/pcb-as',
+    icon: 'screwdriver-wrench',
+    roles: ['ADMIN', 'MASTER_DEALER', 'PARTNER'],
+  },
+  {
+    name: '완료 내역',
+    path: '/pcb-completed',
+    icon: 'box-archive',
+    roles: ['ADMIN', 'MASTER_DEALER', 'PARTNER'],
+  },
 ]
 
 // 설정 — BOM/PCB 모드와 무관한 전역 설정 컨텍스트 (TopBar 톱니바퀴로 진입)
@@ -114,7 +127,8 @@ const menuItems = computed(() => {
         .map(c => ({ ...c, children: c.children?.filter(g => g.roles.includes(role.value)) }))
       return { ...item, children: visibleChildren }
     })
-    .filter(item => item.children && item.children.length > 0)
+    // 하위 있는 항목은 보이는 하위가 있을 때, 하위 없는 상위(큰) 메뉴는 역할 허용 시 노출
+    .filter(item => (item.children ? item.children.length > 0 : item.roles.includes(role.value)))
 })
 
 const isActive = (item: { name: string; path: string }) => {

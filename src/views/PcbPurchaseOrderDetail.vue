@@ -243,6 +243,8 @@ const submitReorder = async (payload: PcbOrderSubmit) => {
       body: JSON.stringify({
         itId: order.value.itId,
         mbNo: reorderModalTarget.value.mbNo,
+        // A/S 회차 발주서(A)에서 하위 발주 시, 하위 발주서(B)도 같은 회차로 — 원주문(round 0) B 덮어쓰기 방지
+        ...(order.value.reorderRound ? { reorderRound: order.value.reorderRound } : {}),
         orderPrice: payload.orderPrice,
         ...(payload.exchangeRate ? { exchangeRate: payload.exchangeRate } : {}),
         ...(payload.subCurrency ? { subCurrency: payload.subCurrency, subPriceOriginal: payload.subPriceOriginal, subExchangeRate: payload.subExchangeRate } : {}),

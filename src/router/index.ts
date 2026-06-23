@@ -102,6 +102,20 @@ const router = createRouter({
           meta: { requiredRoles: ['MASTER_DEALER'] },
         },
         {
+          // PCB A/S 재발주 — 접수/회신/진행 (역할 분기는 컴포넌트 내부)
+          path: 'pcb-as',
+          name: 'PcbAsCase',
+          component: () => import('../views/PcbAsCase.vue'),
+          meta: { requiredRoles: ['ADMIN', 'MASTER_DEALER', 'PARTNER'] },
+        },
+        {
+          // 물류/선적 완료 건 아카이브
+          path: 'pcb-completed',
+          name: 'PcbCompleted',
+          component: () => import('../views/PcbCompleted.vue'),
+          meta: { requiredRoles: ['ADMIN', 'MASTER_DEALER', 'PARTNER'] },
+        },
+        {
           path: 'pcb-rfq-history',
           name: 'PcbRfqHistory',
           component: () => import('../views/PcbRfqHistory.vue'),

@@ -9,6 +9,7 @@ export interface PcbPartnerOrderDoc {
   partnerName: string | null
   parentMbNo: number
   parentCompanyName: string | null
+  reorderRound?: number // A/S 재발주 회차 (0=원주문, 1..=A/S 회차)
   destinationCountry?: string | null // 배송 목적지 국가 (KR/CN/VN, 기본 KR)
   pcbPartnerOrderId: number | null
   status: string

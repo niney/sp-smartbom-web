@@ -44,3 +44,7 @@ export const uploadBomFile = (file: File): Promise<BomUploadResponse> =>
 // 선적 진행 첨부(AWB/Invoice) 업로드 (serviceType='bom_shipment')
 export const uploadShipmentFile = (file: File): Promise<BomUploadResponse> =>
   uploadFileByAnonymous(file, 'bom_shipment')
+
+// PCB A/S 케이스 참고파일/사진 업로드 (serviceType='pcb_as_case')
+export const uploadAsCaseFile = (file: File): Promise<BomUploadResponse> =>
+  uploadFileByAnonymous(file, 'pcb_as_case')
