@@ -79,6 +79,8 @@ export interface CompletedOrder {
   itName: string | null
   file: string | null
   ctQty: number | null
+  customerName?: string | null // 주문자(고객)
+  orderDate?: string | null // 주문 접수일
   reorderRound: number
   targetMbNo: number
   targetCompanyName: string | null

@@ -1,6 +1,9 @@
 <script setup lang="ts">
 import { ref, computed, onMounted } from 'vue'
 import { listCompletedOrders, type CompletedOrder } from '../services/asCaseService'
+import { resolveFileName } from '../types/pcbCart'
+
+const samplepcbUrl = import.meta.env.VITE_SAMPLEPCB_URL
 
 // 물류/선적이 완료된 견적건(생산 협력사 단위) 열람 전용 아카이브.
 // A/S 접수는 'PCB A/S' 메뉴(주문자 검색)에서 한다. 백엔드가 역할 격리(관리자=전체, 협력사=본인, MD=본인 트랙).
@@ -40,10 +43,10 @@ const partnerLabel = (r: CompletedOrder) => r.targetCompanyName || r.targetName 
       <table class="w-full text-sm">
         <thead class="bg-gray-50 text-left text-xs font-semibold text-gray-500 dark:bg-gray-900/40 dark:text-gray-400">
           <tr>
+            <th class="px-4 py-3">견적건 / 주문자</th>
+            <th class="px-4 py-3">생산 협력사 / 트랙</th>
             <th class="px-4 py-3">회차</th>
-            <th class="px-4 py-3">견적건</th>
-            <th class="px-4 py-3">생산 협력사</th>
-            <th class="px-4 py-3">트랙</th>
+            <th class="px-4 py-3">접수일</th>
             <th class="px-4 py-3">완료일</th>
           </tr>
         </thead>
@@ -52,6 +55,16 @@ const partnerLabel = (r: CompletedOrder) => r.targetCompanyName || r.targetName 
           <tr v-else-if="empty"><td colspan="5" class="px-4 py-10 text-center text-gray-400">완료된 건이 없습니다.</td></tr>
           <tr v-for="r in rows" :key="r.docId" class="hover:bg-gray-50 dark:hover:bg-gray-700/40">
             <td class="px-4 py-3">
+              <div class="font-medium text-gray-900 dark:text-white">Q{{ r.itId }}</div>
+              <a v-if="r.file" :href="`${samplepcbUrl}${r.file}`" target="_blank" rel="noopener" class="text-xs text-indigo-600 hover:underline dark:text-indigo-400" style="word-break: break-all">{{ resolveFileName(r.file) }}</a>
+              <div v-else-if="r.itName" class="text-xs text-gray-500 dark:text-gray-400">{{ r.itName }}</div>
+              <div class="mt-0.5 text-xs text-gray-400">{{ r.customerName || '-' }}<span v-if="r.ctQty"> · {{ r.ctQty }}개</span></div>
+            </td>
+            <td class="px-4 py-3">
+              <div class="text-gray-700 dark:text-gray-200">{{ partnerLabel(r) }}</div>
+              <div class="text-xs text-gray-500 dark:text-gray-400">{{ trackLabel(r) }}</div>
+            </td>
+            <td class="px-4 py-3">
               <span
                 class="rounded-md px-1.5 py-0.5 text-xs font-semibold"
                 :class="r.reorderRound > 0
@@ -59,13 +72,8 @@ const partnerLabel = (r: CompletedOrder) => r.targetCompanyName || r.targetName 
                   : 'bg-gray-100 text-gray-600 dark:bg-gray-700 dark:text-gray-300'"
               >{{ r.reorderRound === 0 ? '원주문' : `${r.reorderRound}차` }}</span>
             </td>
-            <td class="px-4 py-3">
-              <div class="font-medium text-gray-900 dark:text-gray-100">{{ r.itName || r.itId }}</div>
-              <div class="text-xs text-gray-400">{{ r.itId }}<span v-if="r.ctQty"> · {{ r.ctQty }}개</span></div>
-            </td>
-            <td class="px-4 py-3 text-gray-700 dark:text-gray-200">{{ partnerLabel(r) }}</td>
-            <td class="px-4 py-3 text-xs text-gray-500 dark:text-gray-400">{{ trackLabel(r) }}</td>
-            <td class="px-4 py-3 text-xs text-gray-500 dark:text-gray-400">{{ fmtDate(r.completedAt) }}</td>
+            <td class="px-4 py-3 text-xs text-gray-500 dark:text-gray-400 whitespace-nowrap">{{ fmtDate(r.orderDate ?? null) }}</td>
+            <td class="px-4 py-3 text-xs text-gray-500 dark:text-gray-400 whitespace-nowrap">{{ fmtDate(r.completedAt) }}</td>
           </tr>
         </tbody>
       </table>
