@@ -10,8 +10,8 @@ const router = useRouter()
 
 const searchServerUrl = import.meta.env.VITE_SEARCH_SERVER_URL
 
-// 기본 협력사 (Digikey, UniKeyIC, 샘플피씨비) - 정렬 끝, 기본 접힘
-const DEFAULT_PARTNER_MB_NOS = new Set([6035, 6036, 6045])
+// 기본 협력사 (Digikey, UniKeyIC, Mouser, 샘플피씨비) - 정렬 끝, 기본 접힘
+const DEFAULT_PARTNER_MB_NOS = new Set([6035, 6036, 6253, 6045])
 
 const isDefaultPartner = (p: PartnerEstimate) => DEFAULT_PARTNER_MB_NOS.has(p.mbNo)
 

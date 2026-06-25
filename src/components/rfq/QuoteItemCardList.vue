@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import moment from 'moment'
 
-export type PartnerSource = 'partner' | 'digikey' | 'unikeyic' | 'samplepcb'
+export type PartnerSource = 'partner' | 'digikey' | 'unikeyic' | 'mouser' | 'samplepcb'
 
 export interface PartnerRow {
   source: PartnerSource
@@ -195,7 +195,9 @@ const formatDelivery = (value: string | null) => {
                       ? 'bg-red-50 text-red-600 dark:bg-red-900/30 dark:text-red-300'
                       : partner.source === 'unikeyic'
                         ? 'bg-purple-50 text-purple-600 dark:bg-purple-900/30 dark:text-purple-300'
-                        : 'bg-emerald-50 text-emerald-600 dark:bg-emerald-900/30 dark:text-emerald-300'"
+                        : partner.source === 'mouser'
+                          ? 'bg-amber-50 text-amber-600 dark:bg-amber-900/30 dark:text-amber-300'
+                          : 'bg-emerald-50 text-emerald-600 dark:bg-emerald-900/30 dark:text-emerald-300'"
                   >외부</span>
                 </div>
               </td>
