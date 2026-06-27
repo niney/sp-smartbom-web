@@ -18,7 +18,7 @@ import PartnerQuoteModal from '../components/bom/PartnerQuoteModal.vue'
 import PartRfqModal from '../components/bom/PartRfqModal.vue'
 import PurchaseOrderConfirmModal from '../components/bom/PurchaseOrderConfirmModal.vue'
 import type { PurchaseOrderGroup, PurchaseOrderGroupSubmit } from '../components/bom/PurchaseOrderConfirmModal.vue'
-import MouserPreviewModal from '../components/bom/MouserPreviewModal.vue'
+import ExternalPreviewModal from '../components/bom/ExternalPreviewModal.vue'
 import QuoteComparisonPanel from '../components/rfq/QuoteComparisonPanel.vue'
 import SelectBox from '../components/ui/SelectBox.vue'
 import type { SelectOption } from '../components/ui/SelectBox.vue'
@@ -234,11 +234,12 @@ const orderConfirmOpen = ref(false)
 const orderSubmitting = ref(false)
 const pendingOrderGroups = ref<PurchaseOrderGroup[]>([])
 const pendingOrderItems = ref<SpEstimateItemDTO[]>([])
-// Mouser(6253) 발주: POD 생성 후 미리보기→실주문 모달
-const MB_NO_MOUSER = 6253
-const mouserModalOpen = ref(false)
-const mouserPodId = ref<number | null>(null)
-const mouserPartnerName = ref('')
+// 외부 공급사(Mouser 6253 / DigiKey 6035) 발주: POD 생성 후 미리보기→실주문 모달(공급사별 순차)
+const EXTERNAL_SUPPLIER_MB_NOS = new Set([6253, 6035])
+const externalModalOpen = ref(false)
+const externalPodId = ref<number | null>(null)
+const externalPartnerName = ref('')
+const externalQueue = ref<Array<{ id: number; mbNo: number; partnerName?: string }>>([])
 
 const fetchPartnerCompanyMap = async (): Promise<Map<number, string>> => {
   const map = new Map<number, string>()
@@ -374,9 +375,9 @@ const handleOrderConfirmSubmit = async (groupSubmits: PurchaseOrderGroupSubmit[]
     if (json.result) {
       showToast(`${targetItems.length}건 발주서가 생성되었습니다.`, 'success')
       orderConfirmOpen.value = false
-      // Mouser(6253) 협력사 발주가 포함되면 미리보기→실주문 모달 진입
-      if (pendingOrderGroups.value.some(g => g.mbNo === MB_NO_MOUSER)) {
-        await openMouserPreview()
+      // 외부 공급사(Mouser/DigiKey) 협력사 발주가 포함되면 미리보기→실주문 모달 순차 진입
+      if (pendingOrderGroups.value.some(g => EXTERNAL_SUPPLIER_MB_NOS.has(g.mbNo))) {
+        await openExternalPreviews()
       }
     } else {
       showToast('발주서 생성에 실패하였습니다.', 'error')
@@ -389,26 +390,48 @@ const handleOrderConfirmSubmit = async (groupSubmits: PurchaseOrderGroupSubmit[]
   }
 }
 
-// 발주 후 Mouser POD 를 byItId 로 찾아 미리보기 모달을 연다.
-async function openMouserPreview() {
+// 발주 후 외부공급사(Mouser/DigiKey) POD 들을 byItId 로 찾아 미리보기 모달을 순차로 연다.
+async function openExternalPreviews() {
   try {
     const res = await authFetch(`${searchServerUrl}/api/spPartnerOrders/byItId/${itId}`)
     const json = await res.json()
     const pods: Array<{ id: number; mbNo: number; partnerName?: string }> = json?.data || []
-    const mouserPod = pods.find(p => p.mbNo === MB_NO_MOUSER)
-    if (mouserPod) {
-      mouserPodId.value = mouserPod.id
-      mouserPartnerName.value = mouserPod.partnerName || 'Mouser'
-      mouserModalOpen.value = true
-    }
+    externalQueue.value = pods.filter(p => EXTERNAL_SUPPLIER_MB_NOS.has(p.mbNo))
+    openNextExternalPreview()
   } catch (e) {
-    console.error('Mouser 미리보기 진입 실패:', e)
+    console.error('외부공급사 미리보기 진입 실패:', e)
   }
 }
 
-function handleMouserSubmitted(orderNo: string) {
-  mouserModalOpen.value = false
-  showToast(orderNo ? `Mouser 주문 완료: ${orderNo}` : 'Mouser 주문 완료', 'success')
+function supplierName(mbNo: number): string {
+  if (mbNo === 6253) return 'Mouser'
+  if (mbNo === 6035) return 'DigiKey'
+  return '외부공급사'
+}
+
+// 큐에서 다음 공급사 POD 미리보기를 연다(없으면 종료).
+function openNextExternalPreview() {
+  const next = externalQueue.value.shift()
+  if (!next) return
+  externalPodId.value = next.id
+  externalPartnerName.value = next.partnerName || supplierName(next.mbNo)
+  externalModalOpen.value = true
+}
+
+function handleExternalSubmitted(orderNo: string) {
+  externalModalOpen.value = false
+  if (orderNo.startsWith('http')) {
+    showToast(`${externalPartnerName.value} 리스트 페이지가 새 탭에서 열렸습니다. 로그인 후 담기를 완료하세요.`, 'success')
+  } else {
+    showToast(orderNo ? `${externalPartnerName.value} 주문 완료: ${orderNo}` : `${externalPartnerName.value} 주문 완료`, 'success')
+  }
+  setTimeout(openNextExternalPreview, 300)
+}
+
+// 미리보기 취소 시에도 다음 공급사로 진행
+function handleExternalClosed() {
+  externalModalOpen.value = false
+  setTimeout(openNextExternalPreview, 300)
 }
 
 // 저장
@@ -1180,12 +1203,12 @@ onMounted(() => {
       @close="orderConfirmOpen = false"
       @submit="handleOrderConfirmSubmit"
     />
-    <MouserPreviewModal
-      :is-open="mouserModalOpen"
-      :pod-id="mouserPodId"
-      :partner-name="mouserPartnerName"
-      @close="mouserModalOpen = false"
-      @submitted="handleMouserSubmitted"
+    <ExternalPreviewModal
+      :is-open="externalModalOpen"
+      :pod-id="externalPodId"
+      :partner-name="externalPartnerName"
+      @close="handleExternalClosed"
+      @submitted="handleExternalSubmitted"
     />
     <ToastMessage />
 

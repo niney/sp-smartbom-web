@@ -38,6 +38,7 @@
 | [bom-order-data.md](./bom-order-data.md) | 발주 테이블·DTO 매핑 + 견적↔발주 트랙 + 흐름 | ✅ 작성 |
 | [bom-order-mouser.md](./bom-order-mouser.md) | Mouser 주문 API 연동 — Cart→Order·부분배송·SKU 박제·발주 실행·프론트 통합 | 🔨 구현(실주문 테스트 남음) |
 | [bom-order-mouser-handoff.md](./bom-order-mouser-handoff.md) | Mouser 연동 인수인계 — 현재 상태·실주문 절차·남은 작업·함정 | 🔖 HANDOFF |
+| [bom-order-digikey.md](./bom-order-digikey.md) | DigiKey 발주 API 연동 설계 — 3-legged OAuth·미리보기 전략·재사용/신규 분류·단계 계획 | 📐 설계(구현 전) |
 
 ### 물류/선적
 | 문서 | 대상 | 상태 |

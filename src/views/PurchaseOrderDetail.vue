@@ -178,7 +178,7 @@ onMounted(() => {
               <span class="ml-1.5">{{ formatDate(order.writeDate) }}</span>
             </div>
             <div v-if="order.externalOrderNo" class="text-gray-500 dark:text-gray-400">
-              <span class="text-gray-400 dark:text-gray-500">Mouser 주문</span>
+              <span class="text-gray-400 dark:text-gray-500">외부 공급사 주문</span>
               <span class="ml-1.5 font-semibold text-emerald-600 dark:text-emerald-400">{{ order.externalOrderNo }}</span>
               <span v-if="order.externalOrderStatus" class="ml-1 text-xs text-gray-400">({{ order.externalOrderStatus }})</span>
             </div>
