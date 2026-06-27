@@ -36,6 +36,8 @@
 | [bom-order.md](./bom-order.md) | BOM 발주 프론트 (주문 리스트 + 발주 상세, order 트랙) | ✅ 작성 |
 | [bom-order-backend.md](./bom-order-backend.md) | 발주 백엔드 전수 (주문리스트·발주생성·선정·엔티티/DTO) | ✅ 작성 |
 | [bom-order-data.md](./bom-order-data.md) | 발주 테이블·DTO 매핑 + 견적↔발주 트랙 + 흐름 | ✅ 작성 |
+| [bom-order-mouser.md](./bom-order-mouser.md) | Mouser 주문 API 연동 — Cart→Order·부분배송·SKU 박제·발주 실행·프론트 통합 | 🔨 구현(실주문 테스트 남음) |
+| [bom-order-mouser-handoff.md](./bom-order-mouser-handoff.md) | Mouser 연동 인수인계 — 현재 상태·실주문 절차·남은 작업·함정 | 🔖 HANDOFF |
 
 ### 물류/선적
 | 문서 | 대상 | 상태 |

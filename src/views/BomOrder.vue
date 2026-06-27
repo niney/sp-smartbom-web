@@ -18,6 +18,7 @@ import PartnerQuoteModal from '../components/bom/PartnerQuoteModal.vue'
 import PartRfqModal from '../components/bom/PartRfqModal.vue'
 import PurchaseOrderConfirmModal from '../components/bom/PurchaseOrderConfirmModal.vue'
 import type { PurchaseOrderGroup, PurchaseOrderGroupSubmit } from '../components/bom/PurchaseOrderConfirmModal.vue'
+import MouserPreviewModal from '../components/bom/MouserPreviewModal.vue'
 import QuoteComparisonPanel from '../components/rfq/QuoteComparisonPanel.vue'
 import SelectBox from '../components/ui/SelectBox.vue'
 import type { SelectOption } from '../components/ui/SelectBox.vue'
@@ -233,6 +234,11 @@ const orderConfirmOpen = ref(false)
 const orderSubmitting = ref(false)
 const pendingOrderGroups = ref<PurchaseOrderGroup[]>([])
 const pendingOrderItems = ref<SpEstimateItemDTO[]>([])
+// Mouser(6253) 발주: POD 생성 후 미리보기→실주문 모달
+const MB_NO_MOUSER = 6253
+const mouserModalOpen = ref(false)
+const mouserPodId = ref<number | null>(null)
+const mouserPartnerName = ref('')
 
 const fetchPartnerCompanyMap = async (): Promise<Map<number, string>> => {
   const map = new Map<number, string>()
@@ -368,6 +374,10 @@ const handleOrderConfirmSubmit = async (groupSubmits: PurchaseOrderGroupSubmit[]
     if (json.result) {
       showToast(`${targetItems.length}건 발주서가 생성되었습니다.`, 'success')
       orderConfirmOpen.value = false
+      // Mouser(6253) 협력사 발주가 포함되면 미리보기→실주문 모달 진입
+      if (pendingOrderGroups.value.some(g => g.mbNo === MB_NO_MOUSER)) {
+        await openMouserPreview()
+      }
     } else {
       showToast('발주서 생성에 실패하였습니다.', 'error')
     }
@@ -377,6 +387,28 @@ const handleOrderConfirmSubmit = async (groupSubmits: PurchaseOrderGroupSubmit[]
   } finally {
     orderSubmitting.value = false
   }
+}
+
+// 발주 후 Mouser POD 를 byItId 로 찾아 미리보기 모달을 연다.
+async function openMouserPreview() {
+  try {
+    const res = await authFetch(`${searchServerUrl}/api/spPartnerOrders/byItId/${itId}`)
+    const json = await res.json()
+    const pods: Array<{ id: number; mbNo: number; partnerName?: string }> = json?.data || []
+    const mouserPod = pods.find(p => p.mbNo === MB_NO_MOUSER)
+    if (mouserPod) {
+      mouserPodId.value = mouserPod.id
+      mouserPartnerName.value = mouserPod.partnerName || 'Mouser'
+      mouserModalOpen.value = true
+    }
+  } catch (e) {
+    console.error('Mouser 미리보기 진입 실패:', e)
+  }
+}
+
+function handleMouserSubmitted(orderNo: string) {
+  mouserModalOpen.value = false
+  showToast(orderNo ? `Mouser 주문 완료: ${orderNo}` : 'Mouser 주문 완료', 'success')
 }
 
 // 저장
@@ -1147,6 +1179,13 @@ onMounted(() => {
       :submitting="orderSubmitting"
       @close="orderConfirmOpen = false"
       @submit="handleOrderConfirmSubmit"
+    />
+    <MouserPreviewModal
+      :is-open="mouserModalOpen"
+      :pod-id="mouserPodId"
+      :partner-name="mouserPartnerName"
+      @close="mouserModalOpen = false"
+      @submitted="handleMouserSubmitted"
     />
     <ToastMessage />
 
