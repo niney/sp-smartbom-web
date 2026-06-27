@@ -50,6 +50,7 @@
 - **비교 화면 피벗 테이블:** 협력사별 데이터를 부품별 행 + 협력사 열로 변환하여 직관적인 가격 비교 제공.
 - **마스터딜러 발주 계층:** `MASTER_DEALER`는 `purchase-order-history/:itId` → `PurchaseOrderDetailMaster`로 분기한다. 발주 준비 API(`/masterDealer/orderPrep/{itId}`)가 견적 선정 하위(`selected_sub`)+견적가를 발주 기본값으로 끌어오고(수정 가능), 하위 협력사에 재발주 시 POD `parent_mb_no=마스터딜러`로 기록된다. POD도 견적과 동일한 `parent_mb_no` UK 패턴. → [마스터딜러](master-dealer.md)·[마스터딜러 중개 구조](../concepts/master-dealer-intermediation.md)
 - **주문 목록 caId는 프론트 명시 (2026-06-11):** `g5ShopOrders/_search`의 `caId` 기본값(41)을 백엔드에서 제거 — BOM 발주 목록(`ShopOrderList`)이 `caId=41`, PCB 발주 목록(`PcbShopOrder`)이 `caId=10`을 각각 명시 전달한다. PCB 발주 내역(`/pcb-purchase-order-history`)은 본 모듈이 아니라 별도 모듈 → [PCB 협력사 흐름](pcb-partner-order.md)
+- **외부 공급사 API 자동 발주 (2026-06-27):** 협력사가 Mouser(6253) 등이면 발주서(POD) 생성 후 미리보기→실주문으로 **API 자동 발주**한다(부분배송·다공급사 추상화). 발주상세에 외부 주문번호 노출. → [외부 공급사 발주](external-supplier-order.md)·[외부 공급사 발주 추상화](../concepts/external-supplier-ordering.md)
 
 ## Gotchas
 
