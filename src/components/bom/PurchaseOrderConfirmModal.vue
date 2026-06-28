@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, watch } from 'vue'
+import { ref, computed, watch } from 'vue'
 import SelectBox from '../ui/SelectBox.vue'
 import type { SelectOption } from '../ui/SelectBox.vue'
 
@@ -8,6 +8,8 @@ export interface PurchaseOrderGroup {
   mbNo: number
   partnerName: string
   itemCount: number
+  /** 외부 공급사(Mouser/DigiKey 등): 결제조건/송금/첨부 미사용, 발주 후 카트/리스트 담기로 진행 */
+  isExternal?: boolean
 }
 
 export interface PurchaseOrderGroupSubmit {
@@ -41,6 +43,16 @@ const remittedMap = ref<Map<string, boolean>>(new Map())
 
 const keyOf = (g: { estimateDocumentId: number; mbNo: number }) =>
   `${g.estimateDocumentId}_${g.mbNo}`
+
+// 협력사 / 외부 공급사 섹션 분리
+const regularGroups = computed(() => props.groups.filter(g => !g.isExternal))
+const externalGroups = computed(() => props.groups.filter(g => g.isExternal))
+
+// 외부 공급사 발주 후 이어지는 담기 단계 안내(공급사별)
+const externalHint = (g: PurchaseOrderGroup): string =>
+  g.mbNo === 6253 ? '발주 후 카트 담기 → mouser.com'
+    : g.mbNo === 6035 ? '발주 후 리스트 열기 → digikey.com'
+      : '발주 후 담기'
 
 watch(() => props.isOpen, (open) => {
   if (open) {
@@ -112,7 +124,7 @@ const formatSize = (size: number): string => {
         <div>
           <h3 class="text-base font-semibold m-0">발주서 생성</h3>
           <p class="text-xs mt-0.5 m-0 text-gray-500 dark:text-gray-400">
-            발주서 {{ groups.length }}건 — 협력사별 결제조건/송금 여부와 첨부파일을 입력하세요 (선택)
+            발주서 {{ groups.length }}건 — 협력사는 결제조건/송금·첨부(선택), 외부 공급사는 발주 후 담기로 진행됩니다
           </p>
         </div>
         <button
@@ -130,9 +142,12 @@ const formatSize = (size: number): string => {
       </div>
 
       <div class="flex-1 overflow-auto px-5 py-4">
-        <ul class="flex flex-col gap-2">
+        <!-- 협력사 발주서: 결제조건/송금/첨부 -->
+        <div v-if="regularGroups.length" class="mb-4">
+          <div class="text-xs font-semibold text-gray-500 dark:text-gray-400 mb-2">협력사 ({{ regularGroups.length }})</div>
+          <ul class="flex flex-col gap-2">
           <li
-            v-for="group in groups"
+            v-for="group in regularGroups"
             :key="keyOf(group)"
             class="flex flex-col gap-2 px-3 py-2.5 rounded-lg border border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-white/[0.03]"
           >
@@ -209,7 +224,31 @@ const formatSize = (size: number): string => {
               </label>
             </div>
           </li>
-        </ul>
+          </ul>
+        </div>
+
+        <!-- 외부 공급사(API 카트/리스트): 결제·첨부 없음, 발주 후 담기 단계 -->
+        <div v-if="externalGroups.length">
+          <div class="text-xs font-semibold text-gray-500 dark:text-gray-400 mb-2">
+            외부 공급사 · API 카트/리스트 ({{ externalGroups.length }})
+          </div>
+          <ul class="flex flex-col gap-2">
+            <li
+              v-for="group in externalGroups"
+              :key="keyOf(group)"
+              class="flex items-center gap-3 px-3 py-2.5 rounded-lg border border-blue-200 dark:border-blue-900/50 bg-blue-50/50 dark:bg-blue-500/[0.04]"
+            >
+              <div class="flex-1 min-w-0">
+                <div class="text-sm font-medium truncate">{{ group.partnerName || `mb_no ${group.mbNo}` }}</div>
+                <div class="text-xs text-gray-500 dark:text-gray-400">{{ group.itemCount }}개 항목</div>
+              </div>
+              <div class="text-xs text-blue-600 dark:text-blue-400 shrink-0">{{ externalHint(group) }}</div>
+            </li>
+          </ul>
+          <p class="text-[11px] text-gray-400 mt-2">
+            외부 공급사는 결제·첨부가 없으며, 발주 후 카트/리스트 담기 단계가 이어집니다.
+          </p>
+        </div>
       </div>
 
       <div class="flex items-center justify-end gap-2 px-5 py-3 border-t border-gray-200 dark:border-gray-700">

@@ -234,12 +234,14 @@ const orderConfirmOpen = ref(false)
 const orderSubmitting = ref(false)
 const pendingOrderGroups = ref<PurchaseOrderGroup[]>([])
 const pendingOrderItems = ref<SpEstimateItemDTO[]>([])
-// 외부 공급사(Mouser 6253 / DigiKey 6035) 발주: POD 생성 후 미리보기→실주문 모달(공급사별 순차)
+// 외부 공급사(Mouser 6253 / DigiKey 6035) 발주: POD 생성 후 미리보기→담기 모달(공급사별 이전/다음 탐색)
 const EXTERNAL_SUPPLIER_MB_NOS = new Set([6253, 6035])
 const externalModalOpen = ref(false)
 const externalPodId = ref<number | null>(null)
 const externalPartnerName = ref('')
-const externalQueue = ref<Array<{ id: number; mbNo: number; partnerName?: string }>>([])
+// 비파괴 스텝 배열 + 현재 인덱스(이전/다음으로 이동, 담기 후에도 유지되어 재담기 가능)
+const externalSteps = ref<Array<{ id: number; mbNo: number; partnerName?: string }>>([])
+const externalStepIndex = ref(0)
 
 const fetchPartnerCompanyMap = async (): Promise<Map<number, string>> => {
   const map = new Map<number, string>()
@@ -296,6 +298,7 @@ const handlePurchaseOrder = async () => {
         mbNo,
         partnerName,
         itemCount: 1,
+        isExternal: EXTERNAL_SUPPLIER_MB_NOS.has(mbNo),
       })
     }
   }
@@ -390,14 +393,17 @@ const handleOrderConfirmSubmit = async (groupSubmits: PurchaseOrderGroupSubmit[]
   }
 }
 
-// 발주 후 외부공급사(Mouser/DigiKey) POD 들을 byItId 로 찾아 미리보기 모달을 순차로 연다.
+// 발주 후 외부공급사(Mouser/DigiKey) POD 들을 byItId 로 찾아 담기 모달을 연다(이전/다음 탐색).
 async function openExternalPreviews() {
   try {
     const res = await authFetch(`${searchServerUrl}/api/spPartnerOrders/byItId/${itId}`)
     const json = await res.json()
     const pods: Array<{ id: number; mbNo: number; partnerName?: string }> = json?.data || []
-    externalQueue.value = pods.filter(p => EXTERNAL_SUPPLIER_MB_NOS.has(p.mbNo))
-    openNextExternalPreview()
+    externalSteps.value = pods.filter(p => EXTERNAL_SUPPLIER_MB_NOS.has(p.mbNo))
+    if (externalSteps.value.length) {
+      showExternalStep(0)
+      externalModalOpen.value = true
+    }
   } catch (e) {
     console.error('외부공급사 미리보기 진입 실패:', e)
   }
@@ -409,17 +415,25 @@ function supplierName(mbNo: number): string {
   return '외부공급사'
 }
 
-// 큐에서 다음 공급사 POD 미리보기를 연다(없으면 종료).
-function openNextExternalPreview() {
-  const next = externalQueue.value.shift()
-  if (!next) return
-  externalPodId.value = next.id
-  externalPartnerName.value = next.partnerName || supplierName(next.mbNo)
-  externalModalOpen.value = true
+// 특정 스텝(공급사 POD)을 모달에 표시한다.
+function showExternalStep(i: number) {
+  const step = externalSteps.value[i]
+  if (!step) return
+  externalStepIndex.value = i
+  externalPodId.value = step.id
+  externalPartnerName.value = step.partnerName || supplierName(step.mbNo)
 }
 
+function handleExternalPrev() {
+  if (externalStepIndex.value > 0) showExternalStep(externalStepIndex.value - 1)
+}
+
+function handleExternalNext() {
+  if (externalStepIndex.value < externalSteps.value.length - 1) showExternalStep(externalStepIndex.value + 1)
+}
+
+// 담기 완료: 안내만(모달은 유지 → 재담기/이전·다음 이동 가능).
 function handleExternalSubmitted(ref: string) {
-  externalModalOpen.value = false
   const name = externalPartnerName.value
   if (ref.startsWith('http')) {
     // DigiKey: single-use URL 새 탭
@@ -430,13 +444,13 @@ function handleExternalSubmitted(ref: string) {
   } else {
     showToast(`${name} 처리 완료`, 'success')
   }
-  setTimeout(openNextExternalPreview, 300)
 }
 
-// 미리보기 취소 시에도 다음 공급사로 진행
+// 닫기: 전체 담기 흐름 종료.
 function handleExternalClosed() {
   externalModalOpen.value = false
-  setTimeout(openNextExternalPreview, 300)
+  externalSteps.value = []
+  externalStepIndex.value = 0
 }
 
 // 저장
@@ -1212,6 +1226,10 @@ onMounted(() => {
       :is-open="externalModalOpen"
       :pod-id="externalPodId"
       :partner-name="externalPartnerName"
+      :queue-index="externalStepIndex + 1"
+      :queue-total="externalSteps.length"
+      @prev="handleExternalPrev"
+      @next="handleExternalNext"
       @close="handleExternalClosed"
       @submitted="handleExternalSubmitted"
     />

@@ -12,10 +12,14 @@ interface Props {
   isOpen: boolean
   podId: number | null
   partnerName?: string
+  queueIndex?: number // 외부 공급사 순차 담기 진행(1부터)
+  queueTotal?: number // 외부 공급사 전체 건수
 }
 const props = defineProps<Props>()
 const emit = defineEmits<{
   close: []
+  prev: []
+  next: []
   submitted: [orderNo: string]
 }>()
 
@@ -23,21 +27,28 @@ const loading = ref(false)
 const submitting = ref(false)
 const errorMsg = ref<string | null>(null)
 const preview = ref<ExternalPreview | null>(null)
+const done = ref(false) // 이 스텝에서 담기 완료 여부(완료 후에도 재담기 가능)
 
 const isDigikey = computed(() => preview.value?.supplier === 'DigiKey')
 const isMouser = computed(() => preview.value?.supplier === 'Mouser')
-// 담기 버튼 라벨/헤더
-const actionLabel = computed(() =>
-  isDigikey.value ? 'DigiKey 리스트 열기' : isMouser.value ? 'Mouser 카트에 담기' : '담기',
-)
+// 담기 버튼 라벨/헤더 (완료 후엔 "다시 …")
+const actionVerb = computed(() => (isDigikey.value ? '리스트 열기' : isMouser.value ? '카트에 담기' : '담기'))
+const supplierWord = computed(() => (isDigikey.value ? 'DigiKey ' : isMouser.value ? 'Mouser ' : ''))
+const actionLabel = computed(() => (done.value ? '다시 ' : supplierWord.value) + actionVerb.value)
 const headerSuffix = computed(() =>
   isDigikey.value ? '리스트 담기' : isMouser.value ? '카트 담기' : '주문 미리보기',
 )
+// 이전/다음 탐색(2건 이상일 때만 노출)
+const multi = computed(() => (props.queueTotal ?? 0) > 1)
+const canPrev = computed(() => (props.queueIndex ?? 1) > 1)
+const canNext = computed(() => props.queueTotal != null && (props.queueIndex ?? 1) < props.queueTotal)
 
+// 열림/스텝 이동(podId 변경) 시 미리보기 재로딩
 watch(
-  () => props.isOpen,
-  async (open) => {
-    if (open && props.podId != null) {
+  () => [props.isOpen, props.podId] as const,
+  async ([open, podId]) => {
+    done.value = false
+    if (open && podId != null) {
       await loadPreview()
     } else {
       preview.value = null
@@ -71,14 +82,7 @@ async function loadPreview() {
 
 async function handleSubmit() {
   if (props.podId == null || submitting.value) return
-  const name = props.partnerName || preview.value?.supplier || '공급사'
-  if (isDigikey.value) {
-    if (!window.confirm(`${name} myLists 담기 페이지를 새 탭으로 엽니다.\n디지키 로그인 후 이 부품들이 myLists 에 담깁니다. 진행할까요?`)) return
-  } else if (isMouser.value) {
-    if (!window.confirm(`${name} 카트에 담습니다.\nSamplePCB Mouser 계정으로 mouser.com 에 로그인하면 저장된 카트에서 주문을 완료할 수 있습니다. 진행할까요?`)) return
-  } else {
-    if (!window.confirm(`${name}에 담습니다. 진행할까요?`)) return
-  }
+  // 담기/열기는 실주문이 아니라 되돌릴 수 있는 동작이고 안내 배너가 이미 설명하므로 확인창 없이 바로 진행
   submitting.value = true
   errorMsg.value = null
   try {
@@ -88,6 +92,7 @@ async function handleSubmit() {
       if (openUrl) {
         window.open(openUrl, '_blank')
       }
+      done.value = true // 모달 유지 → 재담기/이전·다음 이동 가능
       emit('submitted', res.singleUseUrl || res.cartKey || res.orderNo || '')
     } else {
       errorMsg.value = res.message || '처리에 실패했습니다.'
@@ -117,6 +122,7 @@ function fmt(n: unknown): string {
       <!-- 헤더 -->
       <div class="flex items-center justify-between px-5 py-4 border-b border-gray-200 dark:border-gray-700">
         <h3 class="text-lg font-semibold">
+          <span v-if="queueTotal && queueTotal > 1" class="text-sm text-gray-400 mr-1">({{ queueIndex }}/{{ queueTotal }})</span>
           {{ partnerName || preview?.supplier || '외부 공급사' }} {{ headerSuffix }}
           <span v-if="preview?.supplier" class="text-sm text-gray-500 ml-2">{{ preview.supplier }}</span>
         </h3>
@@ -174,6 +180,10 @@ function fmt(n: unknown): string {
             ℹ "Mouser 카트에 담기"를 누르면 SamplePCB Mouser 계정 카트에 부품이 담깁니다. mouser.com 에 로그인 → 저장된 카트에서 실제 주문/결제를 진행하세요.
           </div>
 
+          <div v-if="done" class="mt-2 text-xs text-emerald-600 dark:text-emerald-400">
+            ✓ 처리되었습니다. 새 탭에서 완료하세요. 필요하면 다시 누르거나 이전/다음으로 이동할 수 있습니다.
+          </div>
+
           <div v-if="errorMsg" class="mt-3 text-sm text-red-600">⚠ {{ errorMsg }}</div>
         </template>
 
@@ -181,9 +191,26 @@ function fmt(n: unknown): string {
       </div>
 
       <!-- 푸터 -->
-      <div class="flex items-center justify-end gap-2 px-5 py-3 border-t border-gray-200 dark:border-gray-700">
+      <div class="flex items-center gap-2 px-5 py-3 border-t border-gray-200 dark:border-gray-700">
+        <!-- 이전/다음 (2건 이상) -->
+        <div v-if="multi" class="flex items-center gap-2 mr-auto">
+          <button
+            class="px-3 py-2 rounded-lg border border-gray-300 dark:border-gray-600 disabled:opacity-40"
+            :disabled="!canPrev || submitting"
+            @click="emit('prev')"
+          >
+            ← 이전
+          </button>
+          <button
+            class="px-3 py-2 rounded-lg border border-gray-300 dark:border-gray-600 disabled:opacity-40"
+            :disabled="!canNext || submitting"
+            @click="emit('next')"
+          >
+            다음 →
+          </button>
+        </div>
         <button class="px-4 py-2 rounded-lg border border-gray-300 dark:border-gray-600" @click="emit('close')">
-          취소
+          닫기
         </button>
         <button
           class="px-4 py-2 rounded-lg text-white bg-blue-600 disabled:opacity-50"
