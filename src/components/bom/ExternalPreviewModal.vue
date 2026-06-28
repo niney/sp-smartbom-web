@@ -1,9 +1,9 @@
 <script setup lang="ts">
-// 외부 공급사(Mouser/DigiKey 등) 발주 미리보기 → 실행 모달.
+// 외부 공급사(Mouser/DigiKey 등) 발주 미리보기 → "카트/리스트 담기" 모달.
 // service 가 공급사 응답을 공통 ExternalPreview 로 정규화하므로 이 모달은 공급사 무관하게 표시한다.
-// - Mouser: "실제 주문 확정"(실주문)
-// - DigiKey: "DigiKey 리스트 열기" — third-party API 로 받은 single-use URL 을 새 탭으로 열어
-//   사용자가 본인 디지키 계정 myLists 에 담는다(인증/환경 구분 없음).
+// 두 공급사 모두 자동 실주문이 아니라 공급사 사이트에서 사용자가 완료하는 "담기" 방식:
+// - DigiKey: "DigiKey 리스트 열기" — third-party single-use URL 을 새 탭으로 열어 본인 myLists 에 담는다.
+// - Mouser: "Mouser 카트에 담기" — 우리 SamplePCB 계정 카트에 담고, 그 계정으로 mouser.com 로그인 후 완료.
 import { ref, computed, watch } from 'vue'
 import { externalOrderPreview, externalOrderSubmit } from '../../services/purchaseOrderService'
 import type { ExternalPreview } from '../../services/purchaseOrderService'
@@ -25,6 +25,14 @@ const errorMsg = ref<string | null>(null)
 const preview = ref<ExternalPreview | null>(null)
 
 const isDigikey = computed(() => preview.value?.supplier === 'DigiKey')
+const isMouser = computed(() => preview.value?.supplier === 'Mouser')
+// 담기 버튼 라벨/헤더
+const actionLabel = computed(() =>
+  isDigikey.value ? 'DigiKey 리스트 열기' : isMouser.value ? 'Mouser 카트에 담기' : '담기',
+)
+const headerSuffix = computed(() =>
+  isDigikey.value ? '리스트 담기' : isMouser.value ? '카트 담기' : '주문 미리보기',
+)
 
 watch(
   () => props.isOpen,
@@ -66,18 +74,21 @@ async function handleSubmit() {
   const name = props.partnerName || preview.value?.supplier || '공급사'
   if (isDigikey.value) {
     if (!window.confirm(`${name} myLists 담기 페이지를 새 탭으로 엽니다.\n디지키 로그인 후 이 부품들이 myLists 에 담깁니다. 진행할까요?`)) return
+  } else if (isMouser.value) {
+    if (!window.confirm(`${name} 카트에 담습니다.\nSamplePCB Mouser 계정으로 mouser.com 에 로그인하면 저장된 카트에서 주문을 완료할 수 있습니다. 진행할까요?`)) return
   } else {
-    if (!window.confirm(`실제로 ${name}에 주문합니다. 진행할까요?\n(주문 후 취소는 출고 전 고객센터로만 가능합니다)`)) return
+    if (!window.confirm(`${name}에 담습니다. 진행할까요?`)) return
   }
   submitting.value = true
   errorMsg.value = null
   try {
     const res = await externalOrderSubmit(props.podId)
     if (res.result) {
-      if (res.singleUseUrl) {
-        window.open(res.singleUseUrl, '_blank')
+      const openUrl = res.singleUseUrl || res.cartUrl
+      if (openUrl) {
+        window.open(openUrl, '_blank')
       }
-      emit('submitted', res.singleUseUrl || res.orderNo || '')
+      emit('submitted', res.singleUseUrl || res.cartKey || res.orderNo || '')
     } else {
       errorMsg.value = res.message || '처리에 실패했습니다.'
     }
@@ -106,7 +117,7 @@ function fmt(n: unknown): string {
       <!-- 헤더 -->
       <div class="flex items-center justify-between px-5 py-4 border-b border-gray-200 dark:border-gray-700">
         <h3 class="text-lg font-semibold">
-          {{ partnerName || preview?.supplier || '외부 공급사' }} {{ isDigikey ? '리스트 담기' : '주문 미리보기' }}
+          {{ partnerName || preview?.supplier || '외부 공급사' }} {{ headerSuffix }}
           <span v-if="preview?.supplier" class="text-sm text-gray-500 ml-2">{{ preview.supplier }}</span>
         </h3>
         <button class="text-2xl leading-none text-gray-400 hover:text-gray-600" @click="emit('close')">×</button>
@@ -159,6 +170,9 @@ function fmt(n: unknown): string {
           <div v-if="isDigikey" class="mt-2 text-xs text-blue-600 dark:text-blue-400">
             ℹ "DigiKey 리스트 열기"를 누르면 디지키 사이트가 새 탭으로 열리고, 로그인하면 이 부품들이 myLists 에 담깁니다. 실제 주문/결제는 디지키 사이트에서 진행하세요.
           </div>
+          <div v-else-if="isMouser" class="mt-2 text-xs text-blue-600 dark:text-blue-400">
+            ℹ "Mouser 카트에 담기"를 누르면 SamplePCB Mouser 계정 카트에 부품이 담깁니다. mouser.com 에 로그인 → 저장된 카트에서 실제 주문/결제를 진행하세요.
+          </div>
 
           <div v-if="errorMsg" class="mt-3 text-sm text-red-600">⚠ {{ errorMsg }}</div>
         </template>
@@ -172,12 +186,11 @@ function fmt(n: unknown): string {
           취소
         </button>
         <button
-          class="px-4 py-2 rounded-lg text-white disabled:opacity-50"
-          :class="isDigikey ? 'bg-blue-600' : 'bg-red-600'"
+          class="px-4 py-2 rounded-lg text-white bg-blue-600 disabled:opacity-50"
           :disabled="!preview || loading || submitting || !!errorMsg"
           @click="handleSubmit"
         >
-          {{ submitting ? '처리 중…' : (isDigikey ? 'DigiKey 리스트 열기' : '실제 주문 확정') }}
+          {{ submitting ? '처리 중…' : actionLabel }}
         </button>
       </div>
     </div>

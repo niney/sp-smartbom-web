@@ -418,12 +418,17 @@ function openNextExternalPreview() {
   externalModalOpen.value = true
 }
 
-function handleExternalSubmitted(orderNo: string) {
+function handleExternalSubmitted(ref: string) {
   externalModalOpen.value = false
-  if (orderNo.startsWith('http')) {
-    showToast(`${externalPartnerName.value} 리스트 페이지가 새 탭에서 열렸습니다. 로그인 후 담기를 완료하세요.`, 'success')
+  const name = externalPartnerName.value
+  if (ref.startsWith('http')) {
+    // DigiKey: single-use URL 새 탭
+    showToast(`${name} 리스트 페이지가 새 탭에서 열렸습니다. 로그인 후 담기를 완료하세요.`, 'success')
+  } else if (ref) {
+    // Mouser: 우리 계정 카트에 담김(CartKey). 새 탭의 mouser.com 에서 완료.
+    showToast(`${name} 카트에 담겼습니다. 새 탭의 mouser.com 에 SamplePCB 계정으로 로그인해 카트에서 주문을 완료하세요. (CartKey: ${ref})`, 'success')
   } else {
-    showToast(orderNo ? `${externalPartnerName.value} 주문 완료: ${orderNo}` : `${externalPartnerName.value} 주문 완료`, 'success')
+    showToast(`${name} 처리 완료`, 'success')
   }
   setTimeout(openNextExternalPreview, 300)
 }

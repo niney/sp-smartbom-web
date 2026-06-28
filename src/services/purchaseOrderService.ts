@@ -39,6 +39,8 @@ export interface ExternalSubmitResult {
   message?: string
   orderNo?: string
   singleUseUrl?: string // DigiKey third-party: 사용자가 열어 myLists 에 담는 1회용 URL
+  cartKey?: string // Mouser: 우리 계정에 생성된 카트 식별자
+  cartUrl?: string // Mouser: 로그인 후 카트를 여는 mouser.com URL
 }
 
 interface RawResult {
@@ -67,7 +69,13 @@ export async function externalOrderSubmit(podId: number, env?: string): Promise<
   })
   const json: RawResult = await res.json()
   if (!json.result || !json.data) return { result: !!json.result, message: json.message }
-  return { result: true, orderNo: extractOrderNo(json.data), singleUseUrl: json.data.SingleUseUrl }
+  return {
+    result: true,
+    orderNo: extractOrderNo(json.data),
+    singleUseUrl: json.data.SingleUseUrl,
+    cartKey: json.data.CartKey,
+    cartUrl: json.data.CartUrl,
+  }
 }
 
 /** 공급사 원본 응답 → 공통 ExternalPreview. data.Order 존재면 Mouser, 아니면 DigiKey(LineItems). */
@@ -83,13 +91,15 @@ function normalizePreview(data: any): ExternalPreview {
       lines: (o.OrderLines || []).map((l: any) => ({
         partNumber: l.MouserPartNumber,
         quantity: l.Quantity,
-        available: l.MouserATS,
+        available: l.MouserATS ?? null,
         unitPrice: l.UnitPrice,
         extendedPrice: l.ExtendedPrice,
-        backorder: (l.MouserATS ?? 0) < (l.Quantity ?? 0),
+        // 자체합계 미리보기엔 재고(MouserATS)가 없으므로 백오더로 오인하지 않는다.
+        backorder: l.MouserATS != null && l.MouserATS < (l.Quantity ?? 0),
       })),
       shipping: { primary: o.ShippingMethod?.PrimaryMethod, secondary: o.ShippingMethod?.SecondaryMethod },
       payment: o.PaymentMethod?.Name,
+      note: o.Note,
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       errors: (o.Errors || []).map((e: any) => e.Message).filter(Boolean),
     }
